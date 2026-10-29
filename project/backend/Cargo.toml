@@ -4,3 +4,53 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
+# Web 服务
+axum = { version = "0.8.9", features = ["multipart"] }
+tokio = { version = "1.54.1", features = ["full"] }
+tower-http = { version = "0.7.1", features = [
+    "cors",
+    "trace",
+    "limit",
+] }
+
+
+# 序列化
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+
+# 数据库：PostgreSQL
+sqlx = { version = "0.9", features = [
+    "runtime-tokio",
+    "tls-rustls-ring-webpki",
+    "postgres",
+    "uuid",
+    "chrono",
+    "json",
+    "macros",
+    "migrate",
+] }
+
+# 向量检索
+pgvector = { version = "0.4", features = ["sqlx"] }
+
+# AI 模型 API
+reqwest = { version = "0.13", features = ["json", "rustls"] }
+async-trait = "0.1"
+
+# 时间与 ID
+uuid = { version = "1", features = ["v4", "serde"] }
+chrono = { version = "0.4", features = ["serde"] }
+
+# 错误处理
+anyhow = "1"
+thiserror = "2"
+
+# 日志
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = [
+    "env-filter",
+    "fmt",
+] }
+
+# 本地环境变量
+dotenvy = "0.15"
