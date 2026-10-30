@@ -23,7 +23,7 @@
 | `student_profiles` | user_id、student_no、school_id、college、major、grade、class_name | 学生资料；仅保存演示和业务必需字段 |
 | `semesters` | id、school_id、name、start_date、end_date、teaching_week_config | 学期和教学周设置 |
 | `courses` | id、school_id、course_code、name、teacher | 课程基本资料 |
-| `course_schedules` | id、student_id、course_id、semester_id、weekday、sections、weeks、week_type、classroom | 具体学生课表安排；支持同课多个时间段 |
+| `course_schedules` | id、student_id、course_id、semester_id、weekday、start_section、end_section、start_week、end_week、week_type、classroom | 具体学生课表安排；支持同课多个时间段 |
 | `documents` | id、school_id、campus_id、title、publisher、version、status、effective dates | 规章文档元数据和版本 |
 | `document_chunks` | id、document_id、content、heading_path、article_no、page_no、embedding、embedding_model | 文档知识片段和向量；维度与模型一致 |
 | `ingestion_jobs` | id、document_id、status、attempts、error_message、timestamps | 文档处理任务 |
@@ -90,13 +90,13 @@ announcements N---N users (through announcement_reads)
 建议状态：
 
 ```text
-submitted -> accepted -> processing -> waiting_confirmation -> completed
+submitted -> accepted -> processing -> pending_confirmation -> completed
      |            |           |                 |
      +------------+-----------+-----------------+-> cancelled (按规则限制)
                  accepted/processing -> rejected/returned（管理员退回，若启用）
 ```
 
-实际转换以 `docs/设计方案.md` 和 `docs/api.md` 的状态约定为准。每次状态变化：
+实际转换以 `project/docs/设计方案.md` 和 `project/docs/api.md` 的状态约定为准。每次状态变化：
 
 1. 在事务中检查当前状态和允许的目标状态。
 2. 更新 `repair_tickets.status`。
@@ -104,12 +104,12 @@ submitted -> accepted -> processing -> waiting_confirmation -> completed
 4. 记录操作者和时间。
 5. 同一请求重复提交需通过幂等键或状态冲突检查处理。
 
-学生只能确认本人且处于 `waiting_confirmation` 的工单；管理员只能操作授权范围内工单。
+学生只能确认本人且处于 `pending_confirmation` 的工单；管理员只能操作授权范围内工单。
 
 ## 6. 文档版本与知识片段
 
 - 同一文件更新应生成新的版本记录，不应静默覆盖被历史回答引用的旧片段。
-- 建议区分 `draft`、`processing`、`ready`、`published`、`archived`、`failed` 等处理/发布状态；具体状态字段可分开表达，避免把解析状态和发布状态混在一个枚举中。
+- 建议区分处理状态与发布状态：处理状态为 `uploaded`、`processing`、`failed`（对应入库流程）；发布状态为 `pending_review`、`published`、`archived`（对应审核/发布）。具体状态以 `project/docs/api.md` 的文档状态约定为准；两类状态应分开字段表达，避免把解析状态和发布状态混在一个枚举中。
 - 文档需保存学校、校区/适用范围、发布单位、文号（如有）、发布日期、生效日期、失效日期和版本。
 - `document_chunks` 至少记录原文、标题路径、条款编号、页码、排序序号和来源文档版本。
 - 向量必须关联 embedding 模型标识和维度；模型更换时要重新生成，不得混合比较不同向量空间。
@@ -132,6 +132,8 @@ submitted -> accepted -> processing -> waiting_confirmation -> completed
 - 向量索引方式（HNSW/IVFFlat）根据 pgvector 版本、数据量和检索测试决定，不要未经验证照搬参数。
 
 ## 8. Migration 规范
+
+> 说明：当前 `project/backend/migrations/` 仅有一个 0 字节、名为「此部分是数据库迁移」的非法占位文件，尚无有效 migration；`sqlx migrate` 需要合法的文件名（例如 `0001_*.sql`）。
 
 - 文件名使用递增编号和简短描述，例如 `0001_create_users.sql`。
 - migration 编号由后端负责人统一分配，避免多人分配相同编号。

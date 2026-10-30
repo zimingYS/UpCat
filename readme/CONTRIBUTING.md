@@ -2,7 +2,7 @@
 
 ## 1. 协作模式
 
-项目使用 Monorepo：前端、后端、数据库、脚本和文档在同一个 Git 仓库。不要在 `frontend/` 或 `backend/` 中再次初始化 Git。
+项目使用 Monorepo：前端、后端、数据库、脚本和文档在同一个 Git 仓库。不要在 `project/frontend/` 或 `project/backend/` 中再次初始化 Git。
 
 团队当前角色：
 
@@ -58,13 +58,13 @@ chore: update locked dependencies
 
 ```powershell
 # backend 改动
-cd backend
+cd project/backend
 cargo fmt --all --check
 cargo check --locked
 cargo test --locked
 
 # frontend 改动
-cd ../frontend
+cd project/frontend
 npm ci
 npm run build
 ```
@@ -88,10 +88,10 @@ PR 描述至少包含：
 
 - `Cargo.toml`、`Cargo.lock`、路由、共享 DTO 和 AppState 变更需先协调。
 - migration 编号由后端负责人分配；多人不能自行使用同一编号。
-- 前端不得私自改变接口字段，应先更新 `docs/api.md` 并与后端确认。
+- 前端不得私自改变接口字段，应先更新 `project/docs/api.md` 并与后端确认。
 - 发生冲突先更新 `develop`，再 rebase/merge 到个人分支；不要用 `git push --force` 覆盖他人共享分支。
-- 不确定的业务规则写入 `docs/open-decisions.md`，不要自行假定。
+- 不确定的业务规则写入 `project/docs/open-decisions.md`，不要自行假定。
 
 ## 7. 完成定义
 
-任务完成必须满足 `docs/development-rules.md` 的 Definition of Done，并由测试员按验收标准检查。代码已写完但尚未集成、尚未测试或有阻塞问题时，不得标记 Done。
+任务完成必须满足 `project/docs/development-rules.md` 的 Definition of Done，并由测试员按验收标准检查。代码已写完但尚未集成、尚未测试或有阻塞问题时，不得标记 Done。

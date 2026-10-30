@@ -36,11 +36,11 @@ git switch develop
 git pull origin develop
 ```
 
-不要在 `frontend/` 或 `backend/` 中再次执行 `git init`。整个项目使用根目录一个 Git 仓库。
+不要在 `project/frontend/` 或 `project/backend/` 中再次执行 `git init`。整个项目使用根目录一个 Git 仓库。
 
 ## 4. 环境变量
 
-实际变量名必须与 `backend` 配置代码一致。以下是建议模板，不是已经验证的代码配置；实现时应同步更新 `.env.example`。
+实际变量名必须与 `backend` 配置代码一致。以下是建议模板，不是已经验证的代码配置；`.env.example` 当前尚未创建，实现时应同步创建并更新。
 
 ```dotenv
 APP_ENV=development
@@ -67,7 +67,7 @@ MAX_IMAGE_SIZE_MB=5
 
 规则：
 
-- `.env.example` 可以提交；实际 `.env` 必须加入 `.gitignore`。
+- `.env.example` 目前尚未创建，可以提交；实际 `.env` 必须加入 `.gitignore`。注意：当前根 `.gitignore` 尚未忽略 `.env`，需先补齐后再提交任何本地 `.env`。
 - 不把真实密钥发到群聊、写进截图、Prompt、PPT 或日志。
 - 前端环境变量只能包含公开配置，例如 API base URL；禁止放模型 API Key 或数据库凭证。
 - `AI_EMBEDDING_DIMENSIONS` 必须与所选模型输出一致；未确认前不要固定 pgvector 向量维度。
@@ -75,11 +75,11 @@ MAX_IMAGE_SIZE_MB=5
 
 ## 5. 启动数据库
 
-若项目提供 `database/compose.yaml`，从仓库根目录执行：
+`project/backend/database/compose.yaml` 目前为空占位，尚未可用；补齐后从仓库根目录执行：
 
 ```powershell
-docker compose -f database/compose.yaml up -d
-docker compose -f database/compose.yaml ps
+docker compose -f project/backend/database/compose.yaml up -d
+docker compose -f project/backend/database/compose.yaml ps
 ```
 
 确认镜像包含所需 pgvector 扩展，并通过数据库客户端验证：
@@ -95,7 +95,7 @@ SELECT extname FROM pg_extension WHERE extname = 'vector';
 ## 6. 初始化后端
 
 ```powershell
-cd backend
+cd project/backend
 cargo check --locked
 cargo test --locked
 cargo run
@@ -110,12 +110,12 @@ Invoke-RestMethod http://127.0.0.1:8080/api/v1/health
 Invoke-RestMethod http://127.0.0.1:8080/api/v1/health/database
 ```
 
-接口路径和端口以 `docs/api.md` 与本机环境变量为准。
+接口路径和端口以 `project/docs/api.md` 与本机环境变量为准。
 
 ## 7. 初始化前端
 
 ```powershell
-cd frontend
+cd project/frontend
 npm ci
 npm run dev
 ```
@@ -128,7 +128,7 @@ npm run build
 
 如已配置类型检查、ESLint、Prettier，则在提交前运行相应脚本。若未配置，不要假定这些命令已存在。
 
-开发环境建议通过 Vite proxy 将 `/api` 转发至 Rust 后端，避免每个页面硬编码服务地址。
+开发环境建议通过 Vite proxy 将 `/api` 转发至 Rust 后端，避免每个页面硬编码服务地址。当前 `project/frontend/vite.config.ts` 尚未配置 proxy。
 
 ## 8. 完整本地运行顺序
 
@@ -144,11 +144,11 @@ npm run build
 
 ## 9. 构建与容器发布
 
-推荐按以下顺序完善部署文件：
+推荐按以下顺序完善部署文件（以下文件当前均尚未创建）：
 
 - `deploy/Dockerfile.backend`
 - `deploy/Dockerfile.frontend`
-- `database/compose.yaml`
+- `project/backend/database/compose.yaml`
 - 根目录或 `deploy/compose.yaml`
 
 数据库数据使用持久卷；密钥使用环境变量或部署平台 Secret；生产服务使用非 root 用户；前端静态资源通过 Nginx 或网关提供；API 仅暴露必要端口。

@@ -9,27 +9,27 @@
 所有成员和编程 Agent 开始任务前，按以下顺序阅读：
 
 1. [`AGENTS.md`](./AGENTS.md)：Agent 执行任务时必须遵守的项目指令。
-2. [`docs/设计方案.md`](./docs/设计方案.md)：产品定位、功能范围和总体设计。
-3. [`docs/development-rules.md`](./docs/development-rules.md)：团队代码与协作规范。
-4. [`docs/api.md`](./docs/api.md)：前后端接口契约。
-5. [`docs/task-board.md`](./docs/task-board.md)：当前开发任务、负责人、依赖和验收标准。
+2. [`../project/docs/设计方案.md`](../project/docs/设计方案.md)：产品定位、功能范围和总体设计。
+3. [`../project/docs/development-rules.md`](../project/docs/development-rules.md)：团队代码与协作规范。
+4. [`../project/docs/api.md`](../project/docs/api.md)：前后端接口契约。
+5. [`../project/docs/task-board.md`](../project/docs/task-board.md)：当前开发任务、负责人、依赖和验收标准。
 
 ## 2. 文档目录
 
 | 文件 | 用途 | 主要维护人 |
 |---|---|---|
 | `AGENTS.md` | 编程 Agent 项目级指令 | 项目负责人 |
-| `docs/设计方案.md` | 产品需求与总体设计 | 项目负责人 |
-| `docs/api.md` | API 请求、响应、权限与错误契约 | 项目负责人，前端/测试评审 |
-| `docs/task-board.md` | 任务分解、开发路线与进度 | 项目负责人 |
-| `docs/development-rules.md` | Rust、Vue、数据库、Git 和代码质量规范 | 项目负责人 |
-| `docs/architecture.md` | 系统分层、依赖方向和核心数据流 | 项目负责人/后端 |
-| `docs/database.md` | 数据实体、关系、约束和迁移约定 | 后端负责人 |
-| `docs/deployment.md` | 本地开发、环境变量、构建与部署 | 后端负责人，前端协作 |
-| `docs/testing.md` | 测试策略、用例和质量门槛 | 测试员，开发者协作 |
-| `docs/demo-script.md` | 演示流程、测试账号准备和答辩提示 | PPT/文档/汇报负责人 |
-| `docs/codearts-evidence.md` | 华为云码道开发证据留存规范 | 全体成员，文档负责人汇总 |
-| `docs/open-decisions.md` | 待确认的技术与业务决策 | 项目负责人组织确认 |
+| `project/docs/设计方案.md` | 产品需求与总体设计 | 项目负责人 |
+| `project/docs/api.md` | API 请求、响应、权限与错误契约 | 项目负责人，前端/测试评审 |
+| `project/docs/task-board.md` | 任务分解、开发路线与进度 | 项目负责人 |
+| `project/docs/development-rules.md` | Rust、Vue、数据库、Git 和代码质量规范 | 项目负责人 |
+| `project/docs/architecture.md` | 系统分层、依赖方向和核心数据流 | 项目负责人/后端 |
+| `project/docs/database.md` | 数据实体、关系、约束和迁移约定 | 后端负责人 |
+| `project/docs/deployment.md` | 本地开发、环境变量、构建与部署 | 后端负责人，前端协作 |
+| `project/docs/testing.md` | 测试策略、用例和质量门槛 | 测试员，开发者协作 |
+| `project/docs/demo-script.md` | 演示流程、测试账号准备和答辩提示 | PPT/文档/汇报负责人 |
+| `project/docs/codearts-evidence.md` | 华为云码道开发证据留存规范 | 全体成员，文档负责人汇总 |
+| `project/docs/open-decisions.md` | 待确认的技术与业务决策 | 项目负责人组织确认 |
 
 ## 3. 文档冲突时的处理顺序
 
@@ -55,13 +55,13 @@
 
 ```powershell
 # Rust 后端
-cd backend
+cd project/backend
 cargo fmt --all --check
 cargo check --locked
 cargo test --locked
 
 # Vue 前端
-cd ../frontend
+cd project/frontend
 npm ci
 npm run build
 ```

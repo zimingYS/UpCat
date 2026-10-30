@@ -10,7 +10,7 @@
 
 ## 2. 仓库与模块边界
 
-采用 Monorepo：`frontend/`、`backend/`、`database/`、`docs/`、`scripts/` 等位于同一 Git 仓库。不要在子目录中再次执行 `git init`。
+采用 Monorepo：`project/frontend/`、`project/backend/`、`project/docs/` 等位于同一 Git 仓库（数据库配置位于 `project/backend/database/`）。不要在子目录中再次执行 `git init`。
 
 ### 2.1 Rust 后端分层
 
@@ -36,6 +36,8 @@
 - `utils/`：无副作用的通用工具。
 
 页面不应承载大段 API 处理、重复业务规则或复杂表单状态机。
+
+> 说明：当前 `project/frontend/src/` 仅有脚手架示例（`router/`、`stores/`），上述 `pages/`、`api/`、`types/`、`composables/`、`utils/` 为目标结构，尚未创建。
 
 ## 3. 文件和函数规模
 
@@ -82,7 +84,7 @@
 
 ## 6. Rust 代码规范
 
-- 使用 Rust 2024 Edition，具体工具链以 `rust-toolchain.toml` 和 `Cargo.lock` 为准。
+- 使用 Rust 2024 Edition，具体依赖版本以 `project/backend/Cargo.lock` 为准（当前仓库尚未提供 `rust-toolchain.toml`）。
 - 使用 `rustfmt` 格式化；提交前运行 `cargo fmt --all --check`。
 - 运行 `cargo check --locked`、相关 `cargo test --locked`；稳定后运行 Clippy。
 - 不对可预期错误滥用 `unwrap()`、`expect()`、`panic!()`；测试代码可在明确前提下使用。
@@ -108,7 +110,7 @@
 
 ## 8. API 规范
 
-- 前缀：`/api/v1`；路径与字段以 `docs/api.md` 为准。
+- 前缀：`/api/v1`；路径与字段以 `project/docs/api.md` 为准。
 - 使用资源名和合适 HTTP 方法；不把复杂业务参数塞进路径。
 - 普通接口使用统一 JSON 响应和错误格式；文件上传按契约使用 multipart。
 - 时间点使用 RFC 3339/ISO 8601；日期使用 `YYYY-MM-DD`；时区含义必须明确。

@@ -17,7 +17,7 @@
 ## 3. 推荐目录
 
 ```text
-codedao-evidence/
+codedao_proof/
 ├── evidence-index.md
 ├── member-project-lead/
 │   ├── prompts/
@@ -37,7 +37,7 @@ codedao-evidence/
     └── recordings/
 ```
 
-成员目录名称可以按团队实际成员标识调整。不要在文件名和目录名中存放不必要的个人敏感信息。
+成员目录名称可以按团队实际成员标识调整。当前仓库仅建立了 `codedao_proof/evidence-index.md` 与 `codedao_proof/templates/evidence-record-template.md`，上述 `member-*/` 子目录尚未创建。不要在文件名和目录名中存放不必要的个人敏感信息。
 
 ## 4. 证据类型
 

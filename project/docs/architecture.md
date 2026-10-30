@@ -52,7 +52,7 @@ CampusLife 是面向高校学生的一站式 AI 校园服务平台。架构需�
 | 后台任务 | Tokio Worker + 数据库任务表 | 文档解析、向量入库等耗时工作 |
 | 部署 | Docker Compose | 初赛数据库与应用环境编排 |
 
-实际版本以根目录锁文件、`Cargo.lock`、`package-lock.json` 和 `compose.yaml` 为准。不要在文档中写未验证的版本号。
+实际版本以 `project/backend/Cargo.lock`、`project/frontend/package-lock.json` 和 `project/backend/database/compose.yaml` 为准（其中 `compose.yaml` 目前为空占位，尚未可用）。不要在文档中写未验证的版本号。
 
 ## 4. 后端依赖方向
 

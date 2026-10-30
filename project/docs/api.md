@@ -708,8 +708,8 @@ Agent 配置接口不得返回 API Key 明文。只能返回服务商标识、�
 
 ## 13. 前后端联调规则
 
-1. 前端统一通过 `frontend/src/api/http.ts` 发起请求，不在页面内散落 URL。
-2. 前端类型放入 `frontend/src/types/`，与本文档字段保持一致。
+1. 前端统一通过 `project/frontend/src/api/http.ts` 发起请求，不在页面内散落 URL（该目录为目标结构，尚未创建）。
+2. 前端类型放入 `project/frontend/src/types/`，与本文档字段保持一致。
 3. 后端 DTO 与数据库模型分离；不得直接把 SQLx 数据库实体作为公开 API 响应。
 4. 开发阶段允许 Mock，但 Mock 字段必须与接口契约一致；接入真实 API 后删除或明确标记演示数据。
 5. 时间字段按统一格式处理；课表的本地日期/节次由学校时区与课时配置决定。

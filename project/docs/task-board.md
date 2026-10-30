@@ -23,15 +23,15 @@
 
 | 文件/目录 | 主维护人 | 协作规则 |
 |---|---|---|
-| `backend/src/main.rs`、`lib.rs`、`config.rs`、`state.rs` | 项目负责人/后端 | 其他人先提出变更，不直接并行修改 |
-| `backend/src/api/router.rs`、公共 DTO、错误响应 | 项目负责人/后端 | API 契约变更需同步 `docs/api.md` 和前端类型 |
-| `backend/migrations/` | 项目负责人/后端 | migration 编号由一人统一分配；其他人提交 SQL 变更建议 |
-| `backend/src/application/` 业务模块 | 指定任务负责人 | 每个模块指定唯一主维护人 |
-| `backend/src/agent/`、`infrastructure/ai/` | 项目负责人/后端 | 模型与工具实现统一接口，先做模拟测试再接真实服务 |
-| `frontend/src/` | 前端开发 | 依照 API 契约开发，Mock 数据标识清楚 |
-| `tests/`、测试用例和 Bug 清单 | 测试员 | 测试员负责验证，不替代开发者修复 |
-| `docs/`、`ppt/`、演示材料 | PPT/文档/汇报员 | 技术内容由对应开发者审核确认 |
-| `codedao-evidence/` | 全体成员，文档员汇总 | 每人保存本人真实码道开发记录，不共享账号、不补造记录 |
+| `project/backend/src/`（`main.rs`、`lib.rs`、`config.rs`、`state.rs` 等） | 项目负责人/后端 | 其他人先提出变更，不直接并行修改 |
+| `project/backend/src/api/`（含公共 DTO、错误响应；`router.rs` 为目标文件，尚未创建） | 项目负责人/后端 | API 契约变更需同步 `project/docs/api.md` 和前端类型 |
+| `project/backend/migrations/`（目前仅有非法占位文件） | 项目负责人/后端 | migration 编号由一人统一分配；其他人提交 SQL 变更建议 |
+| `project/backend/src/application/` 业务模块 | 指定任务负责人 | 每个模块指定唯一主维护人 |
+| `project/backend/src/infrastructure/`（`agent`、`infrastructure/ai/` 为目标模块，尚未创建） | 项目负责人/后端 | 模型与工具实现统一接口，先做模拟测试再接真实服务 |
+| `project/frontend/src/` | 前端开发 | 依照 API 契约开发，Mock 数据标识清楚 |
+| 测试用例和 Bug 清单（`project/backend/tests/` 目前为空） | 测试员 | 测试员负责验证，不替代开发者修复 |
+| `project/docs/`、`ppt/`、演示材料 | PPT/文档/汇报员 | 技术内容由对应开发者审核确认 |
+| `codedao_proof/` | 全体成员，文档员汇总 | 每人保存本人真实码道开发记录，不共享账号、不补造记录 |
 
 ---
 
@@ -103,9 +103,9 @@ B11 安全、集成、部署、性能与比赛封版
 
 | ID | 任务 | 负责人 | 优先级 | 依赖 | 交付物/验收 |
 |---|---|---|---|---|---|
-| M01 | 将设计方案纳入仓库 `docs/设计方案.md` | 项目负责人 | P0 | 无 | 设计方案进入 Git，版本明确 |
-| M02 | 建立并确认 `docs/api.md` | 项目负责人，前端/测试评审 | P0 | M01 | 前后端统一路径、DTO、错误码、权限和 P0/P1 范围 |
-| M03 | 建立本任务看板与分支规则 | 项目负责人 | P0 | M01 | `docs/task-board.md`、`develop` 和成员分支约定完成 |
+| M01 | 将设计方案纳入仓库 `project/docs/设计方案.md` | 项目负责人 | P0 | 无 | 设计方案进入 Git，版本明确 |
+| M02 | 建立并确认 `project/docs/api.md` | 项目负责人，前端/测试评审 | P0 | M01 | 前后端统一路径、DTO、错误码、权限和 P0/P1 范围 |
+| M03 | 建立本任务看板与分支规则 | 项目负责人 | P0 | M01 | `project/docs/task-board.md`、`develop` 和成员分支约定完成 |
 | M04 | 确认 Rust/Node/Docker 版本与启动说明 | 项目负责人 + 前端 | P0 | 环境已安装 | 队员能按说明检查版本并启动依赖 |
 | M05 | 准备初赛演示资料及测试数据来源清单 | PPT/文档员 + 测试员 | P0 | M01 | 资料标注来源、适用学校、版本/日期及授权情况 |
 | M06 | 建立测试用例、Bug 模板和证据目录 | 测试员 + 文档员 | P0 | M02 | 测试编号、严重程度、复现模板和证据索引已建 |
@@ -316,7 +316,7 @@ main                 # 稳定/提交版本
 以下内容必须由项目负责人审核：
 
 - `Cargo.toml`、`Cargo.lock`、`rust-toolchain.toml`
-- `backend/src/state.rs`、`main.rs`、`api/router.rs`
+- `project/backend/src/state.rs`、`main.rs`、`api/`（`router.rs` 为目标文件）
 - 统一错误响应、公共 DTO 和认证中间件
 - 数据库 migration 和角色权限
 - Agent 工具白名单、写操作确认逻辑
@@ -330,13 +330,13 @@ main                 # 稳定/提交版本
 
 ```powershell
 # Rust 后端
-cd backend
+cd project/backend
 cargo fmt --all --check
 cargo check --locked
 cargo test --locked
 
 # Vue 前端
-cd ../frontend
+cd project/frontend
 npm ci
 npm run build
 ```
@@ -443,7 +443,7 @@ npm run build
 
 ### PPT/文档/汇报员
 
-1. 将设计方案、API 和任务看板放入仓库 `docs/`。
+1. 将设计方案、API 和任务看板放入仓库 `project/docs/`。
 2. 准备合法、可公开演示的规章资料与课表模板。
 3. 绘制产品架构图、AI 数据链路图和报修流程图。
 4. 建立 PPT 初稿和 5 分钟演示脚本。
