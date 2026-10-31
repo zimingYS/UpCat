@@ -1,0 +1,108 @@
+/* ========== 默认：亮色 + 无反转 ========== */
+:root {
+  /* header */
+  --el-header-logo-text-color: #161616;
+  --el-header-bg-color: #ffffff;
+  --el-header-text-color: #303133;
+  --el-header-text-regular-color: #606266;
+  --el-header-toolbar-collapse-bg-color: var(--el-color-primary-light-9);
+  --el-header-toolbar-collapse-hover-bg-color: var(--el-color-primary-light-8);
+  --el-header-toolbar-border-color: #ebeef5;
+  --el-header-icon-hover-bg-color: var(--el-color-primary-light-9);
+
+  /* aside */
+  --el-aside-logo-text-color: #161616;
+  --el-aside-border-right-color: #ebeef5;
+
+  /* menu */
+  --el-menu-bg-color: #ffffff;
+  --el-menu-hover-bg-color: #f2f4f5;
+  --el-menu-active-bg-color: var(--el-color-primary-light-9);
+  --el-menu-text-color: #333639;
+  --el-menu-hover-text-color: var(--el-color-primary);
+  --el-menu-parent-active-text-color: var(--el-color-primary);
+  --el-menu-active-text-color: var(--el-color-primary);
+
+  /* optimum 混合布局顶栏 */
+  --el-header-optimum-color: #000000;
+  --el-header-optimum-hover-color: var(--el-color-primary);
+  --el-header-optimum-active-color: var(--el-color-primary);
+  --el-header-optimum-hover-bg-color: #ffffff;
+  --el-header-optimum-active-bg-color: var(--el-color-primary-light-9);
+  --el-header-optimum-border-color: var(--el-color-primary);
+}
+
+/* ========== 头部反转 ========== */
+html.header-inverted:not(.dark) {
+  --el-header-logo-text-color: #e5eaf3;
+  --el-header-bg-color: #141414;
+  --el-header-text-color: #e5eaf3;
+  --el-header-text-regular-color: #a3a6ad;
+  --el-header-toolbar-collapse-bg-color: #262626;
+  --el-header-toolbar-collapse-hover-bg-color: #333333;
+  --el-header-toolbar-border-color: #3d3d3f;
+  --el-header-icon-hover-bg-color: #2a2a2a;
+
+  --el-header-optimum-color: #ffffff;
+  --el-header-optimum-hover-color: var(--el-color-primary);
+  --el-header-optimum-active-color: #ffffff;
+  --el-header-optimum-hover-bg-color: #141414;
+  --el-header-optimum-active-bg-color: var(--el-color-primary);
+}
+
+/* ========== 侧边栏反转 ========== */
+html.aside-inverted:not(.dark) {
+  --el-aside-logo-text-color: #e5eaf3;
+  --el-aside-border-right-color: #3d3d3f;
+}
+
+html.aside-inverted:not(.dark),
+html.layout-horizontal.header-inverted:not(.dark) {
+  --el-menu-bg-color: #141414;
+  --el-menu-hover-bg-color: #1a1a1a;
+  --el-menu-active-bg-color: var(--el-color-primary);
+  --el-menu-text-color: #d5d7dd;
+  --el-menu-hover-text-color: var(--el-color-primary);
+  --el-menu-parent-active-text-color: var(--el-color-primary);
+  --el-menu-active-text-color: #ffffff;
+}
+
+/* ========== 暗黑模式 ========== */
+html.dark {
+  color-scheme: dark;
+
+  --el-header-logo-text-color: #e5eaf3;
+  --el-header-bg-color: #141414;
+  --el-header-text-color: #e5eaf3;
+  --el-header-text-regular-color: #cfd3dc;
+  --el-header-toolbar-collapse-bg-color: #303133;
+  --el-header-toolbar-collapse-hover-bg-color: var(--el-color-primary-light-8);
+  --el-header-toolbar-border-color: #4c4d4f;
+  --el-header-icon-hover-bg-color: #2b2b2b;
+
+  --el-aside-logo-text-color: #e5eaf3;
+  --el-aside-border-right-color: #414243;
+
+  --el-menu-bg-color: #141414;
+  --el-menu-hover-bg-color: #1f1f1f;
+  --el-menu-active-bg-color: var(--el-color-primary-light-8);
+  --el-menu-text-color: #e5eaf3;
+  --el-menu-parent-active-text-color: var(--el-color-primary);
+  --el-menu-hover-text-color: var(--el-color-primary);
+  --el-menu-active-text-color: var(--el-color-primary);
+
+  --el-header-optimum-color: #e5eaf3;
+  --el-header-optimum-hover-color: var(--el-color-primary);
+  --el-header-optimum-active-color: var(--el-color-primary);
+  --el-header-optimum-hover-bg-color: #141414;
+  --el-header-optimum-active-bg-color: var(--el-color-primary-light-9);
+}
+
+/* ========== 无障碍模式 ========== */
+html.grey-mode body {
+  filter: grayscale(1);
+}
+
+html.weak-mode body {
+  filter: invert(80%);
+}
