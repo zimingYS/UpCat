@@ -137,6 +137,10 @@ pub enum AppError {
     Forbidden {
         message: String,
     },
+    /// 业务规则无法满足（422），例如"节次时间未配置"。
+    BusinessRuleViolation {
+        message: String,
+    },
     NotFound {
         message: String,
     },
@@ -175,6 +179,12 @@ impl AppError {
         }
     }
 
+    pub fn business_rule_violation(message: impl Into<String>) -> Self {
+        Self::BusinessRuleViolation {
+            message: message.into(),
+        }
+    }
+
     pub fn not_found(message: impl Into<String>) -> Self {
         Self::NotFound {
             message: message.into(),
@@ -198,6 +208,7 @@ impl AppError {
             AppError::BadRequest { .. } | AppError::Validation { .. } => StatusCode::BAD_REQUEST,
             AppError::Unauthorized { .. } => StatusCode::UNAUTHORIZED,
             AppError::Forbidden { .. } => StatusCode::FORBIDDEN,
+            AppError::BusinessRuleViolation { .. } => StatusCode::UNPROCESSABLE_ENTITY,
             AppError::NotFound { .. } => StatusCode::NOT_FOUND,
             AppError::ServiceUnavailable { .. } => StatusCode::SERVICE_UNAVAILABLE,
             AppError::Internal { .. } => StatusCode::INTERNAL_SERVER_ERROR,
@@ -210,6 +221,7 @@ impl AppError {
             AppError::Validation { .. } => ErrorCode::ValidationError,
             AppError::Unauthorized { .. } => ErrorCode::Unauthorized,
             AppError::Forbidden { .. } => ErrorCode::Forbidden,
+            AppError::BusinessRuleViolation { .. } => ErrorCode::BusinessRuleViolation,
             AppError::NotFound { .. } => ErrorCode::NotFound,
             AppError::ServiceUnavailable { .. } => ErrorCode::ServiceUnavailable,
             AppError::Internal { .. } => ErrorCode::InternalError,
@@ -222,6 +234,7 @@ impl AppError {
             | AppError::Validation { message, .. }
             | AppError::Unauthorized { message }
             | AppError::Forbidden { message }
+            | AppError::BusinessRuleViolation { message }
             | AppError::NotFound { message }
             | AppError::ServiceUnavailable { message }
             | AppError::Internal { message } => message,
@@ -330,6 +343,18 @@ mod tests {
         // 认证/授权错误不携带 details。
         assert!(AppError::unauthorized("未认证").details().is_none());
         assert!(AppError::forbidden("越权").details().is_none());
+    }
+
+    #[test]
+    fn business_rule_violation_maps_to_422() {
+        assert_eq!(
+            AppError::business_rule_violation("节次未配置").status_code(),
+            StatusCode::UNPROCESSABLE_ENTITY
+        );
+        assert_eq!(
+            AppError::business_rule_violation("节次未配置").error_code(),
+            ErrorCode::BusinessRuleViolation
+        );
     }
 
     #[test]

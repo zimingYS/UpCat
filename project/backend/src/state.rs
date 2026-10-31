@@ -6,11 +6,18 @@
 use std::sync::Arc;
 
 use crate::application::auth::AuthService;
+use crate::application::schedule::ScheduleService;
 use crate::config::AppConfig;
-use crate::domain::ports::{AccountRepo, IdentityRepo, PasswordHasher, SessionRepo, TokenService};
+use crate::domain::ports::{
+    AccountRepo, CourseScheduleRepo, IdentityRepo, PasswordHasher, SectionTimeRepo, SemesterRepo,
+    SessionRepo, TokenService,
+};
 use crate::infrastructure::auth_repo::{SqlxAccountRepo, SqlxIdentityRepo, SqlxSessionRepo};
 use crate::infrastructure::database;
 use crate::infrastructure::password::Argon2PasswordHasher;
+use crate::infrastructure::schedule_repo::{
+    SqlxCourseScheduleRepo, SqlxSectionTimeRepo, SqlxSemesterRepo,
+};
 use crate::infrastructure::token::OpaqueTokenService;
 
 /// 只读共享状态。
@@ -19,6 +26,7 @@ pub struct AppState {
     pub config: Arc<AppConfig>,
     pub db: Option<sqlx::PgPool>,
     pub auth: Arc<AuthService>,
+    pub schedule: Arc<ScheduleService>,
 }
 
 impl AppState {
@@ -41,10 +49,22 @@ impl AppState {
             identities,
         ));
 
+        let semesters: Arc<dyn SemesterRepo> = Arc::new(SqlxSemesterRepo::new(db.clone()));
+        let section_times: Arc<dyn SectionTimeRepo> =
+            Arc::new(SqlxSectionTimeRepo::new(db.clone()));
+        let course_schedules: Arc<dyn CourseScheduleRepo> =
+            Arc::new(SqlxCourseScheduleRepo::new(db.clone()));
+        let schedule = Arc::new(ScheduleService::new(
+            semesters,
+            section_times,
+            course_schedules,
+        ));
+
         Self {
             config: Arc::new(config),
             db,
             auth,
+            schedule,
         }
     }
 }

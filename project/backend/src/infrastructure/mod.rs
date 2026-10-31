@@ -3,4 +3,5 @@
 pub mod auth_repo;
 pub mod database;
 pub mod password;
+pub mod schedule_repo;
 pub mod token;

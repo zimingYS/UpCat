@@ -1,9 +1,11 @@
 //! 领域端口（trait）：由 `infrastructure` 实现，供 `application` 依赖。
 
 use async_trait::async_trait;
+use chrono::NaiveDate;
 use uuid::Uuid;
 
 use crate::domain::auth::{Account, NewSession, Session};
+use crate::domain::schedule::{CourseSchedule, SectionTime, Semester};
 use crate::domain::user::{Profile, RoleAssignment};
 
 /// 密码哈希端口。
@@ -58,4 +60,29 @@ pub trait SessionRepo: Send + Sync {
 pub trait IdentityRepo: Send + Sync {
     async fn load_roles(&self, user_id: Uuid) -> RepoResult<Vec<RoleAssignment>>;
     async fn load_profile(&self, user_id: Uuid) -> RepoResult<Option<Profile>>;
+}
+/// 学期仓储：判定当前学期与按 id 取学期。
+#[async_trait]
+pub trait SemesterRepo: Send + Sync {
+    /// 查 `date ∈ [start_date, end_date]` 的学期（含端点）；多条时取开始日期最近的一条。
+    async fn find_current_on(&self, date: NaiveDate) -> RepoResult<Option<Semester>>;
+    /// 按 id 取学期；不存在返回 `None`（不泄露资源存在性）。
+    async fn find_by_id(&self, semester_id: Uuid) -> RepoResult<Option<Semester>>;
+}
+
+/// 节次时间配置仓储（时间一律来自数据库，D06）。
+#[async_trait]
+pub trait SectionTimeRepo: Send + Sync {
+    async fn list_by_semester(&self, semester_id: Uuid) -> RepoResult<Vec<SectionTime>>;
+}
+
+/// 课程安排仓储：按 (学生, 学期, 星期集合) 取本人课程。
+#[async_trait]
+pub trait CourseScheduleRepo: Send + Sync {
+    async fn list_by_student_semester(
+        &self,
+        student_id: Uuid,
+        semester_id: Uuid,
+        weekdays: &[i16],
+    ) -> RepoResult<Vec<CourseSchedule>>;
 }
