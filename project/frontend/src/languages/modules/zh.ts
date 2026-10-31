@@ -75,42 +75,73 @@ export default {
     },
     portal: {
       title: "校智通",
-      subtitle: "校园规章与办事智能助手",
-      slogan: "校规查询 · 办事指导 · 智能问答",
-      description: "面向学生提供校规、奖学金、学籍、考试、请假、宿舍等事务的可信查询与流程指导。",
-      painTitle: "业务痛点",
-      pain: "校内规定分散，学生难以快速定位办理条件、材料清单和具体流程。",
-      funcTitle: "核心功能",
-      func: {
-        item1: "上传 PDF、Word 等规章文件并维护版本",
-        item2: "基于检索结果回答问题，标注文件或段落来源",
-        item3: "生成办理步骤、材料清单和注意事项",
-        item4: "管理知识文档、查询历史与高频问题统计"
-      },
-      highlightTitle: "现场演示亮点",
-      highlight: "上传一份新规定，提问“办理某项业务需要什么材料”，系统给出步骤并定位原文依据。",
-      scopeTitle: "首版边界",
-      scope: "首版聚焦一种或两种高频事务；不依赖学校内部系统接口。",
-      challengeTitle: "主要挑战",
-      challenge: "文档解析、检索召回质量、政策版本与答案引用准确性。",
-      tags: {
-        recommend: "优先推荐",
-        difficulty: "难度 低—中",
-        domain: "校园与教育"
-      },
-      footerTags: {
-        t1: "知识库问答",
-        t2: "办事流程",
-        t3: "校园服务"
-      },
-      ctaLogin: "立即登录",
-      ctaRegister: "免费注册",
-      ctaTry: "立即体验",
-      navHome: "首页",
+      collapse: "折叠/展开",
+      searchPlaceholder: "搜索办事事项、制度、公告…",
       navLogin: "登录",
       navRegister: "注册",
       navConsole: "工作台",
-      navLogout: "退出登录"
+      navLogout: "退出登录",
+      menu: [
+        { key: "workbench", icon: "HomeFilled", label: "工作台" },
+        { key: "hall", icon: "OfficeBuilding", label: "办事大厅" },
+        { key: "apply", icon: "EditPen", label: "事务申请" },
+        { key: "mine", icon: "Document", label: "我的申请" },
+        { key: "ai", icon: "ChatDotRound", label: "AI 办事顾问" },
+        { key: "notice", icon: "Bell", label: "通知公告" },
+        { key: "regulation", icon: "Reading", label: "制度文件库" },
+        { key: "todo", icon: "Calendar", label: "待办日程" },
+        { key: "profile", icon: "User", label: "个人中心" }
+      ],
+      welcome: {
+        greeting: "下午好",
+        dateWeather: "2026年10月31日 星期六 · 多云 20℃",
+        summary: "欢迎使用校智通，一站式办理校园事务，让办事更简单。",
+        stats: { processing: "审批中", todoToday: "今日待办", unreadNotice: "未读公告" }
+      },
+      quickTitle: "发起申请",
+      quickApply: [
+        { title: "AI 提问", desc: "智能办事咨询", dept: "AI 助手", count: 0 },
+        { title: "学生请假申请", desc: "校内用", dept: "学生处", count: 25 },
+        { title: "在读证明开具", desc: "教务用", dept: "教务处", count: 18 },
+        { title: "宿舍报修", desc: "生活服务", dept: "后勤处", count: 32 },
+        { title: "失物招领", desc: "生活服务", dept: "学生处", count: 12 },
+        { title: "奖学金申请", desc: "学生用", dept: "学工部", count: 20 }
+      ],
+      myApplyTitle: "我的申请",
+      myApplyTabs: ["全部", "审批中", "已通过", "已驳回"],
+      myApplyList: [
+        { name: "学生请假申请", step: "申请人提交", status: "审批中", statusType: "warning", time: "10-31 11:42" },
+        { name: "在读证明开具", step: "已办结", status: "已通过", statusType: "success", time: "10-30 18:40" },
+        { name: "宿舍报修", step: "后勤处理", status: "审批中", statusType: "warning", time: "10-30 09:09" },
+        { name: "国家助学贷款申请", step: "学生提交申请", status: "审批中", statusType: "warning", time: "10-29 08:22" },
+        { name: "毕业证明补办", step: "申请人提交", status: "已驳回", statusType: "danger", time: "10-28 09:45" }
+      ],
+      aiTitle: "AI 办事顾问",
+      aiPlaceholder: "输入办事问题，可直接提问…",
+      aiHot: ["请假需要哪些材料？", "如何申请在读证明？", "宿舍报修怎么提交？", "奖学金评审周期多久？"],
+      hotTitle: "热门办事",
+      hotList: [
+        { name: "学生请假申请", cycle: "3 个工作日" },
+        { name: "在读证明开具", cycle: "1 个工作日" },
+        { name: "宿舍报修", cycle: "2 个工作日" },
+        { name: "奖学金申请", cycle: "审批周期 15 天" }
+      ],
+      noticeTitle: "最新公告",
+      noticeMore: "全部公告",
+      noticeList: [
+        { title: "2026 秋季学期学籍信息核对与证明办理安排", dept: "教务处", date: "2026-10-28", read: 91 },
+        { title: "本月差旅报销材料整理与集中审核安排", dept: "财务处", date: "2026-09-22", read: 10 },
+        { title: "秋季宿舍水电设施巡检与报修指引", dept: "后勤管理处", date: "2026-09-19", read: 29 }
+      ],
+      todoTitle: "我的待办",
+      todoMore: "待办中心",
+      todoList: [
+        { title: "提交请假申请附件", tag: "今日到期", important: true },
+        { title: "确认在读证明领取时间", tag: "明日到期", important: false },
+        { title: "补充奖学金申请材料", tag: "已逾期", important: true }
+      ],
+      guestHint: "登录后可查看与办理你的校园事务",
+      footer: "© 2026 校智通 CampusGuide · 面向学生的校园智能服务平台"
     }
   },
   button: {

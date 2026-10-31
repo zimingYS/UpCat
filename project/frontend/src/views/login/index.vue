@@ -111,7 +111,6 @@
       </el-col>
     </el-row>
 
-    <KoiLoading></KoiLoading>
   </div>
 </template>
 
@@ -128,7 +127,7 @@ import { HOME_URL, REGISTER_URL } from "@/config/index.ts";
 import logo from "@/assets/images/logo/logo.webp";
 import bg from "@/assets/images/login/bg.png";
 import KoiDark from "@/layouts/components/Header/components/Dark.vue";
-import KoiLoading from "./components/KoiLoading.vue";
+
 import KoiLanguage from "@/layouts/components/Header/components/Language.vue";
 import KoiThemeColor from "./components/KoiThemeColor.vue";
 import { useI18n } from "vue-i18n";

@@ -75,42 +75,73 @@ export default {
     },
     portal: {
       title: "CampusGuide",
-      subtitle: "Campus Regulations & Service Assistant",
-      slogan: "Regulations · Service Guidance · Smart Q&A",
-      description: "Provides students with trusted queries and process guidance for regulations, scholarships, status, exams, leaves, dormitories, etc.",
-      painTitle: "Pain Points",
-      pain: "Campus regulations are scattered, making it hard for students to quickly locate conditions, material lists and procedures.",
-      funcTitle: "Core Features",
-      func: {
-        item1: "Upload PDF/Word regulation files and maintain versions",
-        item2: "Answer questions based on retrieval results with source citations",
-        item3: "Generate handling steps, material lists and precautions",
-        item4: "Manage knowledge docs, query history and hot question stats"
-      },
-      highlightTitle: "Demo Highlight",
-      highlight: "Upload a new regulation, ask \"what materials are needed for X\", the system gives steps and locates the source.",
-      scopeTitle: "First-version Scope",
-      scope: "Focus on one or two high-frequency affairs; no dependency on internal school system APIs.",
-      challengeTitle: "Main Challenges",
-      challenge: "Document parsing, retrieval recall quality, policy versioning and answer citation accuracy.",
-      tags: {
-        recommend: "Recommended",
-        difficulty: "Difficulty Low—Mid",
-        domain: "Campus & Education"
-      },
-      footerTags: {
-        t1: "Knowledge Q&A",
-        t2: "Service Process",
-        t3: "Campus Service"
-      },
-      ctaLogin: "Login",
-      ctaRegister: "Sign up",
-      ctaTry: "Try now",
-      navHome: "Home",
+      collapse: "Collapse/Expand",
+      searchPlaceholder: "Search affairs, regulations, notices…",
       navLogin: "Login",
       navRegister: "Register",
       navConsole: "Console",
-      navLogout: "Logout"
+      navLogout: "Logout",
+      menu: [
+        { key: "workbench", icon: "HomeFilled", label: "Workbench" },
+        { key: "hall", icon: "OfficeBuilding", label: "Service Hall" },
+        { key: "apply", icon: "EditPen", label: "New Request" },
+        { key: "mine", icon: "Document", label: "My Requests" },
+        { key: "ai", icon: "ChatDotRound", label: "AI Advisor" },
+        { key: "notice", icon: "Bell", label: "Notices" },
+        { key: "regulation", icon: "Reading", label: "Regulation Library" },
+        { key: "todo", icon: "Calendar", label: "Todo" },
+        { key: "profile", icon: "User", label: "Profile" }
+      ],
+      welcome: {
+        greeting: "Good afternoon",
+        dateWeather: "Sat, Oct 31, 2026 · Cloudy 20℃",
+        summary: "Welcome to CampusGuide, handle campus affairs in one place, making services easier.",
+        stats: { processing: "In review", todoToday: "Due today", unreadNotice: "Unread" }
+      },
+      quickTitle: "Start a request",
+      quickApply: [
+        { title: "AI Ask", desc: "Smart service consult", dept: "AI Assistant", count: 0 },
+        { title: "Leave request", desc: "On-campus", dept: "Student Office", count: 25 },
+        { title: "Enrollment cert.", desc: "Academic", dept: "Academic Office", count: 18 },
+        { title: "Dorm repair", desc: "Life service", dept: "Logistics", count: 32 },
+        { title: "Lost & found", desc: "Life service", dept: "Student Office", count: 12 },
+        { title: "Scholarship", desc: "Student", dept: "Student Affairs", count: 20 }
+      ],
+      myApplyTitle: "My requests",
+      myApplyTabs: ["All", "In review", "Approved", "Rejected"],
+      myApplyList: [
+        { name: "Leave request", step: "Submitted", status: "In review", statusType: "warning", time: "10-31 11:42" },
+        { name: "Enrollment cert.", step: "Completed", status: "Approved", statusType: "success", time: "10-30 18:40" },
+        { name: "Dorm repair", step: "Logistics handling", status: "In review", statusType: "warning", time: "10-30 09:09" },
+        { name: "Aid loan request", step: "Submitted", status: "In review", statusType: "warning", time: "10-29 08:22" },
+        { name: "Diploma reissue", step: "Submitted", status: "Rejected", statusType: "danger", time: "10-28 09:45" }
+      ],
+      aiTitle: "AI Service Advisor",
+      aiPlaceholder: "Ask a service question…",
+      aiHot: ["What materials for leave?", "How to get enrollment cert.?", "How to submit dorm repair?", "Scholarship review cycle?"],
+      hotTitle: "Popular services",
+      hotList: [
+        { name: "Leave request", cycle: "3 workdays" },
+        { name: "Enrollment cert.", cycle: "1 workday" },
+        { name: "Dorm repair", cycle: "2 workdays" },
+        { name: "Scholarship", cycle: "15-day cycle" }
+      ],
+      noticeTitle: "Latest notices",
+      noticeMore: "All notices",
+      noticeList: [
+        { title: "Fall 2026 enrollment info verification & cert. arrangement", dept: "Academic Office", date: "2026-10-28", read: 91 },
+        { title: "Travel reimbursement materials & centralized review", dept: "Finance Office", date: "2026-09-22", read: 10 },
+        { title: "Fall dorm utility inspection & repair guide", dept: "Logistics", date: "2026-09-19", read: 29 }
+      ],
+      todoTitle: "My todos",
+      todoMore: "Todo center",
+      todoList: [
+        { title: "Submit leave request attachment", tag: "Due today", important: true },
+        { title: "Confirm enrollment cert. pickup time", tag: "Due tomorrow", important: false },
+        { title: "Supplement scholarship materials", tag: "Overdue", important: true }
+      ],
+      guestHint: "Log in to view and handle your campus affairs",
+      footer: "© 2026 CampusGuide · A campus smart service platform for students"
     }
   },
   button: {
