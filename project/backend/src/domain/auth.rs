@@ -42,6 +42,14 @@ pub struct NewSession {
     pub expires_at: DateTime<Utc>,
 }
 
+/// 待创建账号（注册用；`password_hash` 为 Argon2 哈希，禁止存明文）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NewAccount {
+    pub id: Uuid,
+    pub username: String,
+    pub password_hash: String,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

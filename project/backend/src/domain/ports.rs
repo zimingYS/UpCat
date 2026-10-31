@@ -4,7 +4,7 @@ use async_trait::async_trait;
 use chrono::NaiveDate;
 use uuid::Uuid;
 
-use crate::domain::auth::{Account, NewSession, Session};
+use crate::domain::auth::{Account, NewAccount, NewSession, Session};
 use crate::domain::schedule::{CourseSchedule, SectionTime, Semester};
 use crate::domain::user::{Profile, RoleAssignment};
 
@@ -52,6 +52,8 @@ pub enum PortError {
 pub enum RepoError {
     /// 数据库不可用（未配置连接池或连接失败）。
     Unavailable,
+    /// 唯一约束冲突（如用户名已存在）。
+    Conflict,
     Database(String),
 }
 
@@ -61,6 +63,8 @@ pub type RepoResult<T> = Result<T, RepoError>;
 pub trait AccountRepo: Send + Sync {
     async fn find_by_username(&self, username: &str) -> RepoResult<Option<Account>>;
     async fn find_by_id(&self, user_id: Uuid) -> RepoResult<Option<Account>>;
+    /// 创建账号（含默认 student 角色）；用户名冲突返回 `RepoError::Conflict`。
+    async fn create(&self, account: &NewAccount) -> RepoResult<()>;
 }
 
 #[async_trait]

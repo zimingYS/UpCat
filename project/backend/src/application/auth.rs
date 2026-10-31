@@ -5,13 +5,13 @@ use std::sync::{Arc, OnceLock};
 use chrono::{DateTime, Duration as ChronoDuration, Utc};
 use uuid::Uuid;
 
-use crate::domain::auth::NewSession;
+use crate::domain::auth::{NewAccount, NewSession};
 use crate::domain::ports::{
     AccountRepo, CaptchaIssuer, IdentityRepo, PasswordHasher, PortError, RepoError, SessionRepo,
     TokenService,
 };
 use crate::domain::user::{CurrentUser, Profile};
-use crate::error::AppError;
+use crate::error::{AppError, ErrorCode};
 
 /// 登录结果。
 pub struct LoginResult {
@@ -19,6 +19,12 @@ pub struct LoginResult {
     pub expires_at: DateTime<Utc>,
     pub user: CurrentUser,
     pub profile: Option<Profile>,
+}
+
+/// 注册结果。
+pub struct RegisterResult {
+    pub id: Uuid,
+    pub username: String,
 }
 
 /// 认证服务（用例编排）。
@@ -72,23 +78,10 @@ impl AuthService {
         code_key: Option<&str>,
         security_code: Option<&str>,
     ) -> Result<LoginResult, AppError> {
-        let invalid = || AppError::unauthorized("用户名或密码错误");
+        let invalid = || AppError::coded(ErrorCode::AuthInvalidCredentials, "用户名或密码错误");
 
-        if self.captcha_enabled {
-            // 两字段必填；缺失或空白 -> 400 参数错误（不触库）。
-            let code_key = code_key.filter(|value| !value.trim().is_empty());
-            let security_code = security_code.filter(|value| !value.trim().is_empty());
-            let (Some(code_key), Some(security_code)) = (code_key, security_code) else {
-                return Err(AppError::validation("图形验证码不能为空"));
-            };
-            match self.captcha.verify(code_key, security_code).await {
-                Ok(true) => {}
-                Ok(false) | Err(PortError::InvalidHash) => return Err(invalid()),
-                Err(PortError::Failure(detail)) => {
-                    tracing::error!(error = %detail, "captcha verification failed");
-                    return Err(AppError::internal("验证码校验失败"));
-                }
-            }
+        if !self.check_captcha(code_key, security_code).await? {
+            return Err(invalid());
         }
 
         let account = self
@@ -134,6 +127,67 @@ impl AuthService {
             expires_at,
             user,
             profile,
+        })
+    }
+
+    /// 注册：校验（验证码 → 用户名/密码规则 → 唯一性），以 Argon2 哈希落库。
+    pub async fn register(
+        &self,
+        username: &str,
+        password: &str,
+        code_key: Option<&str>,
+        security_code: Option<&str>,
+    ) -> Result<RegisterResult, AppError> {
+        // 1. 验证码（与登录同一开关）。
+        if !self.check_captcha(code_key, security_code).await? {
+            return Err(AppError::validation("验证码错误或已过期"));
+        }
+
+        // 2. 用户名/密码规则。
+        let username = username.trim();
+        if username.is_empty() || !username.chars().all(|ch| ch.is_ascii_alphanumeric()) {
+            return Err(AppError::validation("用户名仅允许字母与数字且不能为空"));
+        }
+        if username.len() > 150 {
+            return Err(AppError::validation("用户名长度不合法"));
+        }
+        let password_len = password.chars().count();
+        if !(6..=1024).contains(&password_len) {
+            return Err(AppError::validation("密码长度需为 6-1024 位"));
+        }
+
+        // 3. 唯一性预检（正常路径）。
+        if self
+            .accounts
+            .find_by_username(username)
+            .await
+            .map_err(map_repo_error)?
+            .is_some()
+        {
+            return Err(AppError::coded(
+                ErrorCode::AuthUsernameTaken,
+                "用户名已被占用",
+            ));
+        }
+
+        // 4. 哈希并落库（含默认 student 角色）。
+        let password_hash = self
+            .hasher
+            .hash(password)
+            .map_err(|_| AppError::internal("生成密码哈希失败"))?;
+        let id = Uuid::new_v4();
+        self.accounts
+            .create(&NewAccount {
+                id,
+                username: username.to_string(),
+                password_hash,
+            })
+            .await
+            .map_err(map_repo_error)?;
+
+        Ok(RegisterResult {
+            id,
+            username: username.to_string(),
         })
     }
 
@@ -244,6 +298,34 @@ impl AuthService {
         ))
     }
 
+    /// 校验图形验证码；返回 `Ok(true)` 通过、`Ok(false)` 验证码错误。
+    ///
+    /// - 开关关闭时不校验（直接通过）。
+    /// - 启用但两字段缺失/空白 → 400（缺参，不触库）。
+    /// - 验证码不匹配 → `Ok(false)`（由调用方决定文案）。
+    async fn check_captcha(
+        &self,
+        code_key: Option<&str>,
+        security_code: Option<&str>,
+    ) -> Result<bool, AppError> {
+        if !self.captcha_enabled {
+            return Ok(true);
+        }
+        let code_key = code_key.filter(|value| !value.trim().is_empty());
+        let security_code = security_code.filter(|value| !value.trim().is_empty());
+        let (Some(code_key), Some(security_code)) = (code_key, security_code) else {
+            return Err(AppError::validation("图形验证码不能为空"));
+        };
+        match self.captcha.verify(code_key, security_code).await {
+            Ok(valid) => Ok(valid),
+            Err(PortError::InvalidHash) => Ok(false),
+            Err(PortError::Failure(detail)) => {
+                tracing::error!(error = %detail, "captcha verification failed");
+                Err(AppError::internal("验证码校验失败"))
+            }
+        }
+    }
+
     fn verify_against_dummy(&self, password: &str) {
         let dummy = self.dummy_hash.get_or_init(|| {
             self.hasher
@@ -257,6 +339,8 @@ impl AuthService {
 fn map_repo_error(err: RepoError) -> AppError {
     match err {
         RepoError::Unavailable => AppError::service_unavailable("数据库不可用"),
+        // 用户名唯一约束冲突（注册竞态）。
+        RepoError::Conflict => AppError::coded(ErrorCode::AuthUsernameTaken, "用户名已被占用"),
         RepoError::Database(detail) => {
             tracing::error!(error = %detail, "database query failed");
             AppError::internal("服务内部错误")

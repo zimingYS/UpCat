@@ -13,7 +13,7 @@ use crate::domain::schedule::{
     CourseSchedule, ScheduleError, Semester, WeekType, is_active_in_week, resolve_section_time,
     teaching_week_of, total_weeks_of, week_start_of, weekday_number,
 };
-use crate::error::AppError;
+use crate::error::{AppError, ErrorCode};
 
 /// 学期引用（响应最小字段）。
 #[derive(Debug, Clone)]
@@ -153,7 +153,9 @@ impl ScheduleService {
                 .find_by_id(id)
                 .await
                 .map_err(map_repo_error)?
-                .ok_or_else(|| AppError::not_found("学期不存在"))?,
+                .ok_or_else(|| {
+                    AppError::coded(ErrorCode::ScheduleSemesterNotFound, "学期不存在")
+                })?,
             None => self.semester_on(today).await?,
         };
         // 归一为所在周周一：容忍非周一输入，避免教学周推导错位。
@@ -175,13 +177,15 @@ impl ScheduleService {
         })
     }
 
-    /// 取当前学期；无命中 → 404（待确认 S9 的默认语义）。
+    /// 取当前学期；无命中 → 404（领域码 `SCHEDULE_SEMESTER_NOT_FOUND`）。
     async fn semester_on(&self, date: NaiveDate) -> Result<Semester, AppError> {
         self.semesters
             .find_current_on(date)
             .await
             .map_err(map_repo_error)?
-            .ok_or_else(|| AppError::not_found("当前没有可用的学期"))
+            .ok_or_else(|| {
+                AppError::coded(ErrorCode::ScheduleSemesterNotFound, "当前没有可用的学期")
+            })
     }
 
     /// 取本人该学期课程（恒以 `student_id` 过滤），过筛生效周与单双周，再由节次配置推导时间。
@@ -242,6 +246,8 @@ impl ScheduleService {
 fn map_repo_error(err: RepoError) -> AppError {
     match err {
         RepoError::Unavailable => AppError::service_unavailable("数据库不可用"),
+        // 课表读取不期望出现唯一冲突。
+        RepoError::Conflict => AppError::internal("服务内部错误"),
         RepoError::Database(detail) => {
             tracing::error!(error = %detail, "database query failed");
             AppError::internal("服务内部错误")
@@ -252,11 +258,17 @@ fn map_repo_error(err: RepoError) -> AppError {
 fn map_schedule_error(err: ScheduleError) -> AppError {
     let message = err.message();
     match err {
-        // 业务规则无法满足：422（待确认 S8 的默认取舍）。
-        ScheduleError::SectionTimeNotConfigured { .. } | ScheduleError::InvalidSemesterRange => {
-            AppError::business_rule_violation(message)
+        // 领域细分码：节次未配置 / 学期区间非法（422）、学期不存在（404）。
+        ScheduleError::SectionTimeNotConfigured { .. } => {
+            AppError::coded(ErrorCode::ScheduleSectionTimeNotConfigured, message)
         }
-        ScheduleError::NoCurrentSemester => AppError::not_found(message),
+        ScheduleError::InvalidSemesterRange => {
+            AppError::coded(ErrorCode::ScheduleInvalidSemesterRange, message)
+        }
+        ScheduleError::NoCurrentSemester => {
+            AppError::coded(ErrorCode::ScheduleSemesterNotFound, message)
+        }
+        // 参数类错误沿用通用码（400）。
         ScheduleError::DateOutsideSemester | ScheduleError::InvalidDate(_) => {
             AppError::validation(message)
         }

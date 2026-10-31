@@ -1,34 +1,53 @@
 /**
  * 认证相关 API —— 对接 Rust 后端
- * 前端 /api/auth/* 经 Vite 代理转发到 Rust 后端 /auth/*
+ * 前端 /api/v1/auth/* 经同源代理转发到后端 /api/v1/auth/*
  */
 import { request } from "@/utils/request.ts";
 
-/** 登录请求参数 */
+/** 登录请求参数（字段名对齐后端契约） */
 export interface LoginParams {
-  loginName: string;
+  username: string;
   password: string;
-  codeKey: string;
-  securityCode: string;
+  code_key: string;
+  security_code: string;
+}
+
+/** 登录返回用户摘要 */
+export interface LoginUser {
+  id: string;
+  username: string;
+  display_name: string | null;
+  roles: string[];
+  school_id: string | null;
+  campus_id: string | null;
 }
 
 /** 登录返回数据 */
 export interface LoginResult {
-  tokenValue: string;
+  access_token: string;
+  token_type: string;
+  expires_at: string;
+  user: LoginUser;
 }
 
 /** 验证码返回数据 */
 export interface CaptchaResult {
-  codeKey: string;
-  captchaPicture: string;
+  code_key: string;
+  captcha_picture: string;
 }
 
 /** 注册请求参数 */
 export interface RegisterParams {
-  loginName: string;
+  username: string;
   password: string;
-  codeKey: string;
-  securityCode: string;
+  code_key: string;
+  security_code: string;
+}
+
+/** 注册返回数据 */
+export interface RegisterResult {
+  id: string;
+  username: string;
 }
 
 /** 登录 */
@@ -42,6 +61,6 @@ export const getCaptchaApi = (): Promise<CaptchaResult> => {
 };
 
 /** 注册 */
-export const registerApi = (data: RegisterParams): Promise<any> => {
-  return request<any>({ url: "/auth/register", method: "post", data });
+export const registerApi = (data: RegisterParams): Promise<RegisterResult> => {
+  return request<RegisterResult>({ url: "/auth/register", method: "post", data });
 };

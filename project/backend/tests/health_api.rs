@@ -45,8 +45,7 @@ async fn health_returns_ok_without_database() {
     assert!(response.headers().contains_key("x-request-id"));
 
     let body: serde_json::Value = response.json().await.expect("json body");
-    assert_eq!(body["success"], true);
-    assert_eq!(body["code"], "OK");
+    assert_eq!(body["code"], 200);
     assert_eq!(body["data"]["status"], "ok");
     assert!(body["data"]["version"].is_string());
     assert!(body["request_id"].is_string());
@@ -63,8 +62,9 @@ async fn database_health_returns_service_unavailable() {
 
     assert_eq!(response.status(), 503);
     let body: serde_json::Value = response.json().await.expect("json body");
-    assert_eq!(body["success"], false);
-    assert_eq!(body["code"], "SERVICE_UNAVAILABLE");
+    assert_eq!(body["code"], 503);
+    assert_eq!(body["error_code"], "SERVICE_UNAVAILABLE");
+    assert_eq!(body["data"], serde_json::Value::Null);
     assert!(body["request_id"].is_string());
 }
 
@@ -79,8 +79,8 @@ async fn unknown_route_returns_not_found() {
 
     assert_eq!(response.status(), 404);
     let body: serde_json::Value = response.json().await.expect("json body");
-    assert_eq!(body["success"], false);
-    assert_eq!(body["code"], "NOT_FOUND");
+    assert_eq!(body["code"], 404);
+    assert_eq!(body["error_code"], "NOT_FOUND");
     assert!(body["request_id"].is_string());
 }
 

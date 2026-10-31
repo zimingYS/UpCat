@@ -60,8 +60,8 @@ async fn endpoints_require_authentication() {
             .expect("request without token");
         assert_eq!(response.status(), 401, "path={path}");
         let body: Value = response.json().await.expect("json body");
-        assert_eq!(body["success"], false);
-        assert_eq!(body["code"], "UNAUTHORIZED");
+        assert_eq!(body["code"], 401);
+        assert_eq!(body["error_code"], "UNAUTHORIZED", "path={path}");
         assert!(body["request_id"].is_string());
     }
 }
@@ -88,7 +88,8 @@ async fn invalid_date_and_param_values_return_400() {
         // 查询参数校验先于鉴权：非法输入即使未登录也返回 400。
         assert_eq!(response.status(), 400, "path={path}");
         let body: Value = response.json().await.expect("json body");
-        assert_eq!(body["code"], "VALIDATION_ERROR", "path={path}");
+        assert_eq!(body["code"], 400, "path={path}");
+        assert_eq!(body["error_code"], "VALIDATION_ERROR", "path={path}");
         assert!(body["request_id"].is_string());
     }
 }
@@ -104,7 +105,8 @@ async fn valid_query_without_token_returns_401() {
 
     assert_eq!(response.status(), 401);
     let body: Value = response.json().await.expect("json body");
-    assert_eq!(body["code"], "UNAUTHORIZED");
+    assert_eq!(body["code"], 401);
+    assert_eq!(body["error_code"], "UNAUTHORIZED");
 }
 
 #[tokio::test]
@@ -123,8 +125,8 @@ async fn endpoints_return_503_when_database_unavailable() {
             .expect("request with token but no database");
         assert_eq!(response.status(), 503, "path={path}");
         let body: Value = response.json().await.expect("json body");
-        assert_eq!(body["success"], false);
-        assert_eq!(body["code"], "SERVICE_UNAVAILABLE", "path={path}");
+        assert_eq!(body["code"], 503);
+        assert_eq!(body["error_code"], "SERVICE_UNAVAILABLE", "path={path}");
         assert!(body["request_id"].is_string());
     }
 }
@@ -140,7 +142,7 @@ async fn existing_health_endpoint_still_works() {
 
     assert_eq!(response.status(), 200);
     let body: Value = response.json().await.expect("json body");
-    assert_eq!(body["code"], "OK");
+    assert_eq!(body["code"], 200);
 }
 
 // ---------------------------------------------------------------------------
@@ -402,7 +404,7 @@ async fn schedule_contract_isolation_and_section_errors_with_real_database() {
         .json()
         .await
         .expect("current json");
-    assert_eq!(current["success"], true);
+    assert_eq!(current["code"], 200);
     assert!(current["data"]["semester"]["id"].is_string());
     assert!(current["data"]["semester"]["name"].is_string());
     for field in ["current_week", "total_weeks", "start_date", "end_date"] {
@@ -422,7 +424,7 @@ async fn schedule_contract_isolation_and_section_errors_with_real_database() {
         .json()
         .await
         .expect("week json");
-    assert_eq!(week["success"], true);
+    assert_eq!(week["code"], 200);
     assert!(week["data"]["semester"]["id"].is_string());
     assert!(week["data"]["week_start"].is_string());
     assert!(week["data"]["teaching_week"].is_u64());
@@ -476,7 +478,7 @@ async fn schedule_contract_isolation_and_section_errors_with_real_database() {
         .json()
         .await
         .expect("today json");
-    assert_eq!(today["success"], true);
+    assert_eq!(today["code"], 200);
     assert!(!today["data"]["courses"].as_array().unwrap().is_empty());
 
     // 5) 身份隔离：伪造 student_id 查询参数不生效，仍按令牌用户过滤。
@@ -506,7 +508,11 @@ async fn schedule_contract_isolation_and_section_errors_with_real_database() {
         .expect("request week without sections");
     assert_eq!(missing.status(), 422);
     let missing_body: Value = missing.json().await.expect("missing json");
-    assert_eq!(missing_body["code"], "BUSINESS_RULE_VIOLATION");
+    assert_eq!(missing_body["code"], 422);
+    assert_eq!(
+        missing_body["error_code"],
+        "SCHEDULE_SECTION_TIME_NOT_CONFIGURED"
+    );
 
     cleanup(&pool, &fixture).await;
 }

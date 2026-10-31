@@ -190,9 +190,9 @@ const loginRules: any = reactive<FormRules<ILoginUser>>({
 /** 获取验证码 —— 调用 Rust 后端 */
 const handleCaptcha = async () => {
   try {
-    const res: any = await getCaptchaApi();
-    loginForm.codeKey = res.codeKey;
-    loginForm.captchaPicture = res.captchaPicture;
+    const res = await getCaptchaApi();
+    loginForm.codeKey = res.code_key;
+    loginForm.captchaPicture = res.captcha_picture;
   } catch (error) {
     console.log(error);
     koiMsgError(t("msg.yzmFail"));
@@ -215,8 +215,8 @@ const handleKoiLogin = () => {
       try {
         loading.value = true;
         // 1、调用 Rust 登录接口
-        const res: any = await loginApi({ loginName, password, codeKey, securityCode });
-        userStore.setToken(res.tokenValue);
+        const res = await loginApi({ username: loginName, password, code_key: codeKey, security_code: securityCode });
+        userStore.setToken(res.access_token);
 
         if (!userStore.token) {
           koiMsgWarning(t("msg.logIn"));

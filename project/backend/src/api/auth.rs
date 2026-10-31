@@ -1,7 +1,8 @@
-//! 认证与个人信息 API：`/auth/login`、`/auth/logout`、`/me`。
+//! 认证与个人信息 API：`/auth/captcha`、`/auth/login`、`/auth/register`、`/auth/logout`、`/me`。
 
 use axum::Json;
 use axum::extract::{Extension, State};
+use axum::http::StatusCode;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -46,6 +47,25 @@ pub struct LoginData {
 pub struct CaptchaData {
     pub code_key: String,
     pub captcha_picture: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct RegisterRequest {
+    pub username: String,
+    pub password: String,
+    /// 图形验证码标识（`CAPTCHA_ENABLED=true` 时必填）。
+    #[serde(default)]
+    pub code_key: Option<String>,
+    /// 用户输入的验证码（大小写不敏感，`CAPTCHA_ENABLED=true` 时必填）。
+    #[serde(default)]
+    pub security_code: Option<String>,
+}
+
+/// 注册响应数据。
+#[derive(Debug, Serialize)]
+pub struct RegisterData {
+    pub id: Uuid,
+    pub username: String,
 }
 
 #[derive(Debug, Serialize)]
@@ -117,6 +137,44 @@ pub async fn login(
         &request_id,
         "登录成功",
     )))
+}
+
+/// `POST /api/v1/auth/register`（公开）：注册新账号，成功返回 201。
+pub async fn register(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    Json(payload): Json<RegisterRequest>,
+) -> Result<(StatusCode, Json<ApiResponse<RegisterData>>), ApiError> {
+    let username = payload.username.trim().to_string();
+    if username.is_empty() || payload.password.is_empty() {
+        return Err(AppError::validation("用户名和密码不能为空").into_api(request_id));
+    }
+
+    let result = match state
+        .auth
+        .register(
+            &username,
+            &payload.password,
+            payload.code_key.as_deref(),
+            payload.security_code.as_deref(),
+        )
+        .await
+    {
+        Ok(result) => result,
+        Err(err) => return Err(err.into_api(request_id)),
+    };
+
+    Ok((
+        StatusCode::CREATED,
+        Json(ApiResponse::created(
+            RegisterData {
+                id: result.id,
+                username: result.username,
+            },
+            &request_id,
+            "注册成功",
+        )),
+    ))
 }
 
 /// `GET /api/v1/auth/captcha`（公开）：发放一张图形验证码。

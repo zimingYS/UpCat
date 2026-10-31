@@ -31,12 +31,11 @@
 
 ### 1.2 统一成功响应
 
-所有普通 JSON API 使用统一外层结构：
+所有普通 JSON API 使用统一外层结构。`code` 为 **HTTP 状态码（整数）**，成功时为 2xx（`200` 查询/更新、`201` 创建、`202` 已接受）；成功响应**不含** `error_code`。
 
 ```json
 {
-  "success": true,
-  "code": "OK",
+  "code": 200,
   "message": "请求成功",
   "data": {},
   "request_id": "8f0f1e91-43c7-4d1b-9e89-2aa18d9a9b11"
@@ -47,8 +46,7 @@
 
 ```json
 {
-  "success": true,
-  "code": "OK",
+  "code": 200,
   "message": "请求成功",
   "data": {
     "items": [],
@@ -60,31 +58,65 @@
 }
 ```
 
+字段说明：
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `code` | integer | HTTP 状态码；成功为 2xx |
+| `message` | string | 面向用户的可读提示 |
+| `data` | object \| array \| null | 业务数据；无数据时为 `null` |
+| `request_id` | string | 请求追踪标识，成功与错误响应共用 |
+
 ### 1.3 统一错误响应
+
+`code` 为 **HTTP 状态码（整数）**；`error_code` 为**字符串业务错误码**；错误响应的 `data` 固定为 `null`。
 
 ```json
 {
-  "success": false,
-  "code": "VALIDATION_ERROR",
-  "message": "请求参数不合法",
-  "details": {
-    "field": "classroom",
-    "reason": "字段不能为空"
-  },
+  "code": 404,
+  "error_code": "REPAIR_NOT_FOUND",
+  "message": "未找到该报修工单",
+  "data": null,
   "request_id": "8f0f1e91-43c7-4d1b-9e89-2aa18d9a9b11"
 }
 ```
 
+参数校验错误可选携带 `details`（字段级原因），其余错误不返回 `details`：
+
+```json
+{
+  "code": 400,
+  "error_code": "VALIDATION_ERROR",
+  "message": "请求参数不合法",
+  "data": null,
+  "details": { "field": "classroom", "reason": "字段不能为空" },
+  "request_id": "8f0f1e91-43c7-4d1b-9e89-2aa18d9a9b11"
+}
+```
+
+字段说明：
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `code` | integer | HTTP 状态码 |
+| `error_code` | string | 字符串业务错误码（通用码或领域细分码，见 §1.4） |
+| `message` | string | 面向用户的可读提示 |
+| `data` | null | 错误响应固定为 `null` |
+| `details` | object | **可选**；仅参数校验错误时出现，承载字段级原因 |
+| `request_id` | string | 请求追踪标识 |
+
 `details` 可以省略，不得向客户端返回 SQL、堆栈、API Key、数据库连接串或内部文件路径。
 
-### 1.4 常用 HTTP 状态码
+### 1.4 常用 HTTP 状态码与业务错误码
 
-| HTTP | 语义 | 常见业务码 |
+错误响应的 `code` 取 HTTP 状态码，`error_code` 取下列字符串业务码。原则：**通用错误沿用通用业务码，特定领域错误采用领域细分码**。
+
+| HTTP | 语义 | 通用业务码（error_code） |
 |---:|---|---|
-| 200 | 查询/更新成功 | `OK` |
-| 201 | 创建成功 | `CREATED` |
-| 202 | 异步任务已接受 | `ACCEPTED` |
-| 204 | 删除/退出成功且无响应体（如采用） | — |
+| 200 | 查询/更新成功 | 成功响应无 `error_code` |
+| 201 | 创建成功 | 成功响应无 `error_code` |
+| 202 | 异步任务已接受 | 成功响应无 `error_code` |
+| 204 | 删除/退出成功且无响应体（如采用） | 成功响应无 `error_code` |
 | 400 | 参数或请求格式错误 | `BAD_REQUEST`、`VALIDATION_ERROR` |
 | 401 | 未登录或凭证无效 | `UNAUTHORIZED` |
 | 403 | 已登录但无权限 | `FORBIDDEN` |
@@ -96,6 +128,16 @@
 | 429 | 请求过于频繁 | `RATE_LIMITED` |
 | 500 | 未预期服务端错误 | `INTERNAL_ERROR` |
 | 502/503/504 | 外部模型服务异常/不可用/超时 | `MODEL_PROVIDER_ERROR`、`SERVICE_UNAVAILABLE`、`UPSTREAM_TIMEOUT` |
+
+已定义领域细分码（随模块落地逐步补充）：
+
+| error_code | HTTP | 触发场景 |
+|---|---:|---|
+| `AUTH_INVALID_CREDENTIALS` | 401 | 登录失败（验证码错误、账号不存在、密码错误，统一同一文案，防枚举） |
+| `AUTH_USERNAME_TAKEN` | 409 | 注册时用户名已被占用 |
+| `SCHEDULE_SEMESTER_NOT_FOUND` | 404 | 无可用当前学期 / 指定学期不存在 |
+| `SCHEDULE_SECTION_TIME_NOT_CONFIGURED` | 422 | 课程所引用节次的起止时间未配置 |
+| `SCHEDULE_INVALID_SEMESTER_RANGE` | 422 | 学期起止日期配置不合法 |
 
 ### 1.5 角色与数据权限
 
@@ -134,11 +176,10 @@
 
 ```json
 {
-  "success": true,
-  "code": "OK",
+  "code": 200,
   "message": "服务正常",
   "data": { "status": "ok", "version": "0.1.0" },
-  "request_id": "..."
+  "request_id": "8f0f1e91-43c7-4d1b-9e89-2aa18d9a9b11"
 }
 ```
 
@@ -150,7 +191,9 @@
 
 | 方法 | 路径 | 权限 | 优先级 | 说明 |
 |---|---|---|---|---|
+| GET | `/api/v1/auth/captcha` | 公开 | P0 | 获取图形验证码 |
 | POST | `/api/v1/auth/login` | 公开 | P0 | 登录并获取访问令牌 |
+| POST | `/api/v1/auth/register` | 公开 | P0 | 注册新账号 |
 | POST | `/api/v1/auth/logout` | 登录用户 | P0 | 退出/撤销当前会话（取决于令牌实现） |
 | GET | `/api/v1/me` | 登录用户 | P0 | 获取当前用户资料及角色 |
 | PATCH | `/api/v1/me` | 登录用户 | P1 | 修改允许用户修改的个人资料字段 |
@@ -161,30 +204,53 @@
 
 ### 3.1 登录请求
 
-`POST /api/v1/auth/login`
+`POST /api/v1/auth/login`（公开）
 
 ```json
 {
   "username": "demo_student",
-  "password": "用户输入的密码"
+  "password": "用户输入的密码",
+  "code_key": "uuid",
+  "security_code": "A2B3"
 }
 ```
 
-响应 `data`：
+- `code_key` / `security_code` 为**可选**字段：`CAPTCHA_ENABLED=true`（默认）时必填，缺失返回 400 `VALIDATION_ERROR`；为 `false` 时忽略（演示/联调开关）。
+- `security_code` 大小写不敏感（比对前 trim + 转小写）。
+- 验证码错误、账号不存在、密码错误统一返回同一文案 `用户名或密码错误` 与同一 `error_code`，防账号枚举。
+
+成功响应（HTTP 200）：
 
 ```json
 {
-  "access_token": "<token>",
-  "token_type": "Bearer",
-  "expires_at": "2026-10-30T14:00:00Z",
-  "user": {
-    "id": "uuid",
-    "username": "demo_student",
-    "display_name": "演示学生",
-    "roles": ["student"],
-    "school_id": "uuid",
-    "campus_id": "uuid"
-  }
+  "code": 200,
+  "message": "登录成功",
+  "data": {
+    "access_token": "<token>",
+    "token_type": "Bearer",
+    "expires_at": "2026-10-30T14:00:00Z",
+    "user": {
+      "id": "uuid",
+      "username": "demo_student",
+      "display_name": "演示学生",
+      "roles": ["student"],
+      "school_id": "uuid",
+      "campus_id": "uuid"
+    }
+  },
+  "request_id": "8f0f1e91-43c7-4d1b-9e89-2aa18d9a9b11"
+}
+```
+
+失败响应（HTTP 401）：
+
+```json
+{
+  "code": 401,
+  "error_code": "AUTH_INVALID_CREDENTIALS",
+  "message": "用户名或密码错误",
+  "data": null,
+  "request_id": "8f0f1e91-43c7-4d1b-9e89-2aa18d9a9b11"
 }
 ```
 
@@ -228,6 +294,52 @@
 ```
 
 各字段必须从真实业务数据聚合；尚未实现的模块返回空数组/零值，不允许使用固定假数据冒充实时数据。
+
+### 3.4 获取图形验证码
+
+`GET /api/v1/auth/captcha`（公开）
+
+响应 `data`：
+
+```json
+{
+  "code_key": "uuid",
+  "captcha_picture": "data:image/png;base64,<...>"
+}
+```
+
+- `code_key`：本次验证码标识，登录/注册时回传。
+- `captcha_picture`：PNG 图片的 data URI（`data:image/png;base64,...`）。
+- 默认 300 秒内有效、**一次性**（校验即消费）；`CAPTCHA_ENABLED=true` 时登录/注册必须携带并校验。
+
+### 3.5 注册请求
+
+`POST /api/v1/auth/register`（公开）
+
+```json
+{
+  "username": "demo_student",
+  "password": "用户输入的密码",
+  "code_key": "uuid",
+  "security_code": "A2B3"
+}
+```
+
+- `code_key` / `security_code` 为**可选**字段：`CAPTCHA_ENABLED=true`（默认）时必填，缺失返回 400 `VALIDATION_ERROR`；为 `false` 时忽略。
+- `security_code` 大小写不敏感（比对前 trim + 转小写）。
+- `username` 仅允许字母与数字，长度不超过 150；`password` 长度 6–1024。
+- 用户名已被占用返回 409 `AUTH_USERNAME_TAKEN`。
+
+创建成功返回 HTTP 201：
+
+```json
+{
+  "code": 201,
+  "message": "注册成功",
+  "data": { "id": "uuid", "username": "demo_student" },
+  "request_id": "8f0f1e91-43c7-4d1b-9e89-2aa18d9a9b11"
+}
+```
 
 ---
 
@@ -772,4 +884,5 @@ Agent 配置接口不得返回 API Key 明文。只能返回服务商标识、�
 | 版本 | 日期 | 变更 |
 |---|---|---|
 | V1.0 | 2026-10-30 | 建立 CampusLife 初赛 API 契约，定义认证、课表、报修、知识库、AI 助手、办事清单、公告和管理端接口 |
+| V1.1 | 2026-10-31 | 统一响应包络改为「`code`（HTTP 状态码整数）+ `message` + `data` + `request_id`」，错误响应增加字符串业务错误码 `error_code`（`data` 固定 `null`）；新增图形验证码 `/auth/captcha` 与注册 `/auth/register` 契约，登录请求扩展 `code_key`/`security_code` |
 

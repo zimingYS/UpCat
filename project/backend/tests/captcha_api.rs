@@ -95,8 +95,8 @@ async fn captcha_endpoint_returns_png_data_uri() {
     let base = spawn_server().await;
     let body = fetch_code_key(&reqwest::Client::new(), &base).await;
 
-    assert_eq!(body["success"], true);
-    assert_eq!(body["code"], "OK");
+    assert_eq!(body["code"], 200);
+    assert!(body.get("error_code").is_none());
 
     let code_key = body["data"]["code_key"].as_str().expect("code_key");
     assert!(!code_key.is_empty());
@@ -127,7 +127,9 @@ async fn login_without_security_code_returns_400() {
 
     assert_eq!(response.status(), 400);
     let body: Value = response.json().await.expect("json body");
-    assert_eq!(body["code"], "VALIDATION_ERROR");
+    assert_eq!(body["code"], 400);
+    assert_eq!(body["error_code"], "VALIDATION_ERROR");
+    assert_eq!(body["data"], serde_json::Value::Null);
 }
 
 #[tokio::test]
@@ -151,7 +153,8 @@ async fn wrong_security_code_returns_401_with_uniform_message() {
 
     assert_eq!(response.status(), 401);
     let body: Value = response.json().await.expect("json body");
-    assert_eq!(body["code"], "UNAUTHORIZED");
+    assert_eq!(body["code"], 401);
+    assert_eq!(body["error_code"], "AUTH_INVALID_CREDENTIALS");
     // 与"密码错误"完全一致的文案（防枚举）。
     assert_eq!(body["message"], "用户名或密码错误");
 }
@@ -320,7 +323,7 @@ async fn login_with_real_database_consumes_captcha_once() {
         .expect("login ok");
     assert_eq!(ok.status(), 200);
     let ok_body: Value = ok.json().await.expect("ok json");
-    assert_eq!(ok_body["success"], true);
+    assert_eq!(ok_body["code"], 200);
     assert!(ok_body["data"]["access_token"].is_string());
 
     // 同码复用 -> 401（一次性）。

@@ -199,9 +199,9 @@ const registerRules: any = reactive<FormRules<IRegisterUser>>({
 /** 获取验证码 */
 const handleCaptcha = async () => {
   try {
-    const res: any = await getCaptchaApi();
-    registerForm.codeKey = res.codeKey;
-    registerForm.captchaPicture = res.captchaPicture;
+    const res = await getCaptchaApi();
+    registerForm.codeKey = res.code_key;
+    registerForm.captchaPicture = res.captcha_picture;
   } catch (error) {
     console.log(error);
     koiMsgError(t("msg.yzmFail"));
@@ -220,7 +220,7 @@ const handleRegister = () => {
     if (valid) {
       try {
         loading.value = true;
-        await registerApi({ loginName, password, codeKey, securityCode });
+        await registerApi({ username: loginName, password, code_key: codeKey, security_code: securityCode });
         koiMsgSuccess(t("msg.registerSuccess"));
         await router.replace(LOGIN_URL);
       } catch (error) {
