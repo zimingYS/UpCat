@@ -24,8 +24,9 @@
 # 仅数据库沙箱（沿用既有，语义不变）
 docker compose --env-file project/backend/database/.env -f project/backend/database/compose.yaml up -d
 
-# 全栈（开发/基础层）
-docker compose -f deploy/compose.yaml up -d
+# 全栈（开发/基础层）——必须在 deploy/ 目录执行（build 的 include 相对路径按 CWD 解析）
+cd deploy
+docker compose -f compose.yaml up -d --build
 
 # 全栈（生产覆盖层：使用已构建镜像，不重新构建）
 docker compose -f deploy/compose.yaml -f deploy/compose.prod.yaml up -d --no-build
@@ -74,14 +75,14 @@ docker compose -f project/backend/database/compose.yaml -f deploy/compose.yaml u
 |---|---|
 | 静态检查通过 | Dockerfile 多阶段/固定标签/非 root、`.dockerignore` 范围、SPA 回退与 `/api` 反代规则存在 |
 | 本地构建通过 | 后端 `cargo build --release --locked`；前端 `npm run build` |
-| 容器实测通过 | **无**（未执行） |
-| 阻塞/未执行 | `docker build`、`compose up`、健康检查与启动顺序、镜像体积/缓存实测、端到端联调、非 root/只读生效验证 —— **原因：`dockerDesktopLinuxEngine` 不可达（Docker Desktop 未运行）** |
+| 容器实测通过 | **已通过（2026-10-31，后端负责人，Docker 29.9.2）**：`compose up -d` 全栈 db/backend healthy、frontend up；后端直连/经 Nginx 反代/SPA 首页均 200；空卷启动迁移自动落地 7 张表；`BACKEND_PORT`/`FRONTEND_PORT` 端口覆盖实测通过；`cargo test --locked` 49 通过 |
+| 阻塞/未执行 | 镜像体积/缓存实测、端到端业务联调（课表/报修等业务未实现）、非 root/只读生产层生效验证、干净机器首次 clone、镜像仓库分发、多架构镜像 |
 
-> 未执行项不得报告为"已通过"。daemon 恢复后按 `tasks.md` S8.1–S8.6 逐项补测。
+> 未执行项不得报告为"已通过"。完整使用文档（新人配置、日常循环、故障排查）见 `../project/docs/deployment.md` V2.0。
 
 ## 待确认决策点（保持"待确认"，未擅自定稿）
 
-C1 镜像命名/仓库；C2 对外端口；C4 前端静态托管方式；C5 是否纳入 DB 容器（当前**已纳入**并复用沙箱）；C6 编排/Dockerfile 位置（当前 `deploy/`，Nginx 配置例外见上）；C7 前端 API 寻址（当前**反代 `/api`**）；C8 基础镜像具体版本与 runtime 变体（当前 Rust `1.89-slim-bookworm`、Node `24-bookworm-slim`、Nginx `nginxinc/nginx-unprivileged:1.27-alpine`）；C9 依赖缓存方式（分层复制清单 + 占位源码编译）；C10 生产资源上限/重启策略；C11 开发热重载；C12 是否引入健康等待脚本；后端健康检查宽限期；生产密钥来源；D13 部署平台与域名/HTTPS。
+C1 镜像命名/仓库；C2 对外端口；C4 前端静态托管方式；C5 是否纳入 DB 容器（当前**已纳入**并复用沙箱）；C6 编排/Dockerfile 位置（当前 `deploy/`，Nginx 配置例外见上）；C7 前端 API 寻址（当前**反代 `/api`**）；C8 基础镜像具体版本与 runtime 变体（当前 Rust **`1.94-slim-bookworm`**——2026-10-31 实测：sqlx 0.9 MSRV 1.94，1.89 构建失败；Node `24-bookworm-slim`、Nginx `nginxinc/nginx-unprivileged:1.27-alpine`）；C9 依赖缓存方式（分层复制清单 + **`src/bin/placeholder.rs` 占位编译**——2026-10-31 实测：占位 `src/main.rs` 会因 COPY 保留旧 mtime 导致 cargo 跳过真实编译，打出占位二进制）；C10 生产资源上限/重启策略；C11 开发热重载；C12 是否引入健康等待脚本；后端健康检查宽限期；生产密钥来源；D13 部署平台与域名/HTTPS。
 
 ## 工程注意事项
 
@@ -89,9 +90,10 @@ C1 镜像命名/仓库；C2 对外端口；C4 前端静态托管方式；C5 是�
 2. 本环境禁用 CMD，命令统一用 PowerShell（如 `Invoke-RestMethod` 探活）。
 3. 禁止提交 `.env`、密钥、`target/`、`node_modules/`、数据库数据目录。
 
-## 契约偏差提请（本轮不改 `project/docs/`，需单独评审）
+## 契约偏差提请（已处理）
 
-`deployment.md` §5/§9 与 `architecture.md` §3 关于"`compose.yaml` 为空占位、Dockerfile 尚未创建"的描述，以及 `.env.example` 中"尚未配置 proxy"等表述，已随本轮交付而过时；按 `development-rules.md` §13、`task-board.md` §8.3，须先提请更新契约并评审。
+原提请：`deployment.md` §5/§9 与 `architecture.md` §3 关于"`compose.yaml` 为空占位、Dockerfile 尚未创建"的描述，以及 `.env.example` 中"尚未配置 proxy"等表述，已随本轮交付而过时。
+**处理结果（2026-10-31）**：`project/docs/deployment.md` 已由项目负责人修订至 V2.0，按实测结果重写（Docker 一键全栈、双 `.env` 配置、端口覆盖、日常开发循环、故障排查、逐项验证记录）；`architecture.md` §3 的同步修订待项目负责人确认后处理。
 
 ## 本轮不做
 
