@@ -1,0 +1,28 @@
+# 前端构建上下文忽略规则（独立于 .gitignore）
+# 目标：排除依赖与产物、密钥，保留源码与锁文件。
+
+# 依赖与构建产物（镜像内重新安装/生成）
+node_modules/
+dist/
+dist-ssr/
+
+# 密钥与环境变量（保留可提交样例）
+.env
+.env.*
+!.env.example
+
+# 版本控制与本地杂项
+.git
+.gitignore
+*.log
+
+# 测试与缓存
+coverage/
+.eslintcache
+*.tsbuildinfo
+.vscode/
+.idea/
+
+# 容器资产（本文件与 Dockerfile 不进入构建结果）
+Dockerfile*
+*.tmp

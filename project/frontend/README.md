@@ -1,48 +1,21 @@
-# .
+# CampusLife 前端（project/frontend）
 
-This template should help get you started developing with Vue 3 in Vite.
+> Vue 3 + TypeScript + Vite。当前为官方脚手架，仅含示例页面，业务页面尚未创建。
 
-## Recommended IDE Setup
+## 当前状态
 
-[VS Code](https://code.visualstudio.com/) + [Vue (Official)](https://marketplace.visualstudio.com/items?itemName=Vue.volar) (and disable Vetur).
+- `src/main.ts`、`src/App.vue` 以及 `router/`、`stores/` 为脚手架示例。
+- 依赖：`vue ^3.5`、`pinia ^4`、`vue-router ^5`（以 `package.json` / `package-lock.json` 为准）。
+- 未安装 vitest / jsdom / @vue/test-utils，`vite.config.ts` 未配置 API proxy。
+- `src/api/`、`src/types/`、`src/pages/`、`src/composables/` 等为目标结构，尚未创建。
 
-## Recommended Browser Setup
+## 开发与构建
 
-- Chromium-based browsers (Chrome, Edge, Brave, etc.):
-  - [Vue.js devtools](https://chromewebstore.google.com/detail/vuejs-devtools/nhdogjmejiglipccpnnnanhbledajbpd)
-  - [Turn on Custom Object Formatter in Chrome DevTools](http://bit.ly/object-formatters)
-- Firefox:
-  - [Vue.js devtools](https://addons.mozilla.org/en-US/firefox/addon/vue-js-devtools/)
-  - [Turn on Custom Object Formatter in Firefox DevTools](https://fxdx.dev/firefox-devtools-custom-object-formatters/)
-
-## Type Support for `.vue` Imports in TS
-
-TypeScript cannot handle type information for `.vue` imports by default, so we replace the `tsc` CLI with `vue-tsc` for type checking. In editors, we need [Volar](https://marketplace.visualstudio.com/items?itemName=Vue.volar) to make the TypeScript language service aware of `.vue` types.
-
-## Customize configuration
-
-See [Vite Configuration Reference](https://vite.dev/config/).
-
-## Project Setup
-
-```sh
-npm install
-```
-
-### Compile and Hot-Reload for Development
-
-```sh
+```powershell
+cd project/frontend
+npm ci
 npm run dev
-```
-
-### Type-Check, Compile and Minify for Production
-
-```sh
 npm run build
 ```
 
-### Lint with [ESLint](https://eslint.org/)
-
-```sh
-npm run lint
-```
+接口契约见 `project/docs/api.md`；开发规范见 `project/docs/development-rules.md`。
