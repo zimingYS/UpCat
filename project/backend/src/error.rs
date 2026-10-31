@@ -131,6 +131,12 @@ pub enum AppError {
         message: String,
         details: Option<serde_json::Value>,
     },
+    Unauthorized {
+        message: String,
+    },
+    Forbidden {
+        message: String,
+    },
     NotFound {
         message: String,
     },
@@ -157,6 +163,18 @@ impl AppError {
         }
     }
 
+    pub fn unauthorized(message: impl Into<String>) -> Self {
+        Self::Unauthorized {
+            message: message.into(),
+        }
+    }
+
+    pub fn forbidden(message: impl Into<String>) -> Self {
+        Self::Forbidden {
+            message: message.into(),
+        }
+    }
+
     pub fn not_found(message: impl Into<String>) -> Self {
         Self::NotFound {
             message: message.into(),
@@ -178,6 +196,8 @@ impl AppError {
     pub fn status_code(&self) -> StatusCode {
         match self {
             AppError::BadRequest { .. } | AppError::Validation { .. } => StatusCode::BAD_REQUEST,
+            AppError::Unauthorized { .. } => StatusCode::UNAUTHORIZED,
+            AppError::Forbidden { .. } => StatusCode::FORBIDDEN,
             AppError::NotFound { .. } => StatusCode::NOT_FOUND,
             AppError::ServiceUnavailable { .. } => StatusCode::SERVICE_UNAVAILABLE,
             AppError::Internal { .. } => StatusCode::INTERNAL_SERVER_ERROR,
@@ -188,6 +208,8 @@ impl AppError {
         match self {
             AppError::BadRequest { .. } => ErrorCode::BadRequest,
             AppError::Validation { .. } => ErrorCode::ValidationError,
+            AppError::Unauthorized { .. } => ErrorCode::Unauthorized,
+            AppError::Forbidden { .. } => ErrorCode::Forbidden,
             AppError::NotFound { .. } => ErrorCode::NotFound,
             AppError::ServiceUnavailable { .. } => ErrorCode::ServiceUnavailable,
             AppError::Internal { .. } => ErrorCode::InternalError,
@@ -198,6 +220,8 @@ impl AppError {
         match self {
             AppError::BadRequest { message, .. }
             | AppError::Validation { message, .. }
+            | AppError::Unauthorized { message }
+            | AppError::Forbidden { message }
             | AppError::NotFound { message }
             | AppError::ServiceUnavailable { message }
             | AppError::Internal { message } => message,
@@ -209,6 +233,7 @@ impl AppError {
             AppError::BadRequest { details, .. } | AppError::Validation { details, .. } => {
                 details.clone()
             }
+            // 认证/授权错误不携带 details，避免泄露账号存在性等敏感信息。
             _ => None,
         }
     }
@@ -281,6 +306,45 @@ mod tests {
         assert_eq!(
             AppError::internal("boom").error_code(),
             ErrorCode::InternalError
+        );
+    }
+
+    #[test]
+    fn unauthorized_and_forbidden_mapping() {
+        assert_eq!(
+            AppError::unauthorized("未认证").status_code(),
+            StatusCode::UNAUTHORIZED
+        );
+        assert_eq!(
+            AppError::unauthorized("未认证").error_code(),
+            ErrorCode::Unauthorized
+        );
+        assert_eq!(
+            AppError::forbidden("越权").status_code(),
+            StatusCode::FORBIDDEN
+        );
+        assert_eq!(
+            AppError::forbidden("越权").error_code(),
+            ErrorCode::Forbidden
+        );
+        // 认证/授权错误不携带 details。
+        assert!(AppError::unauthorized("未认证").details().is_none());
+        assert!(AppError::forbidden("越权").details().is_none());
+    }
+
+    #[test]
+    fn existing_semantics_unchanged() {
+        assert_eq!(
+            AppError::bad_request("bad").status_code(),
+            StatusCode::BAD_REQUEST
+        );
+        assert_eq!(
+            AppError::not_found("missing").status_code(),
+            StatusCode::NOT_FOUND
+        );
+        assert_eq!(
+            AppError::internal("boom").status_code(),
+            StatusCode::INTERNAL_SERVER_ERROR
         );
     }
 

@@ -1,0 +1,207 @@
+//! SQLx 仓储实现（运行时 API，不使用编译期 `query!` 宏）。
+//!
+//! 连接池缺失（`db=None`）时统一返回 `RepoError::Unavailable`，由上层映射为 503。
+
+use async_trait::async_trait;
+use chrono::{DateTime, Utc};
+use sqlx::PgPool;
+use uuid::Uuid;
+
+use crate::domain::auth::{Account, NewSession, Session};
+use crate::domain::ports::{AccountRepo, IdentityRepo, RepoError, RepoResult, SessionRepo};
+use crate::domain::user::{Profile, Role, RoleAssignment, Scope};
+
+fn pool_or_unavailable(pool: &Option<PgPool>) -> RepoResult<&PgPool> {
+    pool.as_ref().ok_or(RepoError::Unavailable)
+}
+
+fn map_db_error(err: sqlx::Error) -> RepoError {
+    // 连接层失败（不可达/超时/池关闭）视为"数据库不可用"，由上层映射为 503。
+    match err {
+        sqlx::Error::PoolTimedOut | sqlx::Error::PoolClosed | sqlx::Error::Io(_) => {
+            RepoError::Unavailable
+        }
+        other => RepoError::Database(other.to_string()),
+    }
+}
+
+#[derive(Clone)]
+pub struct SqlxAccountRepo {
+    pool: Option<PgPool>,
+}
+
+impl SqlxAccountRepo {
+    pub fn new(pool: Option<PgPool>) -> Self {
+        Self { pool }
+    }
+}
+
+#[async_trait]
+impl AccountRepo for SqlxAccountRepo {
+    async fn find_by_username(&self, username: &str) -> RepoResult<Option<Account>> {
+        let pool = pool_or_unavailable(&self.pool)?;
+        let row = sqlx::query_as::<_, (Uuid, String, String, String)>(
+            "SELECT id, username, password_hash, status FROM users WHERE username = $1",
+        )
+        .bind(username)
+        .fetch_optional(pool)
+        .await
+        .map_err(map_db_error)?;
+        Ok(row.map(|(id, username, password_hash, status)| Account {
+            id,
+            username,
+            password_hash,
+            status,
+        }))
+    }
+
+    async fn find_by_id(&self, user_id: Uuid) -> RepoResult<Option<Account>> {
+        let pool = pool_or_unavailable(&self.pool)?;
+        let row = sqlx::query_as::<_, (Uuid, String, String, String)>(
+            "SELECT id, username, password_hash, status FROM users WHERE id = $1",
+        )
+        .bind(user_id)
+        .fetch_optional(pool)
+        .await
+        .map_err(map_db_error)?;
+        Ok(row.map(|(id, username, password_hash, status)| Account {
+            id,
+            username,
+            password_hash,
+            status,
+        }))
+    }
+}
+
+#[derive(Clone)]
+pub struct SqlxSessionRepo {
+    pool: Option<PgPool>,
+}
+
+impl SqlxSessionRepo {
+    pub fn new(pool: Option<PgPool>) -> Self {
+        Self { pool }
+    }
+}
+
+#[async_trait]
+impl SessionRepo for SqlxSessionRepo {
+    async fn create(&self, session: &NewSession) -> RepoResult<()> {
+        let pool = pool_or_unavailable(&self.pool)?;
+        sqlx::query(
+            "INSERT INTO auth_sessions (user_id, token_fingerprint, expires_at) VALUES ($1, $2, $3)",
+        )
+        .bind(session.user_id)
+        .bind(&session.token_fingerprint)
+        .bind(session.expires_at)
+        .execute(pool)
+        .await
+        .map_err(map_db_error)?;
+        Ok(())
+    }
+
+    async fn find_by_fingerprint(&self, fingerprint: &str) -> RepoResult<Option<Session>> {
+        let pool = pool_or_unavailable(&self.pool)?;
+        let row = sqlx::query_as::<_, (Uuid, Uuid, DateTime<Utc>, Option<DateTime<Utc>>)>(
+            "SELECT id, user_id, expires_at, revoked_at FROM auth_sessions WHERE token_fingerprint = $1",
+        )
+        .bind(fingerprint)
+        .fetch_optional(pool)
+        .await
+        .map_err(map_db_error)?;
+        Ok(row.map(|(id, user_id, expires_at, revoked_at)| Session {
+            id,
+            user_id,
+            expires_at,
+            revoked_at,
+        }))
+    }
+
+    async fn revoke_by_fingerprint(&self, fingerprint: &str) -> RepoResult<bool> {
+        let pool = pool_or_unavailable(&self.pool)?;
+        let result = sqlx::query(
+            "UPDATE auth_sessions SET revoked_at = now() WHERE token_fingerprint = $1 AND revoked_at IS NULL",
+        )
+        .bind(fingerprint)
+        .execute(pool)
+        .await
+        .map_err(map_db_error)?;
+        Ok(result.rows_affected() > 0)
+    }
+
+    async fn touch_last_used(&self, fingerprint: &str) -> RepoResult<()> {
+        let pool = pool_or_unavailable(&self.pool)?;
+        sqlx::query("UPDATE auth_sessions SET last_used_at = now() WHERE token_fingerprint = $1")
+            .bind(fingerprint)
+            .execute(pool)
+            .await
+            .map_err(map_db_error)?;
+        Ok(())
+    }
+}
+
+#[derive(Clone)]
+pub struct SqlxIdentityRepo {
+    pool: Option<PgPool>,
+}
+
+impl SqlxIdentityRepo {
+    pub fn new(pool: Option<PgPool>) -> Self {
+        Self { pool }
+    }
+}
+
+#[async_trait]
+impl IdentityRepo for SqlxIdentityRepo {
+    async fn load_roles(&self, user_id: Uuid) -> RepoResult<Vec<RoleAssignment>> {
+        let pool = pool_or_unavailable(&self.pool)?;
+        let rows = sqlx::query_as::<_, (String, String, Option<Uuid>)>(
+            "SELECT role, scope_type, scope_id FROM user_roles WHERE user_id = $1",
+        )
+        .bind(user_id)
+        .fetch_all(pool)
+        .await
+        .map_err(map_db_error)?;
+        Ok(rows
+            .into_iter()
+            .filter_map(|(role, scope_type, scope_id)| {
+                // 非受控角色一律忽略。
+                Role::from_str(&role).map(|role| RoleAssignment {
+                    role,
+                    scope: Scope {
+                        scope_type,
+                        scope_id,
+                    },
+                })
+            })
+            .collect())
+    }
+
+    async fn load_profile(&self, user_id: Uuid) -> RepoResult<Option<Profile>> {
+        let pool = pool_or_unavailable(&self.pool)?;
+        let row = sqlx::query_as::<_, (
+            Option<String>,
+            Option<Uuid>,
+            Option<String>,
+            Option<String>,
+            Option<String>,
+        )>(
+            "SELECT student_no, school_id, college, major, grade FROM student_profiles WHERE user_id = $1",
+        )
+        .bind(user_id)
+        .fetch_optional(pool)
+        .await
+        .map_err(map_db_error)?;
+        Ok(
+            row.map(|(student_no, school_id, college, major, grade)| Profile {
+                student_no,
+                display_name: None,
+                school_id,
+                campus_id: None,
+                college,
+                major,
+                grade,
+            }),
+        )
+    }
+}

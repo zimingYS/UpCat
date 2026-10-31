@@ -1,0 +1,148 @@
+//! 认证与个人信息 API：`/auth/login`、`/auth/logout`、`/me`。
+
+use axum::Json;
+use axum::extract::{Extension, State};
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
+use crate::api::auth_middleware::{AccessToken, AuthContext};
+use crate::error::{ApiError, ApiResponse, AppError, RequestId};
+use crate::state::AppState;
+
+#[derive(Debug, Deserialize)]
+pub struct LoginRequest {
+    pub username: String,
+    pub password: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct UserSummary {
+    pub id: Uuid,
+    pub username: String,
+    pub display_name: Option<String>,
+    pub roles: Vec<&'static str>,
+    pub school_id: Option<Uuid>,
+    pub campus_id: Option<Uuid>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct LoginData {
+    pub access_token: String,
+    pub token_type: &'static str,
+    pub expires_at: DateTime<Utc>,
+    pub user: UserSummary,
+}
+
+#[derive(Debug, Serialize)]
+pub struct LogoutData {
+    pub revoked: bool,
+}
+
+#[derive(Debug, Serialize)]
+pub struct MeData {
+    pub id: Uuid,
+    pub username: String,
+    pub display_name: Option<String>,
+    pub student_no: Option<String>,
+    pub school_id: Option<Uuid>,
+    pub campus_id: Option<Uuid>,
+    pub college: Option<String>,
+    pub major: Option<String>,
+    pub grade: Option<String>,
+    pub roles: Vec<&'static str>,
+}
+
+/// `POST /api/v1/auth/login`（公开）。
+pub async fn login(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    Json(payload): Json<LoginRequest>,
+) -> Result<Json<ApiResponse<LoginData>>, ApiError> {
+    let username = payload.username.trim().to_string();
+    if username.is_empty() || payload.password.is_empty() {
+        return Err(AppError::validation("用户名和密码不能为空").into_api(request_id));
+    }
+    if username.len() > 150 || payload.password.len() > 1024 {
+        return Err(AppError::validation("用户名或密码长度不合法").into_api(request_id));
+    }
+
+    let result = match state.auth.login(&username, &payload.password).await {
+        Ok(result) => result,
+        Err(err) => return Err(err.into_api(request_id)),
+    };
+
+    let user = UserSummary {
+        id: result.user.user_id,
+        username: result.user.username.clone(),
+        display_name: result
+            .profile
+            .as_ref()
+            .and_then(|profile| profile.display_name.clone()),
+        roles: result.user.role_names(),
+        school_id: result.user.school_id,
+        campus_id: result.user.campus_id,
+    };
+
+    Ok(Json(ApiResponse::ok(
+        LoginData {
+            access_token: result.access_token,
+            token_type: "Bearer",
+            expires_at: result.expires_at,
+            user,
+        },
+        &request_id,
+        "登录成功",
+    )))
+}
+
+/// `POST /api/v1/auth/logout`（受保护）：撤销当前会话，幂等。
+pub async fn logout(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    Extension(access): Extension<AccessToken>,
+    _context: AuthContext,
+) -> Result<Json<ApiResponse<LogoutData>>, ApiError> {
+    match state.auth.logout(&access.0).await {
+        Ok(()) => Ok(Json(ApiResponse::ok(
+            LogoutData { revoked: true },
+            &request_id,
+            "已退出登录",
+        ))),
+        Err(err) => Err(err.into_api(request_id)),
+    }
+}
+
+/// `PATCH /api/v1/me`：本轮未实现，明确返回 404（不误报成功）。
+pub async fn me_patch_not_implemented(Extension(request_id): Extension<RequestId>) -> ApiError {
+    AppError::not_found("接口不存在").into_api(request_id)
+}
+
+/// `GET /api/v1/me`（受保护）：返回当前用户资料与角色。
+pub async fn me(
+    Extension(request_id): Extension<RequestId>,
+    context: AuthContext,
+) -> Result<Json<ApiResponse<MeData>>, ApiError> {
+    let user = context.user;
+    let profile = context.profile;
+
+    let data = MeData {
+        id: user.user_id,
+        username: user.username.clone(),
+        display_name: profile
+            .as_ref()
+            .and_then(|profile| profile.display_name.clone())
+            .or_else(|| Some(user.username.clone())),
+        student_no: profile
+            .as_ref()
+            .and_then(|profile| profile.student_no.clone()),
+        school_id: user.school_id,
+        campus_id: user.campus_id,
+        college: profile.as_ref().and_then(|profile| profile.college.clone()),
+        major: profile.as_ref().and_then(|profile| profile.major.clone()),
+        grade: profile.as_ref().and_then(|profile| profile.grade.clone()),
+        roles: user.role_names(),
+    };
+
+    Ok(Json(ApiResponse::ok(data, &request_id, "请求成功")))
+}

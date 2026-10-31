@@ -3,24 +3,41 @@
 use axum::Router;
 use axum::extract::Extension;
 use axum::http::{HeaderValue, Method, header};
-use axum::routing::get;
+use axum::routing::{get, patch, post};
 use tower_http::cors::{AllowOrigin, CorsLayer};
 use tower_http::limit::RequestBodyLimitLayer;
 use tower_http::trace::TraceLayer;
 
-use crate::api::health;
+use crate::api::auth_middleware::auth_guard;
 use crate::api::middleware::request_id;
+use crate::api::{auth, health};
 use crate::error::{ApiError, AppError, RequestId};
 use crate::state::AppState;
 
 /// 装配应用路由：`/api/v1` 前缀 + 统一 404 + request_id/日志/CORS/请求体限制。
+///
+/// 公开路由显式列出（`/health*`、`/auth/login`）；受保护路由单独叠加鉴权中间件
+/// （`route_layer`），避免误伤公开路由；未显式标公开的接口默认受保护。
 pub fn build_router(state: AppState) -> Router {
     let cors = build_cors(&state.config.cors_allowed_origins);
     let body_limit = (state.config.max_document_size_mb as usize).saturating_mul(1024 * 1024);
 
-    let api: Router<AppState> = Router::new()
+    let protected = Router::new()
+        .route("/me", get(auth::me))
+        .route("/auth/logout", post(auth::logout))
+        .route_layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            auth_guard,
+        ));
+
+    let public = Router::new()
         .route("/health", get(health::health))
-        .route("/health/database", get(health::health_database));
+        .route("/health/database", get(health::health_database))
+        .route("/auth/login", post(auth::login))
+        // 本轮未实现的 PATCH /me 显式返回 404（不受鉴权层影响）。
+        .route("/me", patch(auth::me_patch_not_implemented));
+
+    let api: Router<AppState> = public.merge(protected);
 
     Router::new()
         .nest("/api/v1", api)
@@ -49,7 +66,7 @@ fn build_cors(origins: &[String]) -> CorsLayer {
     layer.allow_origin(AllowOrigin::list(allowed))
 }
 
-/// 未匹配路由返回统一 404 包络。
+/// 未匹配路由返回统一 404 包络（如本轮未实现的 `PATCH /me`、`/system/info`）。
 async fn not_found(Extension(request_id): Extension<RequestId>) -> ApiError {
     AppError::not_found("接口不存在").into_api(request_id)
 }

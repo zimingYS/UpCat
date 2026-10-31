@@ -1,0 +1,230 @@
+//! 认证用例：登录、登出、取当前用户、授权判定。
+
+use std::sync::{Arc, OnceLock};
+
+use chrono::{DateTime, Duration as ChronoDuration, Utc};
+use uuid::Uuid;
+
+use crate::domain::auth::NewSession;
+use crate::domain::ports::{
+    AccountRepo, IdentityRepo, PasswordHasher, PortError, RepoError, SessionRepo, TokenService,
+};
+use crate::domain::user::{CurrentUser, Profile};
+use crate::error::AppError;
+
+/// 登录结果。
+pub struct LoginResult {
+    pub access_token: String,
+    pub expires_at: DateTime<Utc>,
+    pub user: CurrentUser,
+    pub profile: Option<Profile>,
+}
+
+/// 认证服务（用例编排）。
+pub struct AuthService {
+    token_ttl_seconds: u64,
+    hasher: Arc<dyn PasswordHasher>,
+    tokens: Arc<dyn TokenService>,
+    accounts: Arc<dyn AccountRepo>,
+    sessions: Arc<dyn SessionRepo>,
+    identities: Arc<dyn IdentityRepo>,
+    /// 账号不存在时用于等时校验的哑哈希（惰性生成一次）。
+    dummy_hash: OnceLock<String>,
+}
+
+impl AuthService {
+    pub fn new(
+        token_ttl_seconds: u64,
+        hasher: Arc<dyn PasswordHasher>,
+        tokens: Arc<dyn TokenService>,
+        accounts: Arc<dyn AccountRepo>,
+        sessions: Arc<dyn SessionRepo>,
+        identities: Arc<dyn IdentityRepo>,
+    ) -> Self {
+        Self {
+            token_ttl_seconds,
+            hasher,
+            tokens,
+            accounts,
+            sessions,
+            identities,
+            dummy_hash: OnceLock::new(),
+        }
+    }
+
+    /// 登录：校验账号与密码，签发可撤销会话令牌。
+    pub async fn login(&self, username: &str, password: &str) -> Result<LoginResult, AppError> {
+        let account = self
+            .accounts
+            .find_by_username(username)
+            .await
+            .map_err(map_repo_error)?;
+
+        let invalid = || AppError::unauthorized("用户名或密码错误");
+
+        let account = match account {
+            Some(account) if account.is_active() => account,
+            _ => {
+                // 等时处理：账号不存在/非 active 与密码错误不可区分。
+                self.verify_against_dummy(password);
+                return Err(invalid());
+            }
+        };
+
+        match self.hasher.verify(password, &account.password_hash) {
+            Ok(true) => {}
+            Ok(false) | Err(PortError::InvalidHash) => return Err(invalid()),
+            Err(PortError::Failure(_)) => return Err(AppError::internal("密码校验失败")),
+        }
+
+        let token = self.tokens.issue();
+        let fingerprint = self
+            .tokens
+            .fingerprint(&token)
+            .map_err(|_| AppError::internal("生成会话失败"))?;
+        let expires_at = Utc::now() + ChronoDuration::seconds(self.token_ttl_seconds as i64);
+
+        self.sessions
+            .create(&NewSession {
+                user_id: account.id,
+                token_fingerprint: fingerprint,
+                expires_at,
+            })
+            .await
+            .map_err(map_repo_error)?;
+
+        let (user, profile) = self.build_identity(account.id, &account.username).await?;
+        Ok(LoginResult {
+            access_token: token,
+            expires_at,
+            user,
+            profile,
+        })
+    }
+
+    /// 登出：撤销当前会话（幂等；重复登出仍视为成功）。
+    pub async fn logout(&self, token: &str) -> Result<(), AppError> {
+        let fingerprint = self
+            .tokens
+            .fingerprint(token)
+            .map_err(|_| AppError::internal("生成会话失败"))?;
+        // 幂等：不存在或已撤销均成功。
+        let _ = self
+            .sessions
+            .revoke_by_fingerprint(&fingerprint)
+            .await
+            .map_err(map_repo_error)?;
+        Ok(())
+    }
+
+    /// 取当前用户：校验会话有效性并加载身份/资料。
+    pub async fn current_user(
+        &self,
+        token: &str,
+    ) -> Result<(CurrentUser, Option<Profile>), AppError> {
+        if !self.tokens.is_well_formed(token) {
+            // 形态非法：直接在无数据库参与下拒绝为 401。
+            return Err(AppError::unauthorized("凭证无效或已过期"));
+        }
+        let fingerprint = self
+            .tokens
+            .fingerprint(token)
+            .map_err(|_| AppError::internal("生成会话失败"))?;
+        let session = self
+            .sessions
+            .find_by_fingerprint(&fingerprint)
+            .await
+            .map_err(map_repo_error)?
+            .ok_or_else(|| AppError::unauthorized("凭证无效或已过期"))?;
+
+        if !session.is_valid_at(Utc::now()) {
+            return Err(AppError::unauthorized("凭证无效或已过期"));
+        }
+
+        let account = self
+            .accounts
+            .find_by_id(session.user_id)
+            .await
+            .map_err(map_repo_error)?
+            .ok_or_else(|| AppError::unauthorized("凭证无效或已过期"))?;
+        if !account.is_active() {
+            return Err(AppError::unauthorized("凭证无效或已过期"));
+        }
+
+        let _ = self.sessions.touch_last_used(&fingerprint).await;
+
+        self.build_identity(session.user_id, &account.username)
+            .await
+    }
+
+    /// 授权判定：本人资源或管理员授权范围；否则 403。
+    pub fn authorize_resource_access(
+        &self,
+        actor: &CurrentUser,
+        target_user_id: Uuid,
+        target_school: Option<Uuid>,
+        target_campus: Option<Uuid>,
+    ) -> Result<(), AppError> {
+        if actor.can_access_self(target_user_id)
+            || actor.can_manage_scope(target_school, target_campus)
+        {
+            Ok(())
+        } else {
+            tracing::warn!(
+                user_id = %actor.user_id,
+                "authorization denied for target resource"
+            );
+            Err(AppError::forbidden("无权访问该资源"))
+        }
+    }
+
+    async fn build_identity(
+        &self,
+        user_id: Uuid,
+        username: &str,
+    ) -> Result<(CurrentUser, Option<Profile>), AppError> {
+        let roles = self
+            .identities
+            .load_roles(user_id)
+            .await
+            .map_err(map_repo_error)?;
+        let profile = self
+            .identities
+            .load_profile(user_id)
+            .await
+            .map_err(map_repo_error)?;
+
+        let school_id = profile.as_ref().and_then(|p| p.school_id);
+        let campus_id = profile.as_ref().and_then(|p| p.campus_id);
+
+        Ok((
+            CurrentUser {
+                user_id,
+                username: username.to_string(),
+                roles,
+                school_id,
+                campus_id,
+            },
+            profile,
+        ))
+    }
+
+    fn verify_against_dummy(&self, password: &str) {
+        let dummy = self.dummy_hash.get_or_init(|| {
+            self.hasher
+                .hash("campuslife-dummy-password")
+                .unwrap_or_default()
+        });
+        let _ = self.hasher.verify(password, dummy);
+    }
+}
+
+fn map_repo_error(err: RepoError) -> AppError {
+    match err {
+        RepoError::Unavailable => AppError::service_unavailable("数据库不可用"),
+        RepoError::Database(detail) => {
+            tracing::error!(error = %detail, "database query failed");
+            AppError::internal("服务内部错误")
+        }
+    }
+}

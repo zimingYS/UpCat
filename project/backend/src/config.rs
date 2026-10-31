@@ -21,6 +21,14 @@ pub struct AppConfig {
     pub max_document_size_mb: u64,
     pub max_image_size_mb: u64,
     pub cors_allowed_origins: Vec<String>,
+    /// 会话/令牌有效期（秒）。
+    pub auth_token_ttl_seconds: u64,
+    /// Argon2 内存代价（KiB）。
+    pub auth_argon2_memory_kib: u32,
+    /// Argon2 迭代次数。
+    pub auth_argon2_iterations: u32,
+    /// Argon2 并行度。
+    pub auth_argon2_parallelism: u32,
 }
 
 impl fmt::Debug for AppConfig {
@@ -40,6 +48,10 @@ impl fmt::Debug for AppConfig {
             .field("max_document_size_mb", &self.max_document_size_mb)
             .field("max_image_size_mb", &self.max_image_size_mb)
             .field("cors_allowed_origins", &self.cors_allowed_origins)
+            .field("auth_token_ttl_seconds", &self.auth_token_ttl_seconds)
+            .field("auth_argon2_memory_kib", &self.auth_argon2_memory_kib)
+            .field("auth_argon2_iterations", &self.auth_argon2_iterations)
+            .field("auth_argon2_parallelism", &self.auth_argon2_parallelism)
             .finish()
     }
 }
@@ -52,6 +64,16 @@ pub enum ConfigError {
     #[error("配置项 {name} 取值非法：{reason}")]
     InvalidValue { name: String, reason: String },
 }
+
+/// 认证相关安全默认值（待用户确认；缺失时采用并如实标注）。
+const DEFAULT_AUTH_TOKEN_TTL_SECONDS: u64 = 86_400;
+const MIN_AUTH_TOKEN_TTL_SECONDS: u64 = 60;
+const DEFAULT_AUTH_ARGON2_MEMORY_KIB: u32 = 19_456;
+const MIN_AUTH_ARGON2_MEMORY_KIB: u32 = 8_192;
+const DEFAULT_AUTH_ARGON2_ITERATIONS: u32 = 2;
+const MIN_AUTH_ARGON2_ITERATIONS: u32 = 1;
+const DEFAULT_AUTH_ARGON2_PARALLELISM: u32 = 1;
+const MIN_AUTH_ARGON2_PARALLELISM: u32 = 1;
 
 impl AppConfig {
     /// 从进程环境变量加载（先尝试 `.env` 兜底）。
@@ -84,6 +106,30 @@ impl AppConfig {
             max_document_size_mb: parse_number(&get, "MAX_DOCUMENT_SIZE_MB", 20u64)?,
             max_image_size_mb: parse_number(&get, "MAX_IMAGE_SIZE_MB", 5u64)?,
             cors_allowed_origins: parse_list(&get, "CORS_ALLOWED_ORIGINS"),
+            auth_token_ttl_seconds: parse_bounded(
+                &get,
+                "AUTH_TOKEN_TTL_SECONDS",
+                DEFAULT_AUTH_TOKEN_TTL_SECONDS,
+                MIN_AUTH_TOKEN_TTL_SECONDS,
+            )?,
+            auth_argon2_memory_kib: parse_bounded(
+                &get,
+                "AUTH_ARGON2_MEMORY_KIB",
+                DEFAULT_AUTH_ARGON2_MEMORY_KIB,
+                MIN_AUTH_ARGON2_MEMORY_KIB,
+            )?,
+            auth_argon2_iterations: parse_bounded(
+                &get,
+                "AUTH_ARGON2_ITERATIONS",
+                DEFAULT_AUTH_ARGON2_ITERATIONS,
+                MIN_AUTH_ARGON2_ITERATIONS,
+            )?,
+            auth_argon2_parallelism: parse_bounded(
+                &get,
+                "AUTH_ARGON2_PARALLELISM",
+                DEFAULT_AUTH_ARGON2_PARALLELISM,
+                MIN_AUTH_ARGON2_PARALLELISM,
+            )?,
         })
     }
 }
@@ -127,6 +173,23 @@ where
         }
         _ => Ok(default),
     }
+}
+
+/// 解析数值并校验不低于安全基线（`min`）。
+fn parse_bounded<F, T>(get: &F, name: &str, default: T, min: T) -> Result<T, ConfigError>
+where
+    F: Fn(&str) -> Option<String>,
+    T: std::str::FromStr + PartialOrd + fmt::Display,
+    T::Err: fmt::Display,
+{
+    let value = parse_number(get, name, default)?;
+    if value < min {
+        return Err(ConfigError::InvalidValue {
+            name: name.to_string(),
+            reason: format!("不得低于安全基线 {min}，当前值 {value}"),
+        });
+    }
+    Ok(value)
 }
 
 fn parse_list<F: Fn(&str) -> Option<String>>(get: &F, name: &str) -> Vec<String> {
@@ -174,6 +237,11 @@ mod tests {
         assert_eq!(config.database_connect_timeout_seconds, 5);
         assert_eq!(config.max_document_size_mb, 20);
         assert!(config.cors_allowed_origins.is_empty());
+        // 认证默认值（待确认，先采用安全默认）。
+        assert_eq!(config.auth_token_ttl_seconds, 86_400);
+        assert_eq!(config.auth_argon2_memory_kib, 19_456);
+        assert_eq!(config.auth_argon2_iterations, 2);
+        assert_eq!(config.auth_argon2_parallelism, 1);
     }
 
     #[test]
@@ -183,6 +251,34 @@ mod tests {
             ConfigError::InvalidValue { name, .. } => assert_eq!(name, "APP_PORT"),
             other => panic!("unexpected error: {other:?}"),
         }
+    }
+
+    #[test]
+    fn auth_values_below_baseline_are_rejected() {
+        let err =
+            load(&[("DATABASE_URL", FAKE_URL), ("AUTH_TOKEN_TTL_SECONDS", "10")]).unwrap_err();
+        match err {
+            ConfigError::InvalidValue { name, .. } => assert_eq!(name, "AUTH_TOKEN_TTL_SECONDS"),
+            other => panic!("unexpected error: {other:?}"),
+        }
+
+        let err = load(&[("DATABASE_URL", FAKE_URL), ("AUTH_ARGON2_ITERATIONS", "0")]).unwrap_err();
+        match err {
+            ConfigError::InvalidValue { name, .. } => assert_eq!(name, "AUTH_ARGON2_ITERATIONS"),
+            other => panic!("unexpected error: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn auth_values_can_be_overridden() {
+        let config = load(&[
+            ("DATABASE_URL", FAKE_URL),
+            ("AUTH_TOKEN_TTL_SECONDS", "3600"),
+            ("AUTH_ARGON2_MEMORY_KIB", "16384"),
+        ])
+        .unwrap();
+        assert_eq!(config.auth_token_ttl_seconds, 3600);
+        assert_eq!(config.auth_argon2_memory_kib, 16384);
     }
 
     #[test]

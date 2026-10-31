@@ -1,27 +1,50 @@
 //! 应用共享状态。
 //!
-//! Handler 只能通过 `State<AppState>` 读取配置与连接池，不得自行读取环境变量
-//! 或创建连接池。
+//! Handler 只能通过 `State<AppState>` 读取配置、连接池与认证服务，不得自行读取
+//! 环境变量或创建连接池/服务。
 
 use std::sync::Arc;
 
+use crate::application::auth::AuthService;
 use crate::config::AppConfig;
+use crate::domain::ports::{AccountRepo, IdentityRepo, PasswordHasher, SessionRepo, TokenService};
+use crate::infrastructure::auth_repo::{SqlxAccountRepo, SqlxIdentityRepo, SqlxSessionRepo};
 use crate::infrastructure::database;
+use crate::infrastructure::password::Argon2PasswordHasher;
+use crate::infrastructure::token::OpaqueTokenService;
 
 /// 只读共享状态。
 #[derive(Clone)]
 pub struct AppState {
     pub config: Arc<AppConfig>,
     pub db: Option<sqlx::PgPool>,
+    pub auth: Arc<AuthService>,
 }
 
 impl AppState {
-    /// 同步装配状态；创建惰性连接池，不阻塞、不发起真实连接。
+    /// 同步装配状态；创建惰性连接池（不阻塞、不发起真实连接）与认证服务。
     pub fn new(config: AppConfig) -> Self {
         let db = database::create_lazy_pool(&config);
+
+        let hasher: Arc<dyn PasswordHasher> = Arc::new(Argon2PasswordHasher::from_config(&config));
+        let tokens: Arc<dyn TokenService> = Arc::new(OpaqueTokenService::new());
+        let accounts: Arc<dyn AccountRepo> = Arc::new(SqlxAccountRepo::new(db.clone()));
+        let sessions: Arc<dyn SessionRepo> = Arc::new(SqlxSessionRepo::new(db.clone()));
+        let identities: Arc<dyn IdentityRepo> = Arc::new(SqlxIdentityRepo::new(db.clone()));
+
+        let auth = Arc::new(AuthService::new(
+            config.auth_token_ttl_seconds,
+            hasher,
+            tokens,
+            accounts,
+            sessions,
+            identities,
+        ));
+
         Self {
             config: Arc::new(config),
             db,
+            auth,
         }
     }
 }
@@ -40,6 +63,13 @@ mod tests {
         let state = AppState::new(config_with("postgres://demo:demo@localhost:5432/demo"));
         assert!(state.db.is_some());
         assert_eq!(state.config.app_port, 8080);
+    }
+
+    #[tokio::test]
+    async fn new_assembles_auth_service() {
+        let state = AppState::new(config_with("postgres://demo:demo@localhost:5432/demo"));
+        // 服务可用且未因装配 panic。
+        assert!(Arc::strong_count(&state.auth) >= 1);
     }
 
     #[test]

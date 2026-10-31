@@ -1,0 +1,61 @@
+//! 领域端口（trait）：由 `infrastructure` 实现，供 `application` 依赖。
+
+use async_trait::async_trait;
+use uuid::Uuid;
+
+use crate::domain::auth::{Account, NewSession, Session};
+use crate::domain::user::{Profile, RoleAssignment};
+
+/// 密码哈希端口。
+pub trait PasswordHasher: Send + Sync {
+    fn hash(&self, password: &str) -> Result<String, PortError>;
+    /// 校验；哈希格式非法时返回 `Err(PortError::InvalidHash)`（视为校验失败）。
+    fn verify(&self, password: &str, hash: &str) -> Result<bool, PortError>;
+}
+
+/// 会话令牌端口：签发不透明令牌，并计算其不可逆指纹用于存储与查询。
+pub trait TokenService: Send + Sync {
+    fn issue(&self) -> String;
+    fn fingerprint(&self, token: &str) -> Result<String, PortError>;
+    /// 令牌形态是否符合签发格式（用于在无数据库时快速拒绝明显伪造值）。
+    fn is_well_formed(&self, token: &str) -> bool;
+}
+
+/// 端口错误。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PortError {
+    /// 哈希/令牌格式非法。
+    InvalidHash,
+    Failure(String),
+}
+
+/// 仓储错误。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RepoError {
+    /// 数据库不可用（未配置连接池或连接失败）。
+    Unavailable,
+    Database(String),
+}
+
+pub type RepoResult<T> = Result<T, RepoError>;
+
+#[async_trait]
+pub trait AccountRepo: Send + Sync {
+    async fn find_by_username(&self, username: &str) -> RepoResult<Option<Account>>;
+    async fn find_by_id(&self, user_id: Uuid) -> RepoResult<Option<Account>>;
+}
+
+#[async_trait]
+pub trait SessionRepo: Send + Sync {
+    async fn create(&self, session: &NewSession) -> RepoResult<()>;
+    async fn find_by_fingerprint(&self, fingerprint: &str) -> RepoResult<Option<Session>>;
+    /// 撤销会话，返回是否有行被更新（幂等）。
+    async fn revoke_by_fingerprint(&self, fingerprint: &str) -> RepoResult<bool>;
+    async fn touch_last_used(&self, fingerprint: &str) -> RepoResult<()>;
+}
+
+#[async_trait]
+pub trait IdentityRepo: Send + Sync {
+    async fn load_roles(&self, user_id: Uuid) -> RepoResult<Vec<RoleAssignment>>;
+    async fn load_profile(&self, user_id: Uuid) -> RepoResult<Option<Profile>>;
+}
