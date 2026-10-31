@@ -13,6 +13,8 @@ fn test_state() -> AppState {
         // 指向本机未监听端口：连接失败 -> 数据库不可用。
         "DATABASE_URL" => Some("postgres://demo:demo@127.0.0.1:59999/demo".to_string()),
         "DATABASE_CONNECT_TIMEOUT_SECONDS" => Some("1".to_string()),
+        // 本文件聚焦数据库降级与鉴权语义；关闭图形验证码以保持既有断言不变。
+        "CAPTCHA_ENABLED" => Some("false".to_string()),
         _ => None,
     })
     .expect("test config should load");
@@ -44,8 +46,9 @@ async fn login_returns_503_when_database_unavailable() {
 
     assert_eq!(response.status(), 503);
     let body: serde_json::Value = response.json().await.expect("json body");
-    assert_eq!(body["success"], false);
-    assert_eq!(body["code"], "SERVICE_UNAVAILABLE");
+    assert_eq!(body["code"], 503);
+    assert_eq!(body["error_code"], "SERVICE_UNAVAILABLE");
+    assert_eq!(body["data"], serde_json::Value::Null);
     assert!(body["request_id"].is_string());
 }
 
@@ -61,7 +64,8 @@ async fn login_with_blank_credentials_is_validation_error() {
 
     assert_eq!(response.status(), 400);
     let body: serde_json::Value = response.json().await.expect("json body");
-    assert_eq!(body["code"], "VALIDATION_ERROR");
+    assert_eq!(body["code"], 400);
+    assert_eq!(body["error_code"], "VALIDATION_ERROR");
 }
 
 #[tokio::test]
@@ -75,8 +79,8 @@ async fn me_without_token_returns_401() {
 
     assert_eq!(response.status(), 401);
     let body: serde_json::Value = response.json().await.expect("json body");
-    assert_eq!(body["success"], false);
-    assert_eq!(body["code"], "UNAUTHORIZED");
+    assert_eq!(body["code"], 401);
+    assert_eq!(body["error_code"], "UNAUTHORIZED");
     assert!(body["request_id"].is_string());
 }
 
@@ -93,7 +97,8 @@ async fn me_with_malformed_token_returns_401() {
     // 形态非法 -> 不依赖数据库，直接 401。
     assert_eq!(response.status(), 401);
     let body: serde_json::Value = response.json().await.expect("json body");
-    assert_eq!(body["code"], "UNAUTHORIZED");
+    assert_eq!(body["code"], 401);
+    assert_eq!(body["error_code"], "UNAUTHORIZED");
 }
 
 #[tokio::test]
@@ -107,7 +112,8 @@ async fn logout_without_token_returns_401() {
 
     assert_eq!(response.status(), 401);
     let body: serde_json::Value = response.json().await.expect("json body");
-    assert_eq!(body["code"], "UNAUTHORIZED");
+    assert_eq!(body["code"], 401);
+    assert_eq!(body["error_code"], "UNAUTHORIZED");
 }
 
 #[tokio::test]
@@ -121,7 +127,8 @@ async fn patch_me_is_not_implemented_returns_404() {
 
     assert_eq!(response.status(), 404);
     let body: serde_json::Value = response.json().await.expect("json body");
-    assert_eq!(body["code"], "NOT_FOUND");
+    assert_eq!(body["code"], 404);
+    assert_eq!(body["error_code"], "NOT_FOUND");
 }
 
 #[tokio::test]
@@ -135,7 +142,7 @@ async fn public_health_still_works() {
 
     assert_eq!(response.status(), 200);
     let body: serde_json::Value = response.json().await.expect("json body");
-    assert_eq!(body["code"], "OK");
+    assert_eq!(body["code"], 200);
 }
 
 // ---------------------------------------------------------------------------
@@ -158,7 +165,7 @@ async fn login_with_seeded_demo_account_returns_token() {
 
     assert_eq!(response.status(), 200);
     let body: serde_json::Value = response.json().await.expect("json body");
-    assert_eq!(body["success"], true);
+    assert_eq!(body["code"], 200);
     assert!(body["data"]["access_token"].is_string());
 }
 
@@ -175,5 +182,6 @@ async fn wrong_password_returns_401_without_account_enumeration() {
 
     assert_eq!(response.status(), 401);
     let body: serde_json::Value = response.json().await.expect("json body");
-    assert_eq!(body["code"], "UNAUTHORIZED");
+    assert_eq!(body["code"], 401);
+    assert_eq!(body["error_code"], "AUTH_INVALID_CREDENTIALS");
 }

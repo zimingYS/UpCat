@@ -1,7 +1,10 @@
 //! 统一响应包络、业务码与错误模型。
 //!
-//! 成功/错误包络字段与 `project/docs/api.md` 1.2/1.3 保持一致；业务码取值
-//! 与 1.4 保持一致。错误响应禁止携带 SQL、堆栈、连接串、API Key 或内部路径。
+//! 包络（对齐 `project/docs/api.md` 1.2/1.3）：
+//! - 成功：`{ code: <HTTP 状态码整数>, message, data, request_id }`（不含 `error_code`）。
+//! - 错误：`{ code: <HTTP 状态码整数>, error_code: <字符串业务码>, message, data: null, [details], request_id }`。
+//! - 通用错误沿用通用业务码，特定领域错误采用领域细分码。
+//! - 错误响应禁止携带 SQL、堆栈、连接串、API Key 或内部路径。
 
 use axum::Json;
 use axum::http::StatusCode;
@@ -9,12 +12,10 @@ use axum::response::{IntoResponse, Response};
 use serde::Serialize;
 use uuid::Uuid;
 
-/// 业务码（对齐 `api.md` 1.4）。
+/// 字符串业务错误码（对齐 `api.md` 1.4）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ErrorCode {
-    Ok,
-    Created,
-    Accepted,
+    // ---- 通用业务码 ----
     BadRequest,
     ValidationError,
     Unauthorized,
@@ -30,14 +31,17 @@ pub enum ErrorCode {
     ModelProviderError,
     ServiceUnavailable,
     UpstreamTimeout,
+    // ---- 领域细分码 ----
+    AuthInvalidCredentials,
+    AuthUsernameTaken,
+    ScheduleSemesterNotFound,
+    ScheduleSectionTimeNotConfigured,
+    ScheduleInvalidSemesterRange,
 }
 
 impl ErrorCode {
     pub fn as_str(self) -> &'static str {
         match self {
-            ErrorCode::Ok => "OK",
-            ErrorCode::Created => "CREATED",
-            ErrorCode::Accepted => "ACCEPTED",
             ErrorCode::BadRequest => "BAD_REQUEST",
             ErrorCode::ValidationError => "VALIDATION_ERROR",
             ErrorCode::Unauthorized => "UNAUTHORIZED",
@@ -53,6 +57,34 @@ impl ErrorCode {
             ErrorCode::ModelProviderError => "MODEL_PROVIDER_ERROR",
             ErrorCode::ServiceUnavailable => "SERVICE_UNAVAILABLE",
             ErrorCode::UpstreamTimeout => "UPSTREAM_TIMEOUT",
+            ErrorCode::AuthInvalidCredentials => "AUTH_INVALID_CREDENTIALS",
+            ErrorCode::AuthUsernameTaken => "AUTH_USERNAME_TAKEN",
+            ErrorCode::ScheduleSemesterNotFound => "SCHEDULE_SEMESTER_NOT_FOUND",
+            ErrorCode::ScheduleSectionTimeNotConfigured => "SCHEDULE_SECTION_TIME_NOT_CONFIGURED",
+            ErrorCode::ScheduleInvalidSemesterRange => "SCHEDULE_INVALID_SEMESTER_RANGE",
+        }
+    }
+
+    /// 该业务码对应的 HTTP 状态码。
+    pub fn status_code(self) -> StatusCode {
+        match self {
+            ErrorCode::BadRequest | ErrorCode::ValidationError => StatusCode::BAD_REQUEST,
+            ErrorCode::Unauthorized | ErrorCode::AuthInvalidCredentials => StatusCode::UNAUTHORIZED,
+            ErrorCode::Forbidden => StatusCode::FORBIDDEN,
+            ErrorCode::NotFound | ErrorCode::ScheduleSemesterNotFound => StatusCode::NOT_FOUND,
+            ErrorCode::Conflict
+            | ErrorCode::InvalidStateTransition
+            | ErrorCode::AuthUsernameTaken => StatusCode::CONFLICT,
+            ErrorCode::FileTooLarge => StatusCode::PAYLOAD_TOO_LARGE,
+            ErrorCode::UnsupportedFileType => StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            ErrorCode::BusinessRuleViolation
+            | ErrorCode::ScheduleSectionTimeNotConfigured
+            | ErrorCode::ScheduleInvalidSemesterRange => StatusCode::UNPROCESSABLE_ENTITY,
+            ErrorCode::RateLimited => StatusCode::TOO_MANY_REQUESTS,
+            ErrorCode::InternalError => StatusCode::INTERNAL_SERVER_ERROR,
+            ErrorCode::ModelProviderError => StatusCode::BAD_GATEWAY,
+            ErrorCode::ServiceUnavailable => StatusCode::SERVICE_UNAVAILABLE,
+            ErrorCode::UpstreamTimeout => StatusCode::GATEWAY_TIMEOUT,
         }
     }
 }
@@ -87,34 +119,48 @@ fn is_valid(value: &str) -> bool {
             .all(|ch| ch.is_ascii_alphanumeric() || ch == '-' || ch == '_')
 }
 
-/// 统一成功响应包络。
+/// 统一成功响应包络：`code` 为 HTTP 状态码（2xx）。
 #[derive(Debug, Serialize)]
 pub struct ApiResponse<T> {
-    pub success: bool,
-    pub code: String,
+    pub code: u16,
     pub message: String,
-    pub data: Option<T>,
+    pub data: T,
     pub request_id: String,
 }
 
 impl<T> ApiResponse<T> {
+    /// 200 成功。
     pub fn ok(data: T, request_id: &RequestId, message: impl Into<String>) -> Self {
+        Self::with_code(StatusCode::OK, data, request_id, message)
+    }
+
+    /// 201 创建成功。
+    pub fn created(data: T, request_id: &RequestId, message: impl Into<String>) -> Self {
+        Self::with_code(StatusCode::CREATED, data, request_id, message)
+    }
+
+    fn with_code(
+        code: StatusCode,
+        data: T,
+        request_id: &RequestId,
+        message: impl Into<String>,
+    ) -> Self {
         Self {
-            success: true,
-            code: ErrorCode::Ok.as_str().to_string(),
+            code: code.as_u16(),
             message: message.into(),
-            data: Some(data),
+            data,
             request_id: request_id.as_str().to_string(),
         }
     }
 }
 
-/// 统一错误响应包络。
+/// 统一错误响应包络：`data` 固定为 `null`，`details` 仅参数校验错误时出现。
 #[derive(Debug, Serialize)]
 pub struct ApiErrorBody {
-    pub success: bool,
-    pub code: String,
+    pub code: u16,
+    pub error_code: String,
     pub message: String,
+    pub data: Option<serde_json::Value>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub details: Option<serde_json::Value>,
     pub request_id: String,
@@ -137,6 +183,10 @@ pub enum AppError {
     Forbidden {
         message: String,
     },
+    /// 业务规则无法满足（422），例如"节次时间未配置"。
+    BusinessRuleViolation {
+        message: String,
+    },
     NotFound {
         message: String,
     },
@@ -144,6 +194,11 @@ pub enum AppError {
         message: String,
     },
     Internal {
+        message: String,
+    },
+    /// 领域细分错误：显式指定字符串业务码，HTTP 状态码由业务码推导。
+    Coded {
+        code: ErrorCode,
         message: String,
     },
 }
@@ -175,6 +230,12 @@ impl AppError {
         }
     }
 
+    pub fn business_rule_violation(message: impl Into<String>) -> Self {
+        Self::BusinessRuleViolation {
+            message: message.into(),
+        }
+    }
+
     pub fn not_found(message: impl Into<String>) -> Self {
         Self::NotFound {
             message: message.into(),
@@ -193,14 +254,24 @@ impl AppError {
         }
     }
 
+    /// 领域细分错误构造函数。
+    pub fn coded(code: ErrorCode, message: impl Into<String>) -> Self {
+        Self::Coded {
+            code,
+            message: message.into(),
+        }
+    }
+
     pub fn status_code(&self) -> StatusCode {
         match self {
             AppError::BadRequest { .. } | AppError::Validation { .. } => StatusCode::BAD_REQUEST,
             AppError::Unauthorized { .. } => StatusCode::UNAUTHORIZED,
             AppError::Forbidden { .. } => StatusCode::FORBIDDEN,
+            AppError::BusinessRuleViolation { .. } => StatusCode::UNPROCESSABLE_ENTITY,
             AppError::NotFound { .. } => StatusCode::NOT_FOUND,
             AppError::ServiceUnavailable { .. } => StatusCode::SERVICE_UNAVAILABLE,
             AppError::Internal { .. } => StatusCode::INTERNAL_SERVER_ERROR,
+            AppError::Coded { code, .. } => code.status_code(),
         }
     }
 
@@ -210,9 +281,11 @@ impl AppError {
             AppError::Validation { .. } => ErrorCode::ValidationError,
             AppError::Unauthorized { .. } => ErrorCode::Unauthorized,
             AppError::Forbidden { .. } => ErrorCode::Forbidden,
+            AppError::BusinessRuleViolation { .. } => ErrorCode::BusinessRuleViolation,
             AppError::NotFound { .. } => ErrorCode::NotFound,
             AppError::ServiceUnavailable { .. } => ErrorCode::ServiceUnavailable,
             AppError::Internal { .. } => ErrorCode::InternalError,
+            AppError::Coded { code, .. } => *code,
         }
     }
 
@@ -222,9 +295,11 @@ impl AppError {
             | AppError::Validation { message, .. }
             | AppError::Unauthorized { message }
             | AppError::Forbidden { message }
+            | AppError::BusinessRuleViolation { message }
             | AppError::NotFound { message }
             | AppError::ServiceUnavailable { message }
-            | AppError::Internal { message } => message,
+            | AppError::Internal { message }
+            | AppError::Coded { message, .. } => message,
         }
     }
 
@@ -233,7 +308,7 @@ impl AppError {
             AppError::BadRequest { details, .. } | AppError::Validation { details, .. } => {
                 details.clone()
             }
-            // 认证/授权错误不携带 details，避免泄露账号存在性等敏感信息。
+            // 认证/授权/领域错误不携带 details，避免泄露账号存在性等敏感信息。
             _ => None,
         }
     }
@@ -258,9 +333,10 @@ impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
         let status = self.error.status_code();
         let body = ApiErrorBody {
-            success: false,
-            code: self.error.error_code().as_str().to_string(),
+            code: status.as_u16(),
+            error_code: self.error.error_code().as_str().to_string(),
             message: self.error.message().to_string(),
+            data: None,
             details: self.error.details(),
             request_id: self.request_id.as_str().to_string(),
         };
@@ -310,6 +386,36 @@ mod tests {
     }
 
     #[test]
+    fn domain_codes_map_to_expected_status_and_strings() {
+        assert_eq!(
+            ErrorCode::AuthInvalidCredentials.status_code(),
+            StatusCode::UNAUTHORIZED
+        );
+        assert_eq!(
+            ErrorCode::AuthUsernameTaken.status_code(),
+            StatusCode::CONFLICT
+        );
+        assert_eq!(
+            ErrorCode::ScheduleSemesterNotFound.status_code(),
+            StatusCode::NOT_FOUND
+        );
+        assert_eq!(
+            ErrorCode::ScheduleSectionTimeNotConfigured.status_code(),
+            StatusCode::UNPROCESSABLE_ENTITY
+        );
+        assert_eq!(
+            ErrorCode::ScheduleInvalidSemesterRange.status_code(),
+            StatusCode::UNPROCESSABLE_ENTITY
+        );
+
+        let err = AppError::coded(ErrorCode::AuthInvalidCredentials, "用户名或密码错误");
+        assert_eq!(err.status_code(), StatusCode::UNAUTHORIZED);
+        assert_eq!(err.error_code(), ErrorCode::AuthInvalidCredentials);
+        assert_eq!(err.message(), "用户名或密码错误");
+        assert!(err.details().is_none());
+    }
+
+    #[test]
     fn unauthorized_and_forbidden_mapping() {
         assert_eq!(
             AppError::unauthorized("未认证").status_code(),
@@ -330,6 +436,18 @@ mod tests {
         // 认证/授权错误不携带 details。
         assert!(AppError::unauthorized("未认证").details().is_none());
         assert!(AppError::forbidden("越权").details().is_none());
+    }
+
+    #[test]
+    fn business_rule_violation_maps_to_422() {
+        assert_eq!(
+            AppError::business_rule_violation("节次未配置").status_code(),
+            StatusCode::UNPROCESSABLE_ENTITY
+        );
+        assert_eq!(
+            AppError::business_rule_violation("节次未配置").error_code(),
+            ErrorCode::BusinessRuleViolation
+        );
     }
 
     #[test]
@@ -357,11 +475,22 @@ mod tests {
         let request_id = RequestId::generate();
         let response = ApiResponse::ok(Data { status: "ok" }, &request_id, "服务正常");
         let value = serde_json::to_value(&response).unwrap();
-        assert_eq!(value["success"], true);
-        assert_eq!(value["code"], "OK");
+        assert_eq!(value["code"], 200);
         assert_eq!(value["message"], "服务正常");
         assert_eq!(value["data"]["status"], "ok");
         assert_eq!(value["request_id"], request_id.as_str());
+        // 成功响应不含 success / error_code。
+        assert!(value.get("success").is_none());
+        assert!(value.get("error_code").is_none());
+    }
+
+    #[test]
+    fn created_envelope_uses_201() {
+        let request_id = RequestId::generate();
+        let response =
+            ApiResponse::created(serde_json::json!({ "id": "x" }), &request_id, "注册成功");
+        let value = serde_json::to_value(&response).unwrap();
+        assert_eq!(value["code"], 201);
     }
 
     #[test]
@@ -374,15 +503,41 @@ mod tests {
     }
 
     #[test]
-    fn error_body_omits_details_when_absent() {
+    fn error_body_shape_omits_details_when_absent() {
         let body = ApiErrorBody {
-            success: false,
-            code: ErrorCode::NotFound.as_str().to_string(),
+            code: 404,
+            error_code: ErrorCode::NotFound.as_str().to_string(),
             message: "接口不存在".to_string(),
+            data: None,
             details: None,
             request_id: "rid".to_string(),
         };
         let value = serde_json::to_value(&body).unwrap();
+        assert_eq!(value["code"], 404);
+        assert_eq!(value["error_code"], "NOT_FOUND");
+        assert_eq!(value["data"], serde_json::Value::Null);
+        assert!(value.get("details").is_none());
+        assert!(value.get("success").is_none());
+    }
+
+    #[tokio::test]
+    async fn error_into_response_matches_envelope() {
+        let request_id = RequestId::generate();
+        let rid = request_id.as_str().to_string();
+        let response = AppError::coded(ErrorCode::AuthInvalidCredentials, "用户名或密码错误")
+            .into_api(request_id)
+            .into_response();
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+
+        let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .expect("read body");
+        let value: serde_json::Value = serde_json::from_slice(&bytes).expect("json body");
+        assert_eq!(value["code"], 401);
+        assert_eq!(value["error_code"], "AUTH_INVALID_CREDENTIALS");
+        assert_eq!(value["message"], "用户名或密码错误");
+        assert_eq!(value["data"], serde_json::Value::Null);
+        assert_eq!(value["request_id"], rid);
         assert!(value.get("details").is_none());
     }
 }

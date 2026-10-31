@@ -29,6 +29,12 @@ pub struct AppConfig {
     pub auth_argon2_iterations: u32,
     /// Argon2 并行度。
     pub auth_argon2_parallelism: u32,
+    /// 图形验证码开关（默认开启；关闭时登录忽略验证码字段）。
+    pub captcha_enabled: bool,
+    /// 图形验证码有效期（秒）。
+    pub captcha_ttl_seconds: u64,
+    /// 图形验证码长度（字符数）。
+    pub captcha_length: usize,
 }
 
 impl fmt::Debug for AppConfig {
@@ -52,6 +58,9 @@ impl fmt::Debug for AppConfig {
             .field("auth_argon2_memory_kib", &self.auth_argon2_memory_kib)
             .field("auth_argon2_iterations", &self.auth_argon2_iterations)
             .field("auth_argon2_parallelism", &self.auth_argon2_parallelism)
+            .field("captcha_enabled", &self.captcha_enabled)
+            .field("captcha_ttl_seconds", &self.captcha_ttl_seconds)
+            .field("captcha_length", &self.captcha_length)
             .finish()
     }
 }
@@ -74,6 +83,14 @@ const DEFAULT_AUTH_ARGON2_ITERATIONS: u32 = 2;
 const MIN_AUTH_ARGON2_ITERATIONS: u32 = 1;
 const DEFAULT_AUTH_ARGON2_PARALLELISM: u32 = 1;
 const MIN_AUTH_ARGON2_PARALLELISM: u32 = 1;
+
+// 图形验证码默认值（安全默认：默认开启）。
+const DEFAULT_CAPTCHA_ENABLED: bool = true;
+const DEFAULT_CAPTCHA_TTL_SECONDS: u64 = 300;
+const MIN_CAPTCHA_TTL_SECONDS: u64 = 60;
+const DEFAULT_CAPTCHA_LENGTH: usize = 4;
+const MIN_CAPTCHA_LENGTH: usize = 4;
+const MAX_CAPTCHA_LENGTH: usize = 6;
 
 impl AppConfig {
     /// 从进程环境变量加载（先尝试 `.env` 兜底）。
@@ -129,6 +146,20 @@ impl AppConfig {
                 "AUTH_ARGON2_PARALLELISM",
                 DEFAULT_AUTH_ARGON2_PARALLELISM,
                 MIN_AUTH_ARGON2_PARALLELISM,
+            )?,
+            captcha_enabled: parse_bool(&get, "CAPTCHA_ENABLED", DEFAULT_CAPTCHA_ENABLED)?,
+            captcha_ttl_seconds: parse_bounded(
+                &get,
+                "CAPTCHA_TTL_SECONDS",
+                DEFAULT_CAPTCHA_TTL_SECONDS,
+                MIN_CAPTCHA_TTL_SECONDS,
+            )?,
+            captcha_length: parse_ranged(
+                &get,
+                "CAPTCHA_LENGTH",
+                DEFAULT_CAPTCHA_LENGTH,
+                MIN_CAPTCHA_LENGTH,
+                MAX_CAPTCHA_LENGTH,
             )?,
         })
     }
@@ -192,6 +223,43 @@ where
     Ok(value)
 }
 
+/// 解析布尔开关（`true`/`false`，大小写不敏感）；空值取默认。
+fn parse_bool<F: Fn(&str) -> Option<String>>(
+    get: &F,
+    name: &str,
+    default: bool,
+) -> Result<bool, ConfigError> {
+    match get(name) {
+        Some(value) if !value.trim().is_empty() => match value.trim().to_ascii_lowercase().as_str()
+        {
+            "true" => Ok(true),
+            "false" => Ok(false),
+            other => Err(ConfigError::InvalidValue {
+                name: name.to_string(),
+                reason: format!("仅允许 true/false，当前值 {other}"),
+            }),
+        },
+        _ => Ok(default),
+    }
+}
+
+/// 解析数值并校验落在 `[min, max]` 闭区间内。
+fn parse_ranged<F, T>(get: &F, name: &str, default: T, min: T, max: T) -> Result<T, ConfigError>
+where
+    F: Fn(&str) -> Option<String>,
+    T: std::str::FromStr + PartialOrd + fmt::Display,
+    T::Err: fmt::Display,
+{
+    let value = parse_number(get, name, default)?;
+    if value < min || value > max {
+        return Err(ConfigError::InvalidValue {
+            name: name.to_string(),
+            reason: format!("必须在 {min}..={max} 之间，当前值 {value}"),
+        });
+    }
+    Ok(value)
+}
+
 fn parse_list<F: Fn(&str) -> Option<String>>(get: &F, name: &str) -> Vec<String> {
     match get(name) {
         Some(value) => value
@@ -242,6 +310,10 @@ mod tests {
         assert_eq!(config.auth_argon2_memory_kib, 19_456);
         assert_eq!(config.auth_argon2_iterations, 2);
         assert_eq!(config.auth_argon2_parallelism, 1);
+        // 图形验证码默认值（默认开启）。
+        assert!(config.captcha_enabled);
+        assert_eq!(config.captcha_ttl_seconds, 300);
+        assert_eq!(config.captcha_length, 4);
     }
 
     #[test]
@@ -306,5 +378,55 @@ mod tests {
         let rendered = format!("{config:?}");
         assert!(!rendered.contains("secret"));
         assert!(rendered.contains("<redacted>"));
+    }
+
+    #[test]
+    fn captcha_ttl_below_baseline_is_rejected() {
+        let err = load(&[("DATABASE_URL", FAKE_URL), ("CAPTCHA_TTL_SECONDS", "59")]).unwrap_err();
+        match err {
+            ConfigError::InvalidValue { name, .. } => assert_eq!(name, "CAPTCHA_TTL_SECONDS"),
+            other => panic!("unexpected error: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn captcha_length_out_of_range_is_rejected() {
+        for invalid in ["3", "7"] {
+            let err = load(&[("DATABASE_URL", FAKE_URL), ("CAPTCHA_LENGTH", invalid)]).unwrap_err();
+            match err {
+                ConfigError::InvalidValue { name, .. } => assert_eq!(name, "CAPTCHA_LENGTH"),
+                other => panic!("unexpected error: {other:?}"),
+            }
+        }
+    }
+
+    #[test]
+    fn captcha_values_parse_and_debug_has_no_sensitive_answer() {
+        let config = load(&[
+            ("DATABASE_URL", FAKE_URL),
+            ("CAPTCHA_ENABLED", "false"),
+            ("CAPTCHA_TTL_SECONDS", "120"),
+            ("CAPTCHA_LENGTH", "5"),
+        ])
+        .unwrap();
+        assert!(!config.captcha_enabled);
+        assert_eq!(config.captcha_ttl_seconds, 120);
+        assert_eq!(config.captcha_length, 5);
+
+        // Debug 输出仅含开关与数值，不含任何答案/密钥类敏感字段。
+        let rendered = format!("{config:?}");
+        assert!(rendered.contains("captcha_enabled"));
+        assert!(rendered.contains("captcha_ttl_seconds"));
+        assert!(rendered.contains("captcha_length"));
+        assert!(!rendered.to_lowercase().contains("answer"));
+    }
+
+    #[test]
+    fn invalid_captcha_enabled_value_is_rejected() {
+        let err = load(&[("DATABASE_URL", FAKE_URL), ("CAPTCHA_ENABLED", "yes")]).unwrap_err();
+        match err {
+            ConfigError::InvalidValue { name, .. } => assert_eq!(name, "CAPTCHA_ENABLED"),
+            other => panic!("unexpected error: {other:?}"),
+        }
     }
 }

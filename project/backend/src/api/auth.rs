@@ -1,12 +1,14 @@
-//! 认证与个人信息 API：`/auth/login`、`/auth/logout`、`/me`。
+//! 认证与个人信息 API：`/auth/captcha`、`/auth/login`、`/auth/register`、`/auth/logout`、`/me`。
 
 use axum::Json;
 use axum::extract::{Extension, State};
+use axum::http::StatusCode;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::api::auth_middleware::{AccessToken, AuthContext};
+use crate::domain::ports::PortError;
 use crate::error::{ApiError, ApiResponse, AppError, RequestId};
 use crate::state::AppState;
 
@@ -14,6 +16,12 @@ use crate::state::AppState;
 pub struct LoginRequest {
     pub username: String,
     pub password: String,
+    /// 图形验证码标识（`CAPTCHA_ENABLED=true` 时必填）。
+    #[serde(default)]
+    pub code_key: Option<String>,
+    /// 用户输入的验证码（大小写不敏感，`CAPTCHA_ENABLED=true` 时必填）。
+    #[serde(default)]
+    pub security_code: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -32,6 +40,32 @@ pub struct LoginData {
     pub token_type: &'static str,
     pub expires_at: DateTime<Utc>,
     pub user: UserSummary,
+}
+
+/// 图形验证码响应数据（字段顺序对齐后端契约：`code_key`、`captcha_picture`）。
+#[derive(Debug, Serialize)]
+pub struct CaptchaData {
+    pub code_key: String,
+    pub captcha_picture: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct RegisterRequest {
+    pub username: String,
+    pub password: String,
+    /// 图形验证码标识（`CAPTCHA_ENABLED=true` 时必填）。
+    #[serde(default)]
+    pub code_key: Option<String>,
+    /// 用户输入的验证码（大小写不敏感，`CAPTCHA_ENABLED=true` 时必填）。
+    #[serde(default)]
+    pub security_code: Option<String>,
+}
+
+/// 注册响应数据。
+#[derive(Debug, Serialize)]
+pub struct RegisterData {
+    pub id: Uuid,
+    pub username: String,
 }
 
 #[derive(Debug, Serialize)]
@@ -67,7 +101,16 @@ pub async fn login(
         return Err(AppError::validation("用户名或密码长度不合法").into_api(request_id));
     }
 
-    let result = match state.auth.login(&username, &payload.password).await {
+    let result = match state
+        .auth
+        .login(
+            &username,
+            &payload.password,
+            payload.code_key.as_deref(),
+            payload.security_code.as_deref(),
+        )
+        .await
+    {
         Ok(result) => result,
         Err(err) => return Err(err.into_api(request_id)),
     };
@@ -94,6 +137,73 @@ pub async fn login(
         &request_id,
         "登录成功",
     )))
+}
+
+/// `POST /api/v1/auth/register`（公开）：注册新账号，成功返回 201。
+pub async fn register(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    Json(payload): Json<RegisterRequest>,
+) -> Result<(StatusCode, Json<ApiResponse<RegisterData>>), ApiError> {
+    let username = payload.username.trim().to_string();
+    if username.is_empty() || payload.password.is_empty() {
+        return Err(AppError::validation("用户名和密码不能为空").into_api(request_id));
+    }
+
+    let result = match state
+        .auth
+        .register(
+            &username,
+            &payload.password,
+            payload.code_key.as_deref(),
+            payload.security_code.as_deref(),
+        )
+        .await
+    {
+        Ok(result) => result,
+        Err(err) => return Err(err.into_api(request_id)),
+    };
+
+    Ok((
+        StatusCode::CREATED,
+        Json(ApiResponse::created(
+            RegisterData {
+                id: result.id,
+                username: result.username,
+            },
+            &request_id,
+            "注册成功",
+        )),
+    ))
+}
+
+/// `GET /api/v1/auth/captcha`（公开）：发放一张图形验证码。
+pub async fn captcha(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+) -> Result<Json<ApiResponse<CaptchaData>>, ApiError> {
+    match state.captcha.issue().await {
+        Ok(captcha) => Ok(Json(ApiResponse::ok(
+            CaptchaData {
+                code_key: captcha.code_key,
+                captcha_picture: captcha.captcha_picture,
+            },
+            &request_id,
+            "请求成功",
+        ))),
+        Err(err) => Err(map_captcha_error(err).into_api(request_id)),
+    }
+}
+
+/// 验证码签发失败一律映射为内部错误，不向客户端泄露底层细节。
+fn map_captcha_error(err: PortError) -> AppError {
+    match err {
+        PortError::Failure(detail) => {
+            tracing::error!(error = %detail, "captcha issue failed");
+            AppError::internal("验证码生成失败")
+        }
+        PortError::InvalidHash => AppError::internal("验证码生成失败"),
+    }
 }
 
 /// `POST /api/v1/auth/logout`（受保护）：撤销当前会话，幂等。

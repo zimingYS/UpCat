@@ -10,7 +10,7 @@ use tower_http::trace::TraceLayer;
 
 use crate::api::auth_middleware::auth_guard;
 use crate::api::middleware::request_id;
-use crate::api::{auth, health};
+use crate::api::{auth, health, schedule};
 use crate::error::{ApiError, AppError, RequestId};
 use crate::state::AppState;
 
@@ -34,10 +34,25 @@ pub fn build_router(state: AppState) -> Router {
         .route("/health", get(health::health))
         .route("/health/database", get(health::health_database))
         .route("/auth/login", post(auth::login))
+        // 图形验证码发放（公开）。
+        .route("/auth/captcha", get(auth::captcha))
+        // 注册（公开）。
+        .route("/auth/register", post(auth::register))
         // 本轮未实现的 PATCH /me 显式返回 404（不受鉴权层影响）。
         .route("/me", patch(auth::me_patch_not_implemented));
 
-    let api: Router<AppState> = public.merge(protected);
+    // 课表路由：先校验查询参数（非法 → 400，不触发数据库访问），再走统一鉴权。
+    let schedule_routes = Router::new()
+        .route("/semesters/current", get(schedule::current_semester))
+        .route("/schedule/today", get(schedule::today))
+        .route("/schedule/week", get(schedule::week))
+        .route_layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            auth_guard,
+        ))
+        .route_layer(axum::middleware::from_fn(schedule::validate_schedule_query));
+
+    let api: Router<AppState> = public.merge(protected).merge(schedule_routes);
 
     Router::new()
         .nest("/api/v1", api)

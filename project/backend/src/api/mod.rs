@@ -5,3 +5,4 @@ pub mod auth_middleware;
 pub mod health;
 pub mod middleware;
 pub mod router;
+pub mod schedule;

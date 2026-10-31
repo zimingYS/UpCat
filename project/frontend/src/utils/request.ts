@@ -1,22 +1,23 @@
 /**
  * Axios 请求封装 —— 对接 Rust 后端
  *
- * 约定 Rust 后端返回统一格式：
- *   { code: number, data: any, message: string }
- * code === 200 视为成功，取 data；否则抛出业务错误。
+ * 统一响应包络（对齐 project/docs/api.md §1.2/§1.3）：
+ *   成功：{ code: 200|201|202..., message, data, request_id }
+ *   错误：{ code, error_code, message, data: null, request_id }
  *
- * 登录成功返回 data: { tokenValue: string }
- * 验证码返回 data: { codeKey: string, captchaPicture: string(base64/url) }
+ * code 为 HTTP 状态码（2xx 视为成功），取 data；非 2xx 由拦截器的错误分支处理。
+ * 登录成功 data: { access_token, token_type, expires_at, user }
+ * 验证码 data: { code_key, captcha_picture }
  *
- * baseURL 走 Vite 代理：前端 /api/* → http://127.0.0.1:8080/*
+ * baseURL 走同源代理：前端 /api/v1/* → 后端 /api/v1/*（开发用 Vite proxy，生产用 Nginx）。
  */
 import axios, { type AxiosInstance, type AxiosRequestConfig, type InternalAxiosRequestConfig } from "axios";
 import { ElMessage } from "element-plus";
 import { getToken } from "@/utils/storage.ts";
-import { LOGIN_URL } from "@/config/index.ts";
+import { LOGIN_URL, REGISTER_URL } from "@/config/index.ts";
 
 const service: AxiosInstance = axios.create({
-  baseURL: import.meta.env.VITE_WEB_BASE_API || "/api",
+  baseURL: import.meta.env.VITE_WEB_BASE_API || "/api/v1",
   timeout: 15000
 });
 
@@ -40,34 +41,34 @@ service.interceptors.response.use(
     if (res === null || typeof res !== "object" || !("code" in res)) {
       return res;
     }
-    if (res.code === 200) {
+    // 2xx 视为成功（200 查询/更新、201 创建、202 已接受）。
+    if (typeof res.code === "number" && res.code >= 200 && res.code < 300) {
       return res.data;
     }
-    // 业务错误
+    // 兜底：HTTP 2xx 但业务码非 2xx（理论上不应出现）。
     ElMessage.closeAll();
     ElMessage({ type: "error", message: res.message || "请求失败", showClose: true });
-    // 401: 登录态失效
-    if (res.code === 401) {
-      const redirect = encodeURIComponent(window.location.pathname);
-      window.location.href = `${LOGIN_URL}?redirect=${redirect}`;
-    }
-    return Promise.reject(new Error(res.message || "Error"));
+    return Promise.reject(new Error(res.message || "请求失败"));
   },
   (error) => {
     ElMessage.closeAll();
     let msg = "网络异常，请稍后重试";
     if (error.response) {
       const status = error.response.status;
+      const payload = error.response.data;
+      const message =
+        payload && typeof payload === "object" && typeof payload.message === "string" ? payload.message : "";
       if (status === 0 || status === 502 || status === 503 || status === 504) {
-        msg = "后端服务未启动或不可达，请确认 Rust 后端已运行";
-      } else if (status === 404) {
-        msg = "接口不存在 (404)，请检查后端路由";
+        msg = message || "后端服务未启动或不可达，请确认 Rust 后端已运行";
       } else if (status === 401) {
-        msg = "登录已过期，请重新登录";
-        const redirect = encodeURIComponent(window.location.pathname);
-        window.location.href = `${LOGIN_URL}?redirect=${redirect}`;
+        // 登录态失效：仅当不在登录/注册页时才跳转，避免登录失败时打断表单。
+        msg = message || "登录已过期，请重新登录";
+        const path = window.location.pathname;
+        if (path !== LOGIN_URL && path !== REGISTER_URL) {
+          window.location.href = `${LOGIN_URL}?redirect=${encodeURIComponent(path)}`;
+        }
       } else {
-        msg = error.response.data?.message || `请求错误 (${status})`;
+        msg = message || `请求错误 (${status})`;
       }
     } else if (error.code === "ERR_NETWORK") {
       msg = "无法连接后端服务，请确认 Rust 后端已运行 (默认 http://127.0.0.1:8080)";

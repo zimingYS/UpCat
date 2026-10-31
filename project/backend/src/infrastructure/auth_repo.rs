@@ -7,7 +7,7 @@ use chrono::{DateTime, Utc};
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use crate::domain::auth::{Account, NewSession, Session};
+use crate::domain::auth::{Account, NewAccount, NewSession, Session};
 use crate::domain::ports::{AccountRepo, IdentityRepo, RepoError, RepoResult, SessionRepo};
 use crate::domain::user::{Profile, Role, RoleAssignment, Scope};
 
@@ -23,6 +23,11 @@ fn map_db_error(err: sqlx::Error) -> RepoError {
         }
         other => RepoError::Database(other.to_string()),
     }
+}
+
+/// PostgreSQL 唯一约束冲突（SQLSTATE 23505）。
+fn is_unique_violation(err: &sqlx::Error) -> bool {
+    matches!(err, sqlx::Error::Database(db) if db.code().as_deref() == Some("23505"))
 }
 
 #[derive(Clone)]
@@ -70,6 +75,40 @@ impl AccountRepo for SqlxAccountRepo {
             password_hash,
             status,
         }))
+    }
+
+    async fn create(&self, account: &NewAccount) -> RepoResult<()> {
+        let pool = pool_or_unavailable(&self.pool)?;
+        let mut tx = pool.begin().await.map_err(map_db_error)?;
+
+        let inserted = sqlx::query(
+            "INSERT INTO users (id, username, password_hash, status) VALUES ($1, $2, $3, 'active')",
+        )
+        .bind(account.id)
+        .bind(&account.username)
+        .bind(&account.password_hash)
+        .execute(&mut *tx)
+        .await;
+        match inserted {
+            Ok(_) => {}
+            // 用户名唯一约束冲突：交由上层映射为 409。
+            Err(err) if is_unique_violation(&err) => return Err(RepoError::Conflict),
+            Err(err) => return Err(map_db_error(err)),
+        }
+
+        // 新账号默认授予 student（self 范围）角色。
+        sqlx::query(
+            "INSERT INTO user_roles (id, user_id, role, scope_type, scope_id) \
+             VALUES ($1, $2, 'student', 'self', NULL)",
+        )
+        .bind(Uuid::new_v4())
+        .bind(account.id)
+        .execute(&mut *tx)
+        .await
+        .map_err(map_db_error)?;
+
+        tx.commit().await.map_err(map_db_error)?;
+        Ok(())
     }
 }
 
