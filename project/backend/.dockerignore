@@ -1,0 +1,32 @@
+# 后端构建上下文忽略规则（独立于 .gitignore）
+# 目标：排除密钥与无关产物，保留 migrations/（sqlx::migrate! 编译期嵌入必需）。
+
+# 构建产物
+target/
+
+# 密钥与环境变量（禁止入镜像；保留可提交样例）
+.env
+.env.*
+!.env.example
+
+# 版本控制与本地杂项
+.git
+.gitignore
+*.log
+
+# 运行时目录（本轮未使用）
+storage/
+test-data/
+
+# 测试与脚本（不参与镜像运行）
+tests/
+scripts/
+
+# 数据库沙箱资产（不属于应用镜像上下文）
+database/
+
+# 编辑器
+.vscode/
+.idea/
+Dockerfile*
+*.tmp
