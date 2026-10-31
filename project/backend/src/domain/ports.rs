@@ -23,6 +23,22 @@ pub trait TokenService: Send + Sync {
     fn is_well_formed(&self, token: &str) -> bool;
 }
 
+/// 图形验证码 DTO：仅含对外可见字段，**不含答案**（防止上层泄露）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Captcha {
+    pub code_key: String,
+    pub captcha_picture: String,
+}
+
+/// 图形验证码端口：发放与一次性校验。
+#[async_trait]
+pub trait CaptchaIssuer: Send + Sync {
+    /// 发放一张验证码；答案仅存于实现内部，不出现在返回结构中。
+    async fn issue(&self) -> Result<Captcha, PortError>;
+    /// 一次性校验：命中即消费（同一 `code_key` 再次校验必失败）。
+    async fn verify(&self, code_key: &str, answer: &str) -> Result<bool, PortError>;
+}
+
 /// 端口错误。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PortError {

@@ -101,6 +101,7 @@ docker compose -f compose.yaml ps              # db / backend healthy，frontend
 - 前端环境变量只含公开配置；模型 API Key、数据库凭证只允许出现在后端环境。
 - `AI_EMBEDDING_DIMENSIONS` 必须与所选模型输出一致；**未确认前不要固定 pgvector 向量维度**（待决策 D02）。
 - 模型相关变量（`AI_PROVIDER` / `AI_BASE_URL` / `AI_API_KEY` / `AI_CHAT_MODEL` / `AI_EMBEDDING_MODEL`）为预留项，当前轮次未接入，不强制必填。
+- 图形验证码：`CAPTCHA_ENABLED`（默认 `true`）、`CAPTCHA_TTL_SECONDS`（默认 300，下限 60）、`CAPTCHA_LENGTH`（默认 4，范围 4-6）。`CAPTCHA_ENABLED=false` 时登录忽略验证码字段（仅演示/联调）。
 
 ## 5. 启动方式 A：Docker 一键全栈（推荐，已实测）
 

@@ -34,6 +34,8 @@ pub fn build_router(state: AppState) -> Router {
         .route("/health", get(health::health))
         .route("/health/database", get(health::health_database))
         .route("/auth/login", post(auth::login))
+        // 图形验证码发放（公开）。
+        .route("/auth/captcha", get(auth::captcha))
         // 本轮未实现的 PATCH /me 显式返回 404（不受鉴权层影响）。
         .route("/me", patch(auth::me_patch_not_implemented));
 

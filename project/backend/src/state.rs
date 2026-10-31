@@ -9,10 +9,11 @@ use crate::application::auth::AuthService;
 use crate::application::schedule::ScheduleService;
 use crate::config::AppConfig;
 use crate::domain::ports::{
-    AccountRepo, CourseScheduleRepo, IdentityRepo, PasswordHasher, SectionTimeRepo, SemesterRepo,
-    SessionRepo, TokenService,
+    AccountRepo, CaptchaIssuer, CourseScheduleRepo, IdentityRepo, PasswordHasher, SectionTimeRepo,
+    SemesterRepo, SessionRepo, TokenService,
 };
 use crate::infrastructure::auth_repo::{SqlxAccountRepo, SqlxIdentityRepo, SqlxSessionRepo};
+use crate::infrastructure::captcha::PngCaptchaIssuer;
 use crate::infrastructure::database;
 use crate::infrastructure::password::Argon2PasswordHasher;
 use crate::infrastructure::schedule_repo::{
@@ -27,11 +28,26 @@ pub struct AppState {
     pub db: Option<sqlx::PgPool>,
     pub auth: Arc<AuthService>,
     pub schedule: Arc<ScheduleService>,
+    /// 图形验证码签发器（发放时 handler 直接调用）。
+    pub captcha: Arc<dyn CaptchaIssuer>,
 }
+
+/// 验证码缓存容量上限（进程内 moka）。
+const CAPTCHA_CACHE_CAPACITY: u64 = 1000;
 
 impl AppState {
     /// 同步装配状态；创建惰性连接池（不阻塞、不发起真实连接）与认证服务。
     pub fn new(config: AppConfig) -> Self {
+        let captcha: Arc<dyn CaptchaIssuer> = Arc::new(PngCaptchaIssuer::new(
+            config.captcha_ttl_seconds,
+            CAPTCHA_CACHE_CAPACITY,
+            config.captcha_length,
+        ));
+        Self::with_captcha_issuer(config, captcha)
+    }
+
+    /// 使用指定验证码签发器装配状态（供测试注入确定性签发器）。
+    pub fn with_captcha_issuer(config: AppConfig, captcha: Arc<dyn CaptchaIssuer>) -> Self {
         let db = database::create_lazy_pool(&config);
 
         let hasher: Arc<dyn PasswordHasher> = Arc::new(Argon2PasswordHasher::from_config(&config));
@@ -47,6 +63,8 @@ impl AppState {
             accounts,
             sessions,
             identities,
+            captcha.clone(),
+            config.captcha_enabled,
         ));
 
         let semesters: Arc<dyn SemesterRepo> = Arc::new(SqlxSemesterRepo::new(db.clone()));
@@ -65,6 +83,7 @@ impl AppState {
             db,
             auth,
             schedule,
+            captcha,
         }
     }
 }

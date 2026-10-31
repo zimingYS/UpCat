@@ -13,6 +13,8 @@ fn test_state() -> AppState {
         // 指向本机未监听端口：连接失败 -> 数据库不可用。
         "DATABASE_URL" => Some("postgres://demo:demo@127.0.0.1:59999/demo".to_string()),
         "DATABASE_CONNECT_TIMEOUT_SECONDS" => Some("1".to_string()),
+        // 本文件聚焦数据库降级与鉴权语义；关闭图形验证码以保持既有断言不变。
+        "CAPTCHA_ENABLED" => Some("false".to_string()),
         _ => None,
     })
     .expect("test config should load");

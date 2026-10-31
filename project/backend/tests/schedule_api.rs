@@ -155,7 +155,13 @@ fn real_config() -> AppConfig {
         .ok()
         .filter(|value| !value.trim().is_empty())
         .expect("DATABASE_URL must be set to run ignored real-database tests");
-    AppConfig::from_vars(|key| (key == "DATABASE_URL").then(|| url.clone())).expect("real config")
+    AppConfig::from_vars(|key| match key {
+        "DATABASE_URL" => Some(url.clone()),
+        // 课表用例登录不涉及验证码；关闭以保持既有流程不变。
+        "CAPTCHA_ENABLED" => Some("false".to_string()),
+        _ => None,
+    })
+    .expect("real config")
 }
 
 /// 清除历史演示数据（含上次失败遗留），保证"当前学期"判定不受污染。

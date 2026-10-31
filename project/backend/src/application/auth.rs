@@ -7,7 +7,8 @@ use uuid::Uuid;
 
 use crate::domain::auth::NewSession;
 use crate::domain::ports::{
-    AccountRepo, IdentityRepo, PasswordHasher, PortError, RepoError, SessionRepo, TokenService,
+    AccountRepo, CaptchaIssuer, IdentityRepo, PasswordHasher, PortError, RepoError, SessionRepo,
+    TokenService,
 };
 use crate::domain::user::{CurrentUser, Profile};
 use crate::error::AppError;
@@ -28,6 +29,10 @@ pub struct AuthService {
     accounts: Arc<dyn AccountRepo>,
     sessions: Arc<dyn SessionRepo>,
     identities: Arc<dyn IdentityRepo>,
+    /// 图形验证码端口（签发与一次性校验）。
+    captcha: Arc<dyn CaptchaIssuer>,
+    /// 验证码开关；关闭时登录忽略验证码字段（演示/联调）。
+    captcha_enabled: bool,
     /// 账号不存在时用于等时校验的哑哈希（惰性生成一次）。
     dummy_hash: OnceLock<String>,
 }
@@ -40,6 +45,8 @@ impl AuthService {
         accounts: Arc<dyn AccountRepo>,
         sessions: Arc<dyn SessionRepo>,
         identities: Arc<dyn IdentityRepo>,
+        captcha: Arc<dyn CaptchaIssuer>,
+        captcha_enabled: bool,
     ) -> Self {
         Self {
             token_ttl_seconds,
@@ -48,19 +55,47 @@ impl AuthService {
             accounts,
             sessions,
             identities,
+            captcha,
+            captcha_enabled,
             dummy_hash: OnceLock::new(),
         }
     }
 
-    /// 登录：校验账号与密码，签发可撤销会话令牌。
-    pub async fn login(&self, username: &str, password: &str) -> Result<LoginResult, AppError> {
+    /// 登录：校验（验证码 → 查账号 → 验密码），签发可撤销会话令牌。
+    ///
+    /// 顺序固定不可调换：验证码先于账号查询与密码校验；三类失败（验证码错误、
+    /// 账号不存在、密码错误）均返回同一条 401 文案，防止账号枚举。
+    pub async fn login(
+        &self,
+        username: &str,
+        password: &str,
+        code_key: Option<&str>,
+        security_code: Option<&str>,
+    ) -> Result<LoginResult, AppError> {
+        let invalid = || AppError::unauthorized("用户名或密码错误");
+
+        if self.captcha_enabled {
+            // 两字段必填；缺失或空白 -> 400 参数错误（不触库）。
+            let code_key = code_key.filter(|value| !value.trim().is_empty());
+            let security_code = security_code.filter(|value| !value.trim().is_empty());
+            let (Some(code_key), Some(security_code)) = (code_key, security_code) else {
+                return Err(AppError::validation("图形验证码不能为空"));
+            };
+            match self.captcha.verify(code_key, security_code).await {
+                Ok(true) => {}
+                Ok(false) | Err(PortError::InvalidHash) => return Err(invalid()),
+                Err(PortError::Failure(detail)) => {
+                    tracing::error!(error = %detail, "captcha verification failed");
+                    return Err(AppError::internal("验证码校验失败"));
+                }
+            }
+        }
+
         let account = self
             .accounts
             .find_by_username(username)
             .await
             .map_err(map_repo_error)?;
-
-        let invalid = || AppError::unauthorized("用户名或密码错误");
 
         let account = match account {
             Some(account) if account.is_active() => account,
