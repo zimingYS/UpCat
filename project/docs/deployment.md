@@ -166,8 +166,9 @@ npm run build    # 含 vue-tsc 类型检查，类型错误会直接失败
 1. 装 Docker Desktop，克隆仓库，切到 `develop`。
 2. 复制两个 `.env`（保持默认值）。
 3. `cd deploy` 执行 `docker compose -f compose.yaml up -d --build`。
+   - 宿主机或 Docker Desktop 重启后容器会自动恢复（`restart: unless-stopped`）。
 4. 按 §3.5 验证探活与容器状态。
-5. 需要 demo 账号登录时，由后端负责人在数据库中准备（当前无种子数据迁移；演示账号口径见 `demo-script.md`）。
+5. 演示账号由 `cargo run --bin seed_demo` 一键生成（账号清单与初始密码见 `backend/test-data/README.md`，首次部署后应按部署说明修改）。
 6. 按 §7 循环开发。
 
 ## 9. 构建与容器发布
@@ -194,6 +195,7 @@ npm run build    # 含 vue-tsc 类型检查，类型错误会直接失败
 | 数据库连接失败 | 容器状态、端口、用户名、密码、数据库名、连接 URL |
 | 前端 404/CORS | Nginx 反代规则、API base URL、`CORS_ALLOWED_ORIGINS` |
 | 模型 API 失败 | Endpoint、密钥、模型名称、配额、超时（当前轮次未接入模型） |
+| 宿主机重启后服务未恢复 | 确认 Docker Desktop 开机自启 + restart 策略 |
 
 排障日志不得包含完整密钥、密码、Token 或不必要的学生数据。
 
