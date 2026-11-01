@@ -95,7 +95,7 @@ pub struct RequestId(String);
 
 impl RequestId {
     pub fn generate() -> Self {
-        Self(Uuid::new_v4().to_string())
+        Self(format!("req_{}", Uuid::new_v4()))
     }
 
     /// 沿用合法的外部标识，非法或缺失时生成新的 uuid。
@@ -359,6 +359,11 @@ mod tests {
         let id = RequestId::parse_or_generate(Some("bad value!"));
         assert_ne!(id.as_str(), "bad value!");
         assert!(!id.as_str().is_empty());
+    }
+
+    #[test]
+    fn request_id_generate_has_req_prefix() {
+        assert!(RequestId::generate().as_str().starts_with("req_"));
     }
 
     #[test]
