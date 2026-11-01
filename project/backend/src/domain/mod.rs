@@ -5,5 +5,6 @@
 pub mod auth;
 pub mod captcha;
 pub mod ports;
+pub mod repair;
 pub mod schedule;
 pub mod user;
