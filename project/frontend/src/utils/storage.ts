@@ -5,12 +5,12 @@ import { CACHE_PREFIX } from "@/config";
  */
 export const getToken = (): string => {
   try {
-    const koiUser = window.localStorage.getItem(CACHE_PREFIX + "user");
-    if (koiUser != null && koiUser != "" && koiUser != undefined) {
-      const parseKoiUser = JSON.parse(koiUser);
-      const keys = Object.keys(parseKoiUser);
+    const appUser = window.localStorage.getItem(CACHE_PREFIX + "user");
+    if (appUser != null && appUser != "" && appUser != undefined) {
+      const parseAppUser = JSON.parse(appUser);
+      const keys = Object.keys(parseAppUser);
       if (keys.includes("token")) {
-        return parseKoiUser.token;
+        return parseAppUser.token;
       }
     }
   } catch (e) {
@@ -22,8 +22,8 @@ export const getToken = (): string => {
 /**
  * window.sessionStorage 封装
  */
-export const koiSessionStorage = {
-  set(key: string, value: any) {
+export const appSessionStorage = {
+  set(key: string, value: string) {
     window.sessionStorage.setItem(CACHE_PREFIX + key, value);
   },
   get(key: string) {
@@ -40,8 +40,8 @@ export const koiSessionStorage = {
 /**
  * window.localStorage 封装
  */
-export const koiLocalStorage = {
-  set(key: string, value: any) {
+export const appLocalStorage = {
+  set(key: string, value: string) {
     window.localStorage.setItem(CACHE_PREFIX + key, value);
   },
   get(key: string) {

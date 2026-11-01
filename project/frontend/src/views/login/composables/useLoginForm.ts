@@ -1,0 +1,134 @@
+import { ref, reactive, onMounted } from "vue";
+import type { FormInstance, FormRules } from "element-plus";
+import { notifyMsgWarning, notifyMsgError, notifyMsgSuccess } from "@/utils/notify.ts";
+import { useRouter, useRoute } from "vue-router";
+import { loginApi, getCaptchaApi } from "@/api/auth/index.ts";
+import useUserStore from "@/stores/modules/user.ts";
+import { HOME_URL, REGISTER_URL } from "@/config/index.ts";
+import { useI18n } from "vue-i18n";
+
+interface ILoginUser {
+  loginName: string;
+  password: string;
+  securityCode: string;
+  codeKey: string;
+  captchaPicture: any;
+}
+
+/** 登录表单逻辑：表单数据、校验规则、登录提交、验证码获取 */
+export function useLoginForm() {
+  const { t } = useI18n();
+  const userStore = useUserStore();
+  const router = useRouter();
+  const route = useRoute();
+
+  const loginFormRef = ref<FormInstance>();
+  const loading = ref(false);
+
+  const loginForm = reactive<ILoginUser>({
+    loginName: "",
+    password: "",
+    securityCode: "",
+    codeKey: "",
+    captchaPicture: ""
+  });
+
+  const loginRules: any = reactive<FormRules<ILoginUser>>({
+    loginName: [
+      { required: true, message: t("menu.login.rules.loginName.required"), trigger: "blur" },
+      {
+        validator: (_rule: any, value: any, callback: any) => {
+          if (!/^[a-zA-Z0-9]+$/.test(value)) {
+            callback(new Error(t("menu.login.rules.loginName.validator")));
+          } else {
+            callback();
+          }
+        },
+        trigger: "blur"
+      }
+    ],
+    password: [
+      { required: true, message: t("menu.login.rules.password.required"), trigger: "blur" },
+      { min: 6, max: 20, message: t("menu.login.rules.password.validator1"), trigger: "blur" },
+      {
+        validator: (_rule: any, value: any, callback: any) => {
+          if (!/^(?=.*\d)(?=.*[a-zA-Z]).+$/.test(value)) {
+            callback(new Error(t("menu.login.rules.password.validator2")));
+          } else {
+            callback();
+          }
+        },
+        trigger: "blur"
+      }
+    ],
+    securityCode: [{ required: true, message: t("menu.login.rules.securityCode.required"), trigger: "blur" }]
+  });
+
+  /** 获取验证码 —— 调用 Rust 后端 */
+  const handleCaptcha = async () => {
+    try {
+      const res = await getCaptchaApi();
+      loginForm.codeKey = res.code_key;
+      loginForm.captchaPicture = res.captcha_picture;
+    } catch (error) {
+      console.log(error);
+      notifyMsgError(t("msg.yzmFail"));
+    }
+  };
+
+  /** 登录 —— 调用 Rust 后端 */
+  const handleLogin = () => {
+    if (!loginFormRef.value) return;
+    (loginFormRef.value as any).validate(async (valid: any, fields: any) => {
+      const { loginName, password, securityCode, codeKey } = loginForm;
+      if (valid) {
+        try {
+          loading.value = true;
+          // 1、调用 Rust 登录接口
+          const res = await loginApi({ username: loginName, password, code_key: codeKey, security_code: securityCode });
+          userStore.setToken(res.access_token);
+
+          if (!userStore.token) {
+            notifyMsgWarning(t("msg.logIn"));
+            router.replace(REGISTER_URL);
+            return;
+          }
+
+          // 2、保存用户信息
+          userStore.setLoginName(loginName);
+          userStore.setRoles(res.user.roles || []);
+          userStore.setDisplayName(res.user.display_name || "");
+          userStore.setUserId(res.user.id);
+
+          // 3、根据角色跳转（管理员→管理端工作台，学生→学生端工作台）
+          const isAdmin = (res.user.roles || []).some((r: string) => r.endsWith("_admin"));
+          const redirect = (route.query.redirect as string) || (isAdmin ? "/admin/dashboard" : HOME_URL);
+          notifyMsgSuccess(t("msg.loginSuccess"));
+          await router.replace(redirect);
+        } catch (error) {
+          console.log("登录失败", error);
+          // 刷新验证码
+          handleCaptcha();
+        } finally {
+          loading.value = false;
+        }
+      } else {
+        console.log("登录校验失败", fields);
+        notifyMsgError(t("msg.validFail"));
+      }
+    });
+  };
+
+  onMounted(() => {
+    handleCaptcha();
+  });
+
+  return {
+    loginFormRef,
+    loading,
+    loginForm,
+    loginRules,
+    handleCaptcha,
+    handleLogin
+  };
+}

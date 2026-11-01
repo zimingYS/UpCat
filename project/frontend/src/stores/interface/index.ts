@@ -1,1 +1,1 @@
-export type LanguageType = "zh" | "en" | null;
+export type LanguageType = "zh" | "en" | "ja" | null;

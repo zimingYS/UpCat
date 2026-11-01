@@ -5,7 +5,7 @@ import i18n from '@/languages/index.ts';
  */
 export const getBrowserLang = (): string => {
   if (typeof window !== 'undefined' && typeof navigator !== 'undefined') {
-    const browserLang = navigator.language || (navigator as any).browserLanguage;
+    const browserLang = navigator.language || (navigator as any).browserLanguage; // any: 非标准 API 兼容
     const lang = browserLang?.toLowerCase() || '';
     if (["cn", "zh", "zh-cn"].includes(lang)) {
       return "zh";

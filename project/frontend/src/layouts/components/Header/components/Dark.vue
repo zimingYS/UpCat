@@ -1,13 +1,31 @@
 <template>
-  <div class="hover:bg-[--el-header-icon-hover-bg-color] koi-icon w-36px h-36px rounded-md flex flex-justify-center flex-items-center koi-scale-i" @click="handleSwitchDark">
-    <!-- 明亮模式 -->
-    <el-tooltip :content="$t('header.darkMode')" v-if="!globalStore.isDark">
-      <KoiGlobalIcon name="koi-moon-side" size="18" />
-    </el-tooltip>
-    <!-- 暗黑模式 -->
-    <el-tooltip :content="$t('header.lightMode')" v-if="globalStore.isDark">
-      <KoiGlobalIcon name="koi-sun-line" size="20" />
-    </el-tooltip>
+  <div class="hover:bg-[--el-header-icon-hover-bg-color] app-icon w-36px h-36px rounded-md flex flex-justify-center flex-items-center app-scale-i">
+    <el-dropdown @command="handleSelectDark" placement="bottom">
+      <GlobalIcon v-if="globalStore.isDark" name="icon-sun-line" size="20" />
+      <GlobalIcon v-else name="icon-moon-side" size="18" />
+      <template #dropdown>
+        <el-dropdown-menu>
+          <el-dropdown-item command="light" :disabled="globalStore.darkMode === 'light'">
+            <div class="flex flex-items-center gap-6px">
+              <GlobalIcon name="icon-sun-line" size="16" />
+              <span>{{ $t('header.darkModeList.light') }}</span>
+            </div>
+          </el-dropdown-item>
+          <el-dropdown-item command="dark" :disabled="globalStore.darkMode === 'dark'">
+            <div class="flex flex-items-center gap-6px">
+              <GlobalIcon name="icon-moon-side" size="16" />
+              <span>{{ $t('header.darkModeList.dark') }}</span>
+            </div>
+          </el-dropdown-item>
+          <el-dropdown-item command="auto" :disabled="globalStore.darkMode === 'auto'">
+            <div class="flex flex-items-center gap-6px">
+              <GlobalIcon name="icon-sun-line" size="16" />
+              <span>{{ $t('header.darkModeList.auto') }}</span>
+            </div>
+          </el-dropdown-item>
+        </el-dropdown-menu>
+      </template>
+    </el-dropdown>
   </div>
 </template>
 
@@ -18,62 +36,10 @@ import useGlobalStore from "@/stores/modules/global.ts";
 const globalStore = useGlobalStore();
 const { switchDark } = useTheme();
 
-defineProps({
-  size: {
-    type: Number,
-    default: 20
-  }
-});
-
-/** 暗黑主题和明亮主题切换 */
-const handleSwitchDark = async (event: MouseEvent) => {
-  const x = event.clientX;
-  const y = event.clientY;
-  const endRadius = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
-  // @ts-ignore
-  if (document.startViewTransition == undefined) {
-    globalStore.setGlobalState("isDark", !globalStore.isDark);
-    switchDark();
-  } else {
-    // @ts-ignore
-    const transition = document.startViewTransition(() => {
-      globalStore.setGlobalState("isDark", !globalStore.isDark);
-      switchDark();
-    });
-    await transition.ready;
-    const clipPath = [`circle(0px at ${x}px ${y}px)`, `circle(${endRadius}px at ${x}px ${y}px)`];
-    document.documentElement.animate(
-      {
-        clipPath: globalStore.isDark ? clipPath : [...clipPath].reverse()
-      },
-      {
-        duration: 300,
-        easing: "ease-in",
-        fill: "both",
-        pseudoElement: globalStore.isDark ? "::view-transition-new(root)" : "::view-transition-old(root)"
-      }
-    );
-  }
+const handleSelectDark = (command: string) => {
+  globalStore.setGlobalState("darkMode", command);
+  switchDark();
 };
 </script>
 
 <style lang="scss" scoped></style>
-<style lang="scss">
-::view-transition-old(root),
-::view-transition-new(root) {
-  mix-blend-mode: normal;
-  animation: none;
-}
-::view-transition-old(root) {
-  z-index: 9999;
-}
-::view-transition-new(root) {
-  z-index: 1;
-}
-.dark::view-transition-old(root) {
-  z-index: 1;
-}
-.dark::view-transition-new(root) {
-  z-index: 9999;
-}
-</style>

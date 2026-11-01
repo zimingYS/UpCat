@@ -100,7 +100,7 @@ export const sendChatMessageApi = (data: SendChatMessageParams): AsyncIterable<C
           return { value: pending.shift()!, done: false };
         }
         if (done) {
-          return { value: undefined as any, done: true };
+          return { value: undefined as any, done: true }; // any: 初始占位，后续由 API 赋值
         }
         if (!reader) {
           const resp = await fetch(`${baseURL}/assistant/chat`, {
@@ -121,7 +121,7 @@ export const sendChatMessageApi = (data: SendChatMessageParams): AsyncIterable<C
         const { value, done: streamDone } = await reader.read();
         if (streamDone) {
           done = true;
-          return { value: undefined as any, done: true };
+          return { value: undefined as any, done: true }; // any: 初始占位，后续由 API 赋值
         }
         buffer += new TextDecoder().decode(value);
         const lines = buffer.split("\n");

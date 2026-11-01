@@ -23,9 +23,9 @@ import pinia from "./stores/index.ts";
 // 全局样式
 import "@/styles/index.scss";
 // 全局组件
-import KoiComponents from "@/components/index.ts";
+import GlobalComponents from "@/components/index.ts";
 // 全局自定义指令
-import KoiDirectives from "@/directives/index";
+import GlobalDirectives from "@/directives/index";
 // uno.css 放最后，防止覆盖 ElementPlus
 import "uno.css";
 
@@ -39,7 +39,7 @@ for (const [key, component] of Object.entries(ElementPlusIconsVue)) {
 app.use(router);
 app.use(pinia);
 app.use(I18n);
-app.use(KoiComponents);
-app.use(KoiDirectives);
+app.use(GlobalComponents);
+app.use(GlobalDirectives);
 
 app.mount("#app");

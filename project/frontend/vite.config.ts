@@ -4,6 +4,7 @@ import vue from '@vitejs/plugin-vue'
 import vueDevTools from 'vite-plugin-vue-devtools'
 import Unocss from 'unocss/vite'
 import { createSvgIconsPlugin } from 'vite-plugin-svg-icons'
+import { mockDevServerPlugin } from 'vite-plugin-mock-dev-server'
 
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => {
@@ -13,6 +14,7 @@ export default defineConfig(({ mode }) => {
       vue(),
       vueDevTools(),
       Unocss(),
+      mockDevServerPlugin({ include: '**/*.ts' }),
       createSvgIconsPlugin({
         iconDirs: [fileURLToPath(new URL('./src/assets/icons', import.meta.url))],
         symbolId: 'icon-[dir]-[name]'

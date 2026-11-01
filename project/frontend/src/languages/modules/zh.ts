@@ -138,7 +138,10 @@ export default {
       courses: "课程管理",
       announcements: "公告管理",
       agent: "Agent 配置",
-      evaluation: "AI 评测"
+      evaluation: "AI 评测",
+      users: "账号管理",
+      semesters: "学期配置",
+      workflows: "事项模板"
     },
     portal: {
       title: "校智通",
@@ -222,7 +225,13 @@ export default {
     language: "语言翻译",
     languageList: {
       chinese: "简体中文",
-      english: "英文"
+      english: "英文",
+      japanese: "日本語"
+    },
+    darkModeList: {
+      light: "明亮模式",
+      dark: "暗黑模式",
+      auto: "跟随系统"
     }
   },
   msg: {

@@ -132,8 +132,8 @@ const loadList = async () => {
     });
     list.value = res.list;
     total.value = res.total;
-  } catch (e: any) {
-    ElMessage.error(e?.message || "加载申请列表失败");
+  } catch (e: unknown) {
+    ElMessage.error((e instanceof Error && e.message) || "加载申请列表失败");
   } finally {
     loading.value = false;
   }
@@ -149,8 +149,8 @@ const handleDetail = async (id: string) => {
   detailLoading.value = true;
   try {
     detail.value = await getApplicationDetailApi(id);
-  } catch (e: any) {
-    ElMessage.error(e?.message || "加载详情失败");
+  } catch (e: unknown) {
+    ElMessage.error((e instanceof Error && e.message) || "加载详情失败");
   } finally {
     detailLoading.value = false;
   }

@@ -2,15 +2,26 @@
 import { defineStore } from "pinia";
 import { CACHE_PREFIX } from "@/config";
 
+interface UserState {
+  token: string;
+  loginName: string;
+  roles: string[];
+  displayName: string;
+  userId: string;
+}
+
 const userStore = defineStore("user", {
   persist: {
     key: CACHE_PREFIX + "user",
     storage: localStorage
   },
-  state: (): any => {
+  state: (): UserState => {
     return {
       token: "",
-      loginName: ""
+      loginName: "",
+      roles: [],
+      displayName: "",
+      userId: ""
     };
   },
   actions: {
@@ -19,9 +30,29 @@ const userStore = defineStore("user", {
     },
     setLoginName(loginName: string) {
       this.loginName = loginName;
+    },
+    setRoles(roles: string[]) {
+      this.roles = roles;
+    },
+    setDisplayName(displayName: string) {
+      this.displayName = displayName;
+    },
+    setUserId(userId: string) {
+      this.userId = userId;
+    },
+    /** 退出登录：清空用户态 */
+    resetUser() {
+      this.token = "";
+      this.loginName = "";
+      this.roles = [];
+      this.displayName = "";
+      this.userId = "";
     }
   },
-  getters: {}
+  getters: {
+    /** 是否管理员（任意 _admin 角色） */
+    isAdmin: (state) => state.roles.some(r => r.endsWith("_admin"))
+  }
 });
 
 export default userStore;

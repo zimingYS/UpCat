@@ -20,6 +20,7 @@ export interface LoginUser {
   roles: string[];
   school_id: string | null;
   campus_id: string | null;
+  student_no?: string | null;
 }
 
 /** 登录返回数据 */

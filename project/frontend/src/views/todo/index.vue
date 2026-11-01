@@ -153,8 +153,8 @@ const loadAll = async () => {
     const [s, list] = await Promise.all([getTodoStatsApi(), getTodoListApi()]);
     Object.assign(stats, s);
     todoList.value = list;
-  } catch (e: any) {
-    ElMessage.error(e?.message || "加载待办失败");
+  } catch (e: unknown) {
+    ElMessage.error((e instanceof Error && e.message) || "加载待办失败");
   } finally {
     loading.value = false;
   }
@@ -176,8 +176,8 @@ const handleAddSubmit = async () => {
       todoList.value.push(item);
       addVisible.value = false;
       ElMessage.success("新增成功");
-    } catch (e: any) {
-      ElMessage.error(e?.message || "新增失败");
+    } catch (e: unknown) {
+      ElMessage.error((e instanceof Error && e.message) || "新增失败");
     } finally {
       adding.value = false;
     }
@@ -190,8 +190,8 @@ const handleComplete = async (id: string) => {
     const item = todoList.value.find((i) => i.id === id);
     if (item) item.status = "done";
     ElMessage.success("已完成");
-  } catch (e: any) {
-    ElMessage.error(e?.message || "操作失败");
+  } catch (e: unknown) {
+    ElMessage.error((e instanceof Error && e.message) || "操作失败");
   }
 };
 
@@ -202,8 +202,8 @@ const handleDelete = (id: string) => {
         await deleteTodoApi(id);
         todoList.value = todoList.value.filter((i) => i.id !== id);
         ElMessage.success("删除成功");
-      } catch (e: any) {
-        ElMessage.error(e?.message || "删除失败");
+      } catch (e: unknown) {
+        ElMessage.error((e instanceof Error && e.message) || "删除失败");
       }
     })
     .catch(() => {});

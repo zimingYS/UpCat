@@ -155,28 +155,13 @@ const formatDate = (t: string): string => {
 const loadList = async () => {
   loading.value = true;
   try {
-    // const res = await getRegulationListApi({
-    //   page: pagination.page,
-    //   page_size: pagination.pageSize,
-    //   keyword: keyword.value,
-    //   category: activeCategory.value === "all" ? undefined : activeCategory.value
-    // });
-    // list.value = res.list;
-    // pagination.total = res.total;
-    // 模拟数据
-    const mock: RegulationDoc[] = [
-      { id: "r1", title: "学生学籍管理规定", publisher: "教务处", doc_no: "教字〔2024〕12 号", version: "V2.3", effective_date: "2024-09-01", status: "effective", category: "student_status", content: "为规范学生学籍管理，根据教育部有关规定，结合我校实际，制定本规定。本规定适用于全校在籍学生。", clauses: [{ id: "c1", clause_no: "第一章 第三条", title: "入学注册", content: "新生持录取通知书按学校规定日期报到，办理入学手续。" }] },
-      { id: "r2", title: "考试管理工作规定", publisher: "教务处", doc_no: "教字〔2024〕15 号", version: "V1.8", effective_date: "2024-09-01", status: "effective", category: "exam", content: "为加强考试管理，严肃考风考纪，制定本规定。", clauses: [] },
-      { id: "r3", title: "奖学金评定管理办法", publisher: "学生处", doc_no: "学字〔2024〕08 号", version: "V3.1", effective_date: "2024-09-01", status: "effective", category: "scholarship", content: "为激励学生勤奋学习，制定本办法。奖学金分为国家奖学金、校级奖学金等。", clauses: [{ id: "c2", clause_no: "第二章 第五条", title: "申请条件", content: "综合素质测评排名前 30%，无挂科记录，无违纪处分。" }] },
-      { id: "r4", title: "学生宿舍管理规定", publisher: "后勤管理处", doc_no: "后字〔2024〕03 号", version: "V2.0", effective_date: "2024-09-01", status: "effective", category: "dorm", content: "为加强宿舍管理，营造良好生活环境，制定本规定。", clauses: [{ id: "c3", clause_no: "第三章 第十二条", title: "作息时间", content: "宿舍熄灯时间为晚上 23:00，周末及法定节假日可延长至 23:30。" }] },
-      { id: "r5", title: "学生请假制度", publisher: "学生处", doc_no: "学字〔2024〕10 号", version: "V1.5", effective_date: "2024-09-01", status: "effective", category: "leave", content: "为规范学生请假行为，制定本制度。", clauses: [] },
-      { id: "r6", title: "毕业论文管理规定", publisher: "教务处", doc_no: "教字〔2024〕20 号", version: "V1.2", effective_date: "2024-09-01", status: "draft", category: "graduation", content: "为规范毕业论文管理，提高论文质量，制定本规定。", clauses: [] }
-    ];
-    list.value = activeCategory.value === "all" ? mock : mock.filter((i) => i.category === activeCategory.value);
-    if (keyword.value) {
-      list.value = list.value.filter((i) => i.title.includes(keyword.value));
-    }
-    pagination.total = list.value.length;
+
+    const res = await getRegulationListApi({
+      keyword: keyword.value,
+      category: activeCategory.value
+    });
+    list.value = res.list;
+    pagination.total = res.total;
   } catch (e) {
     ElMessage.error("加载制度文件失败");
   } finally {
@@ -207,8 +192,7 @@ const handleReset = () => {
 /** 查看详情 */
 const handleView = async (row: RegulationDoc) => {
   try {
-    // const detail = await getRegulationDetailApi(row.id);
-    // current.value = detail;
+
     current.value = { ...row };
     drawerVisible.value = true;
   } catch (e) {

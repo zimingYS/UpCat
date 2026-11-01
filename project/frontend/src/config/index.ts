@@ -9,10 +9,10 @@ export const LOGIN_URL: string = "/login";
 export const REGISTER_URL: string = "/register";
 
 // pinia仓库前缀
-export const CACHE_PREFIX: string = "koi-";
+export const CACHE_PREFIX: string = "app-";
 
-// Svg本地图片使用 koi- 开头才会生效
-export const SVG_PREFIX: string = "koi-";
+// Svg本地图片使用 icon- 开头才会生效
+export const SVG_PREFIX: string = "icon-";
 
 // 默认主题颜色
 export const DEFAULT_THEME: string = "#2992FF";

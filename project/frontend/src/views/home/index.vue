@@ -160,8 +160,8 @@ const loadData = async () => {
     Object.assign(todoCount, t);
     Object.assign(repair, r);
     notices.value = n;
-  } catch (e: any) {
-    ElMessage.error(e?.message || "加载首页数据失败");
+  } catch (e: unknown) {
+    ElMessage.error((e instanceof Error && e.message) || "加载首页数据失败");
   } finally {
     loading.value = false;
   }

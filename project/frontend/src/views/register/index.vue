@@ -3,9 +3,9 @@
     <el-row class="h-100%">
       <!-- 工具栏 -->
       <div class="flex flex-items-center pos-absolute top-8px right-8px z-10 h-40px p-y-2px p-x-12px bg-#F4F4F5 dark:bg-#141414 border-1px border-solid border-#E4E7ED dark:border-#4C4D4F rounded-20px shadow-[0_4px_12px_rgb(0_0_0_/_15%)] dark:shadow-[0_4px_12px_rgba(255,255,255,0.1)] transition-all transition-300ms transition-ease">
-        <KoiThemeColor></KoiThemeColor>
-        <KoiLanguage></KoiLanguage>
-        <KoiDark></KoiDark>
+        <ThemeColor></ThemeColor>
+        <Language></Language>
+        <Dark></Dark>
       </div>
 
       <el-col :lg="16" :md="12" :sm="15" :xs="0" class="flex flex-items-center flex-justify-center">
@@ -116,16 +116,16 @@ import { User, Lock, Open } from "@element-plus/icons-vue";
 import { ref, reactive, onMounted } from "vue";
 
 import type { FormInstance, FormRules } from "element-plus";
-import { koiMsgError, koiMsgSuccess } from "@/utils/koi.ts";
+import { notifyMsgError, notifyMsgSuccess } from "@/utils/notify.ts";
 import { useRouter } from "vue-router";
 import { registerApi, getCaptchaApi } from "@/api/auth/index.ts";
 import { LOGIN_URL } from "@/config/index.ts";
 import logo from "@/assets/images/logo/logo.webp";
 import bg from "@/assets/images/login/bg.png";
-import KoiDark from "@/layouts/components/Header/components/Dark.vue";
+import Dark from "@/layouts/components/Header/components/Dark.vue";
 
-import KoiLanguage from "@/layouts/components/Header/components/Language.vue";
-import KoiThemeColor from "@/views/login/components/KoiThemeColor.vue";
+import Language from "@/layouts/components/Header/components/Language.vue";
+import ThemeColor from "@/views/login/components/ThemeColor.vue";
 import { useI18n } from "vue-i18n";
 
 const { t } = useI18n();
@@ -203,7 +203,7 @@ const handleCaptcha = async () => {
     registerForm.captchaPicture = res.captcha_picture;
   } catch (error) {
     console.log(error);
-    koiMsgError(t("msg.yzmFail"));
+    notifyMsgError(t("msg.yzmFail"));
   }
 };
 
@@ -220,7 +220,7 @@ const handleRegister = () => {
       try {
         loading.value = true;
         await registerApi({ username: loginName, password, code_key: codeKey, security_code: securityCode });
-        koiMsgSuccess(t("msg.registerSuccess"));
+        notifyMsgSuccess(t("msg.registerSuccess"));
         await router.replace(LOGIN_URL);
       } catch (error) {
         console.log("注册失败", error);
@@ -230,7 +230,7 @@ const handleRegister = () => {
       }
     } else {
       console.log("注册校验失败", fields);
-      koiMsgError(t("msg.validFail"));
+      notifyMsgError(t("msg.validFail"));
     }
   });
 };

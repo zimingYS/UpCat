@@ -89,19 +89,19 @@
             <div class="m-b-16px">
               <div class="flex flex-items-center m-b-8px">
                 <span class="w-160px text-14px">引用准确率</span>
-                <el-progress :percentage="stat.citationAccuracy" :stroke-width="14" :format="p => `${p}%`" class="flex-1" />
+                <el-progress :percentage="stat.citationAccuracy" :stroke-width="14" :format="(p: number) => `${p}%`" class="flex-1" />
               </div>
               <div class="flex flex-items-center m-b-8px">
                 <span class="w-160px text-14px">拒答准确率</span>
-                <el-progress :percentage="stat.rejectAccuracy" :stroke-width="14" status="warning" :format="p => `${p}%`" class="flex-1" />
+                <el-progress :percentage="stat.rejectAccuracy" :stroke-width="14" status="warning" :format="(p: number) => `${p}%`" class="flex-1" />
               </div>
               <div class="flex flex-items-center m-b-8px">
                 <span class="w-160px text-14px">回答相关性</span>
-                <el-progress :percentage="stat.relevance" :stroke-width="14" status="success" :format="p => `${p}%`" class="flex-1" />
+                <el-progress :percentage="stat.relevance" :stroke-width="14" status="success" :format="(p: number) => `${p}%`" class="flex-1" />
               </div>
               <div class="flex flex-items-center">
                 <span class="w-160px text-14px">整体满意度</span>
-                <el-progress :percentage="stat.satisfaction" :stroke-width="14" :format="p => `${p}%`" class="flex-1" />
+                <el-progress :percentage="stat.satisfaction" :stroke-width="14" :format="(p: number) => `${p}%`" class="flex-1" />
               </div>
             </div>
           </div>
@@ -140,6 +140,14 @@ import { ElMessage, ElMessageBox } from "element-plus";
 import type { FormInstance } from "element-plus";
 import { Plus, VideoPlay } from "@element-plus/icons-vue";
 
+interface CaseRow {
+  id: number | null;
+  question: string;
+  expectedSource: string;
+  expectedBehavior: string;
+  [key: string]: unknown;
+}
+
 const activeTab = ref("case");
 
 // 评测用例
@@ -152,20 +160,20 @@ const caseList = ref([
 ]);
 
 const behaviorType = (b: string) => {
-  const map: Record<string, any> = { 正常回答: "success", 拒答: "warning", 转人工: "info" };
+  const map: Record<string, string> = { 正常回答: "success", 拒答: "warning", 转人工: "info" };
   return map[b] || "info";
 };
 
 const caseEditVisible = ref(false);
 const caseFormRef = ref<FormInstance>();
-const caseForm = reactive<any>({ id: null, question: "", expectedSource: "", expectedBehavior: "" });
+const caseForm = reactive<CaseRow>({ id: null, question: "", expectedSource: "", expectedBehavior: "" });
 const caseRules = {
   question: [{ required: true, message: "请输入评测问题", trigger: "blur" }],
   expectedSource: [{ required: true, message: "请输入预期来源", trigger: "blur" }],
   expectedBehavior: [{ required: true, message: "请选择预期行为", trigger: "change" }]
 };
 
-const openCaseEdit = (row: any) => {
+const openCaseEdit = (row: CaseRow | null) => {
   if (row) {
     Object.assign(caseForm, row);
   } else {
@@ -180,7 +188,7 @@ const handleCaseSubmit = async () => {
   // TODO: caseForm.id ? api.eval.updateCase(caseForm) : api.eval.createCase(caseForm)
   if (caseForm.id) {
     const idx = caseList.value.findIndex(i => i.id === caseForm.id);
-    if (idx > -1) Object.assign(caseList.value[idx], caseForm);
+    if (idx > -1) Object.assign(caseList.value[idx]!, caseForm);
     ElMessage.success("编辑成功");
   } else {
     caseList.value.push({ ...caseForm, id: Date.now() });
@@ -189,7 +197,7 @@ const handleCaseSubmit = async () => {
   caseEditVisible.value = false;
 };
 
-const handleCaseDelete = async (row: any) => {
+const handleCaseDelete = async (row: CaseRow) => {
   await ElMessageBox.confirm(`确认删除用例 #${row.id}？`, "危险操作", { type: "error" });
   // TODO: api.eval.deleteCase(row.id)
   caseList.value = caseList.value.filter(i => i.id !== row.id);
@@ -200,7 +208,7 @@ const handleCaseDelete = async (row: any) => {
 const running = ref(false);
 const runScope = ref("all");
 const lastRunTime = ref("");
-const runResults = ref<any[]>([]);
+const runResults = ref<Record<string, unknown>[]>([]);
 
 const handleRun = async () => {
   await ElMessageBox.confirm(`确认对【${runScope.value === "all" ? "全部用例" : runScope.value === "reject" ? "拒答用例" : "回答用例"}】开始评测？`, "提示", { type: "warning" });

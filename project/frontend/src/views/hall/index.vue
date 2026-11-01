@@ -83,8 +83,8 @@ const iconMap: Record<string, any> = {
 const loadCategories = async () => {
   try {
     categories.value = await getHallCategoriesApi();
-  } catch (e: any) {
-    ElMessage.error(e?.message || "加载分类失败");
+  } catch (e: unknown) {
+    ElMessage.error((e instanceof Error && e.message) || "加载分类失败");
   }
 };
 
@@ -92,8 +92,8 @@ const loadItems = async () => {
   loading.value = true;
   try {
     items.value = await getHallItemsApi({ category: activeCategory.value, keyword: keyword.value });
-  } catch (e: any) {
-    ElMessage.error(e?.message || "加载事项失败");
+  } catch (e: unknown) {
+    ElMessage.error((e instanceof Error && e.message) || "加载事项失败");
   } finally {
     loading.value = false;
   }

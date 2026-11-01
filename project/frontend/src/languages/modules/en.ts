@@ -138,7 +138,10 @@ export default {
       courses: "Courses",
       announcements: "Announcements",
       agent: "Agent Config",
-      evaluation: "AI Evaluation"
+      evaluation: "AI Evaluation",
+      users: "User Management",
+      semesters: "Semester Config",
+      workflows: "Workflow Templates"
     },
     portal: {
       title: "CampusGuide",
@@ -222,7 +225,13 @@ export default {
     language: "Language translation",
     languageList: {
       chinese: "Chinese",
-      english: "English"
+      english: "English",
+      japanese: "Japanese"
+    },
+    darkModeList: {
+      light: "Light mode",
+      dark: "Dark mode",
+      auto: "Follow system"
     }
   },
   msg: {

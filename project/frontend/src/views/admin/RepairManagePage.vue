@@ -142,6 +142,21 @@ import { ElMessage, ElMessageBox } from "element-plus";
 import type { FormInstance } from "element-plus";
 import { Search, Refresh } from "@element-plus/icons-vue";
 
+interface RepairEvent {
+  time: string;
+  type: string;
+  content: string;
+}
+
+interface RepairRow {
+  id: number | string;
+  no?: string;
+  title?: string;
+  status: string;
+  events: RepairEvent[];
+  [key: string]: unknown;
+}
+
 const categories = ["水电", "网络", "家具", "门窗", "空调", "其他"];
 const campuses = ["主校区", "理工校区", "医学校区", "文科校区"];
 const staffList = ["张师傅", "李师傅", "王师傅", "赵师傅", "钱师傅"];
@@ -186,7 +201,7 @@ const repairList = ref([
 ]);
 
 const statusType = (s: string) => {
-  const map: Record<string, any> = { 待受理: "warning", 处理中: "primary", 已派单: "info", 已完成: "success", 已驳回: "danger" };
+  const map: Record<string, string> = { 待受理: "warning", 处理中: "primary", 已派单: "info", 已完成: "success", 已驳回: "danger" };
   return map[s] || "info";
 };
 
@@ -202,7 +217,7 @@ const loadList = () => {
 
 // 处理
 const processVisible = ref(false);
-const currentRepair = ref<any>(null);
+const currentRepair = ref<RepairRow | null>(null);
 const processFormRef = ref<FormInstance>();
 const processForm = reactive({ status: "", assignee: "", remark: "" });
 const processRules = {
@@ -210,7 +225,7 @@ const processRules = {
   remark: [{ required: true, message: "请输入处理备注", trigger: "blur" }]
 };
 
-const openProcess = (row: any) => {
+const openProcess = (row: RepairRow) => {
   currentRepair.value = row;
   processForm.status = "";
   processForm.assignee = "";
@@ -222,6 +237,7 @@ const handleProcessSubmit = async () => {
   if (!processFormRef.value) return;
   await processFormRef.value.validate();
   await ElMessageBox.confirm("确认提交工单处理？", "提示", { type: "warning" });
+  if (!currentRepair.value) return;
   // TODO: api.repair.process({ id: currentRepair.value.id, ...processForm })
   currentRepair.value.status = processForm.status;
   currentRepair.value.events.push({
@@ -235,7 +251,7 @@ const handleProcessSubmit = async () => {
 
 // 详情
 const detailVisible = ref(false);
-const openDetail = (row: any) => {
+const openDetail = (row: RepairRow) => {
   currentRepair.value = row;
   detailVisible.value = true;
 };

@@ -2,6 +2,7 @@ import { createI18n } from "vue-i18n";
 
 import zh from "./modules/zh";
 import en from "./modules/en";
+import ja from "./modules/ja";
 
 /**
  * @description 安全获取浏览器语言
@@ -14,7 +15,9 @@ const getSafeBrowserLang = (): string => {
     const browserLang = navigator.language || (navigator as any).browserLanguage;
     if (!browserLang) return 'en';
     const lang = browserLang.toLowerCase().split('-')[0];
-    return ["zh", "cn"].includes(lang) ? "zh" : "en";
+    if (["zh", "cn"].includes(lang)) return "zh";
+    if (lang === "ja") return "ja";
+    return "en";
   } catch (error) {
     console.error("Error detecting browser language:", error);
     return 'en';
@@ -27,7 +30,8 @@ const i18n = createI18n({
   locale: getSafeBrowserLang(),
   messages: {
     zh,
-    en
+    en,
+    ja
   }
 });
 

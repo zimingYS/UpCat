@@ -137,6 +137,26 @@ import { ElMessage, ElMessageBox } from "element-plus";
 import type { FormInstance } from "element-plus";
 import { Upload, Plus, Search, Refresh } from "@element-plus/icons-vue";
 
+interface CourseRow {
+  id: number | null;
+  code: string;
+  name: string;
+  teacher: string;
+  term: string;
+  weekday: string;
+  section: string;
+  weekRange: string;
+  weekType: string;
+  classroom: string;
+  studentCount?: number;
+  [key: string]: unknown;
+}
+
+interface UploadFile {
+  name: string;
+  [key: string]: unknown;
+}
+
 const termList = ["2024春季学期", "2024秋季学期", "2025春季学期"];
 const weekList = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"];
 
@@ -164,7 +184,7 @@ const loadList = () => {
 // 新增/编辑
 const editVisible = ref(false);
 const editFormRef = ref<FormInstance>();
-const editForm = reactive<any>({
+const editForm = reactive<CourseRow>({
   id: null, code: "", name: "", teacher: "", term: "", weekday: "", section: "", weekRange: "", weekType: "全", classroom: ""
 });
 const editRules = {
@@ -178,7 +198,7 @@ const editRules = {
   classroom: [{ required: true, message: "请输入教室", trigger: "blur" }]
 };
 
-const openEdit = (row: any) => {
+const openEdit = (row: CourseRow | null) => {
   if (row) {
     Object.assign(editForm, row);
   } else {
@@ -194,7 +214,7 @@ const handleEditSubmit = async () => {
   // TODO: editForm.id ? api.course.update(editForm) : api.course.create(editForm)
   if (editForm.id) {
     const idx = courseList.value.findIndex(i => i.id === editForm.id);
-    if (idx > -1) Object.assign(courseList.value[idx], editForm);
+    if (idx > -1) Object.assign(courseList.value[idx]!, editForm);
     ElMessage.success("编辑成功");
   } else {
     courseList.value.push({ ...editForm, id: Date.now(), studentCount: 0 });
@@ -203,7 +223,7 @@ const handleEditSubmit = async () => {
   editVisible.value = false;
 };
 
-const handleDelete = async (row: any) => {
+const handleDelete = async (row: CourseRow) => {
   await ElMessageBox.confirm(`确认删除课程《${row.name}》？`, "危险操作", { type: "error" });
   // TODO: api.course.delete(row.id)
   courseList.value = courseList.value.filter(i => i.id !== row.id);
@@ -212,17 +232,17 @@ const handleDelete = async (row: any) => {
 
 // 查看
 const viewVisible = ref(false);
-const currentCourse = ref<any>(null);
-const openView = (row: any) => {
+const currentCourse = ref<CourseRow | null>(null);
+const openView = (row: CourseRow) => {
   currentCourse.value = row;
   viewVisible.value = true;
 };
 
 // 导入
 const importResultVisible = ref(false);
-const importResult = reactive({ successCount: 0, failCount: 0, errors: [] as any[] });
+const importResult = reactive({ successCount: 0, failCount: 0, errors: [] as Array<{ row: number; reason: string }> });
 
-const handleImport = async (file: any) => {
+const handleImport = async (file: UploadFile) => {
   await ElMessageBox.confirm(`确认导入文件《${file.name}》？`, "提示", { type: "warning" });
   // TODO: api.course.import(file) 使用 FormData 上传 CSV/Excel
   // 模拟导入结果
