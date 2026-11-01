@@ -11,6 +11,7 @@ import { applyPrimaryColorVars } from "@/utils/themeColor.ts";
 
 /** 保证全局只注册一次 watch */
 let themeWatcherInitialized = false;
+let autoDarkWatcherInitialized = false;
 
 export const useTheme = () => {
   const globalStore = useGlobalStore();
@@ -42,13 +43,44 @@ export const useTheme = () => {
     globalStore.setGlobalState(propName, false);
   };
 
+  /** 根据系统偏好判断是否深色 */
+  const computeAutoDark = (): boolean => {
+    if (typeof window !== "undefined" && window.matchMedia) {
+      return window.matchMedia("(prefers-color-scheme: dark)").matches;
+    }
+    return false;
+  };
+
+  /** 根据 darkMode 同步 isDark 实际状态 */
+  const syncIsDarkByMode = () => {
+    const darkMode = globalStore.darkMode;
+    const targetDark = darkMode === "auto" ? computeAutoDark() : darkMode === "dark";
+    if (globalStore.isDark !== targetDark) {
+      globalStore.setGlobalState("isDark", targetDark);
+    }
+  };
+
   if (!themeWatcherInitialized) {
     themeWatcherInitialized = true;
     watch([layout, isDark, themeColor, asideInverted, headerInverted], applyTheme, { immediate: true });
     watch([isGrey, isWeak], applyGreyOrWeak, { immediate: true });
   }
 
+  if (!autoDarkWatcherInitialized) {
+    autoDarkWatcherInitialized = true;
+    if (typeof window !== "undefined" && window.matchMedia) {
+      const mql = window.matchMedia("(prefers-color-scheme: dark)");
+      mql.addEventListener("change", () => {
+        if (globalStore.darkMode === "auto") {
+          syncIsDarkByMode();
+          applyTheme();
+        }
+      });
+    }
+  }
+
   const switchDark = () => {
+    syncIsDarkByMode();
     applyTheme();
   };
 
@@ -62,6 +94,7 @@ export const useTheme = () => {
   };
 
   const initThemeConfig = () => {
+    syncIsDarkByMode();
     applyTheme();
     applyGreyOrWeak();
   };

@@ -97,16 +97,24 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, computed, onMounted } from "vue";
+import { ref, computed, onMounted } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import type { FormInstance } from "element-plus";
 import { Plus, Search } from "@element-plus/icons-vue";
+
+interface ToolRow {
+  name: string;
+  type: string;
+  desc: string;
+  enabled: boolean;
+  [key: string]: unknown;
+}
 
 const activeTab = ref("model");
 
 // 模型配置
 const modelFormRef = ref<FormInstance>();
-const modelForm = reactive({
+const modelForm = ref({
   modelName: "qwen-max",
   provider: "qwen",
   apiUrl: "https://dashscope.aliyuncs.com/api/v1",
@@ -132,7 +140,7 @@ const handleSaveModel = async () => {
 };
 
 const handleResetModel = () => {
-  Object.assign(modelForm, {
+  Object.assign(modelForm.value, {
     modelName: "", provider: "", apiUrl: "", apiKey: "",
     temperature: 0.3, maxTokens: 2048, retrievalCount: 5, retrievalThreshold: 0.6
   });
@@ -189,7 +197,7 @@ const filteredTools = computed(() => {
   return toolList.value.filter(t => t.name.includes(toolKey.value) || t.desc.includes(toolKey.value));
 });
 
-const handleToggleTool = async (row: any) => {
+const handleToggleTool = async (row: ToolRow) => {
   await ElMessageBox.confirm(`确认${row.enabled ? "启用" : "禁用"}工具【${row.name}】？`, "提示", { type: "warning" });
   // TODO: api.agent.toggleTool({ name: row.name, enabled: row.enabled })
   ElMessage.success(row.enabled ? "已启用" : "已禁用");

@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { getToken } from '@/utils/storage.ts'
+import useUserStore from '@/stores/modules/user.ts'
 import { LOGIN_URL, HOME_URL, REGISTER_URL, ROUTER_WHITE_LIST } from '@/config/index.ts'
 
 const router = createRouter({
@@ -23,10 +24,10 @@ const router = createRouter({
       component: () => import('@/views/register/index.vue'),
       meta: { title: 'menu.register.auth' }
     },
-    // 学生端：统一使用 KoiLayout 布局
+    // 学生端：统一使用 Layout 布局
     {
       path: '/',
-      component: () => import('@/layouts/KoiLayout.vue'),
+      component: () => import('@/layouts/Layout.vue'),
       children: [
         {
           path: HOME_URL,
@@ -37,106 +38,124 @@ const router = createRouter({
         {
           path: '/hall',
           name: 'hall',
-          component: () => import('@/views/home/index.vue'),
+          component: () => import('@/views/hall/index.vue'),
           meta: { title: 'menu.hall.title' }
         },
         {
           path: '/apply/:id',
           name: 'apply',
-          component: () => import('@/views/home/index.vue'),
+          component: () => import('@/views/apply/index.vue'),
           meta: { title: 'menu.hall.title' }
         },
         {
           path: '/mine',
           name: 'mine',
-          component: () => import('@/views/home/index.vue'),
+          component: () => import('@/views/mine/index.vue'),
           meta: { title: 'menu.mine.title' }
         },
         {
           path: '/ai',
           name: 'ai',
-          component: () => import('@/views/home/index.vue'),
+          component: () => import('@/views/ai/index.vue'),
           meta: { title: 'menu.ai.title' }
         },
         {
           path: '/notice',
           name: 'notice',
-          component: () => import('@/views/home/index.vue'),
+          component: () => import('@/views/notice/index.vue'),
           meta: { title: 'menu.notice.title' }
         },
         {
           path: '/regulation',
           name: 'regulation',
-          component: () => import('@/views/home/index.vue'),
+          component: () => import('@/views/regulation/index.vue'),
           meta: { title: 'menu.regulation.title' }
         },
         {
           path: '/todo',
           name: 'todo',
-          component: () => import('@/views/home/index.vue'),
+          component: () => import('@/views/todo/index.vue'),
           meta: { title: 'menu.todo.title' }
         },
         {
           path: '/profile',
           name: 'profile',
-          component: () => import('@/views/home/index.vue'),
+          component: () => import('@/views/profile/index.vue'),
           meta: { title: 'menu.profile.title' }
         }
       ]
     },
-    // 管理端：统一使用 KoiAdminLayout 布局
+    // 管理端：统一使用 AdminLayout 布局
     {
       path: '/admin',
-      component: () => import('@/layouts/KoiAdminLayout.vue'),
+      component: () => import('@/layouts/AdminLayout.vue'),
       redirect: '/admin/dashboard',
       children: [
         {
           path: 'dashboard',
           name: 'admin-dashboard',
-          component: () => import('@/views/home/index.vue'),
+          component: () => import('@/views/admin/DashboardPage.vue'),
           meta: { title: 'menu.admin.dashboard', requireAdmin: true }
         },
         {
           path: 'documents',
           name: 'admin-documents',
-          component: () => import('@/views/home/index.vue'),
-          meta: { title: 'menu.admin.documents', requireAdmin: true }
+          component: () => import('@/views/admin/DocumentManagePage.vue'),
+          meta: { title: 'menu.admin.documents', requireAdmin: true, roles: ['knowledge_admin', 'system_admin'] }
         },
         {
           path: 'knowledge',
           name: 'admin-knowledge',
-          component: () => import('@/views/home/index.vue'),
-          meta: { title: 'menu.admin.knowledge', requireAdmin: true }
+          component: () => import('@/views/admin/KnowledgeBasePage.vue'),
+          meta: { title: 'menu.admin.knowledge', requireAdmin: true, roles: ['knowledge_admin', 'system_admin'] }
         },
         {
           path: 'repairs',
           name: 'admin-repairs',
-          component: () => import('@/views/home/index.vue'),
-          meta: { title: 'menu.admin.repairs', requireAdmin: true }
+          component: () => import('@/views/admin/RepairManagePage.vue'),
+          meta: { title: 'menu.admin.repairs', requireAdmin: true, roles: ['service_admin', 'system_admin'] }
         },
         {
           path: 'courses',
           name: 'admin-courses',
-          component: () => import('@/views/home/index.vue'),
-          meta: { title: 'menu.admin.courses', requireAdmin: true }
+          component: () => import('@/views/admin/CourseManagePage.vue'),
+          meta: { title: 'menu.admin.courses', requireAdmin: true, roles: ['service_admin', 'system_admin'] }
         },
         {
           path: 'announcements',
           name: 'admin-announcements',
-          component: () => import('@/views/home/index.vue'),
-          meta: { title: 'menu.admin.announcements', requireAdmin: true }
+          component: () => import('@/views/admin/AnnouncementManagePage.vue'),
+          meta: { title: 'menu.admin.announcements', requireAdmin: true, roles: ['service_admin', 'system_admin'] }
         },
         {
           path: 'agent',
           name: 'admin-agent',
-          component: () => import('@/views/home/index.vue'),
-          meta: { title: 'menu.admin.agent', requireAdmin: true }
+          component: () => import('@/views/admin/AgentManagePage.vue'),
+          meta: { title: 'menu.admin.agent', requireAdmin: true, roles: ['knowledge_admin', 'system_admin'] }
         },
         {
           path: 'evaluation',
           name: 'admin-evaluation',
-          component: () => import('@/views/home/index.vue'),
-          meta: { title: 'menu.admin.evaluation', requireAdmin: true }
+          component: () => import('@/views/admin/EvaluationPage.vue'),
+          meta: { title: 'menu.admin.evaluation', requireAdmin: true, roles: ['knowledge_admin', 'system_admin'] }
+        },
+        {
+          path: 'users',
+          name: 'admin-users',
+          component: () => import('@/views/admin/UserManagePage.vue'),
+          meta: { title: 'menu.admin.users', requireAdmin: true, roles: ['system_admin'] }
+        },
+        {
+          path: 'semesters',
+          name: 'admin-semesters',
+          component: () => import('@/views/admin/SemesterManagePage.vue'),
+          meta: { title: 'menu.admin.semesters', requireAdmin: true, roles: ['service_admin', 'system_admin'] }
+        },
+        {
+          path: 'workflows',
+          name: 'admin-workflows',
+          component: () => import('@/views/admin/WorkflowManagePage.vue'),
+          meta: { title: 'menu.admin.workflows', requireAdmin: true, roles: ['knowledge_admin', 'system_admin'] }
         }
       ]
     },
@@ -147,7 +166,10 @@ const router = createRouter({
   ],
 })
 
-/** 全局前置守卫：登录态校验 */
+/**
+ * 全局前置守卫：仅做体验控制（跳转登录页等），不是安全边界。
+ * 真正的权限校验由后端接口兜底，前端 requireAdmin 仅用于路由可见性控制。
+ */
 router.beforeEach((to, _from, next) => {
   const token = getToken()
   // 白名单页面（主页/登录/注册）
@@ -164,7 +186,15 @@ router.beforeEach((to, _from, next) => {
   }
   // 管理端权限校验：requireAdmin 需要管理员角色
   if (to.meta?.requireAdmin) {
-    // TODO: 接入角色判断，当前先放行，由后端接口兜底
+    const userStore = useUserStore()
+    if (!userStore.isAdmin) {
+      return next(HOME_URL)
+    }
+    // 细粒度角色校验：meta.roles 为空表示全部管理员可访问
+    const allowedRoles = (to.meta.roles as string[]) || []
+    if (allowedRoles.length > 0 && !allowedRoles.some(r => userStore.roles.includes(r))) {
+      return next('/admin/dashboard')
+    }
     return next()
   }
   next()

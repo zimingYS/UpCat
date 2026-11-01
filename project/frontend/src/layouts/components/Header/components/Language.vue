@@ -1,8 +1,8 @@
 <template>
   <el-tooltip placement="left" :content="$t('header.language')">
-    <div class="hover:bg-[--el-header-icon-hover-bg-color] w-36px h-36px rounded-md flex flex-justify-center flex-items-center koi-flip-i">
+    <div class="hover:bg-[--el-header-icon-hover-bg-color] w-36px h-36px rounded-md flex flex-justify-center flex-items-center app-flip-i">
       <el-dropdown @command="handleChangeLanguage">
-        <KoiGlobalIcon name="koi-translate" size="18" class="koi-icon" />
+        <GlobalIcon name="icon-translate" size="18" class="app-icon" />
         <template #dropdown>
           <el-dropdown-menu>
             <el-dropdown-item
@@ -42,7 +42,8 @@ onMounted(() => {
 const handleSwitchLanguage = () => {
   languageList.value = [
     { label: t("header.languageList.chinese"), value: "zh" },
-    { label: t("header.languageList.english"), value: "en" }
+    { label: t("header.languageList.english"), value: "en" },
+    { label: t("header.languageList.japanese"), value: "ja" }
   ];
   document.title = t(String(route?.meta?.title));
 };

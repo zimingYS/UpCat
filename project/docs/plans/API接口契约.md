@@ -838,6 +838,10 @@ Agent 配置接口不得返回 API Key 明文。只能返回服务商标识、�
 ### 13.2 Mock 数据约定
 
 1. 开发阶段允许 Mock，但 Mock 字段必须与接口契约一致；接入真实 API 后删除或明确标记演示数据。
+2. Mock 层已用 `vite-plugin-mock-dev-server` 实现（`project/frontend/mock/`），在 dev server 中间件层拦截 `/api/v1/*` 请求。
+3. Mock 响应遵循统一包络 `{ code: 200, message: "ok", data }`，与 `request.ts` 响应拦截器对齐。
+4. 涵盖全部 16 个 API 模块（auth/home/hall/mine/profile/todo/notice/regulation/apply/ai/announcements/documents/repair/schedule/assistant/workflow），包括 SSE 流式接口模拟。
+5. 后端就绪后移除 `vite.config.ts` 中 `mockDevServerPlugin` 配置即可切换真实后端，API 文件无需改动。
 
 ### 13.3 联调环境
 

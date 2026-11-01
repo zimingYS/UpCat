@@ -135,6 +135,32 @@ import { ElMessage, ElMessageBox } from "element-plus";
 import type { FormInstance } from "element-plus";
 import { Upload, Search, Refresh } from "@element-plus/icons-vue";
 
+interface DocumentRow {
+  id: number | string;
+  title: string;
+  publisher: string;
+  scope: string;
+  version?: string;
+  status: string;
+  effectiveDate?: string;
+  preview?: string;
+  [key: string]: unknown;
+}
+
+interface UploadFile {
+  name: string;
+  [key: string]: unknown;
+}
+
+interface UploadForm {
+  file: UploadFile | null;
+  title: string;
+  publisher: string;
+  scope: string;
+  version: string;
+  effectiveDate: string;
+}
+
 const searchKey = ref("");
 const statusFilter = ref("");
 const page = reactive({ current: 1, size: 10, total: 0 });
@@ -148,7 +174,7 @@ const docList = ref([
 ]);
 
 const statusType = (s: string) => {
-  const map: Record<string, any> = { 待审核: "warning", 已发布: "success", 已归档: "info", 已驳回: "danger" };
+  const map: Record<string, string> = { 待审核: "warning", 已发布: "success", 已归档: "info", 已驳回: "danger" };
   return map[s] || "info";
 };
 
@@ -166,10 +192,10 @@ const loadList = () => {
 
 // 审核
 const auditVisible = ref(false);
-const currentDoc = ref<any>(null);
+const currentDoc = ref<DocumentRow | null>(null);
 const auditRemark = ref("");
 
-const openAudit = (row: any) => {
+const openAudit = (row: DocumentRow) => {
   currentDoc.value = row;
   auditRemark.value = "";
   auditVisible.value = true;
@@ -177,27 +203,28 @@ const openAudit = (row: any) => {
 
 const handleAudit = async (pass: boolean) => {
   await ElMessageBox.confirm(`确认${pass ? "通过" : "拒绝"}该文档审核？`, "提示", { type: "warning" });
+  if (!currentDoc.value) return;
   // TODO: api.document.audit({ id: currentDoc.value.id, pass, remark: auditRemark.value })
   currentDoc.value.status = pass ? "已发布" : "已驳回";
   ElMessage.success(pass ? "审核已通过" : "已拒绝审核");
   auditVisible.value = false;
 };
 
-const handlePublish = async (row: any) => {
+const handlePublish = async (row: DocumentRow) => {
   await ElMessageBox.confirm(`确认发布文档《${row.title}》？`, "提示", { type: "warning" });
   // TODO: api.document.publish(row.id)
   row.status = "已发布";
   ElMessage.success("发布成功");
 };
 
-const handleArchive = async (row: any) => {
+const handleArchive = async (row: DocumentRow) => {
   await ElMessageBox.confirm(`确认归档文档《${row.title}》？`, "提示", { type: "warning" });
   // TODO: api.document.archive(row.id)
   row.status = "已归档";
   ElMessage.success("归档成功");
 };
 
-const handleDelete = async (row: any) => {
+const handleDelete = async (row: DocumentRow) => {
   await ElMessageBox.confirm(`确认删除文档《${row.title}》？删除后不可恢复。`, "危险操作", { type: "error" });
   // TODO: api.document.delete(row.id)
   docList.value = docList.value.filter(i => i.id !== row.id);
@@ -207,7 +234,7 @@ const handleDelete = async (row: any) => {
 // 上传
 const uploadVisible = ref(false);
 const uploadFormRef = ref<FormInstance>();
-const uploadForm = reactive<any>({
+const uploadForm = reactive<UploadForm>({
   file: null,
   title: "",
   publisher: "",
@@ -223,7 +250,7 @@ const uploadRules = {
   effectiveDate: [{ required: true, message: "请选择生效日期", trigger: "change" }]
 };
 
-const handleFileChange = (file: any) => {
+const handleFileChange = (file: UploadFile) => {
   uploadForm.file = file;
   if (!uploadForm.title) uploadForm.title = file.name.replace(/\.[^.]+$/, "");
 };

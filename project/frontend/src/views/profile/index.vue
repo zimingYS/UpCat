@@ -175,8 +175,8 @@ const loadProfile = async () => {
     form.nickname = p.nickname;
     form.phone = p.phone;
     form.email = p.email;
-  } catch (e: any) {
-    ElMessage.error(e?.message || "加载资料失败");
+  } catch (e: unknown) {
+    ElMessage.error((e instanceof Error && e.message) || "加载资料失败");
   } finally {
     loading.value = false;
   }
@@ -189,8 +189,8 @@ const loadTabData = async () => {
     if (activeTab.value === "ticket" && !tickets.value.length) tickets.value = await getMyTicketsApi();
     if (activeTab.value === "chat" && !chats.value.length) chats.value = await getChatHistoryApi();
     if (activeTab.value === "feedback" && !feedbacks.value.length) feedbacks.value = await getFeedbackListApi();
-  } catch (e: any) {
-    ElMessage.error(e?.message || "加载数据失败");
+  } catch (e: unknown) {
+    ElMessage.error((e instanceof Error && e.message) || "加载数据失败");
   } finally {
     tabLoading.value = false;
   }
@@ -207,8 +207,8 @@ const handleSave = async () => {
       profile.phone = form.phone;
       profile.email = form.email;
       ElMessage.success("保存成功");
-    } catch (e: any) {
-      ElMessage.error(e?.message || "保存失败");
+    } catch (e: unknown) {
+      ElMessage.error((e instanceof Error && e.message) || "保存失败");
     } finally {
       saving.value = false;
     }

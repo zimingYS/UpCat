@@ -93,6 +93,19 @@ import { ElMessage, ElMessageBox } from "element-plus";
 import type { FormInstance } from "element-plus";
 import { Plus, Search, Refresh } from "@element-plus/icons-vue";
 
+interface AnnouncementRow {
+  id: number | null;
+  title: string;
+  publisher: string;
+  scope: string;
+  content: string;
+  publishTime: string;
+  effectiveStart: string;
+  effectiveEnd: string;
+  status?: string;
+  [key: string]: unknown;
+}
+
 const searchKey = ref("");
 const statusFilter = ref("");
 const page = reactive({ current: 1, size: 10, total: 0 });
@@ -105,7 +118,7 @@ const noticeList = ref([
 ]);
 
 const statusType = (s: string) => {
-  const map: Record<string, any> = { 草稿: "info", 已发布: "success", 已撤回: "warning", 已失效: "danger" };
+  const map: Record<string, string> = { 草稿: "info", 已发布: "success", 已撤回: "warning", 已失效: "danger" };
   return map[s] || "info";
 };
 
@@ -122,7 +135,7 @@ const loadList = () => {
 // 新增/编辑
 const editVisible = ref(false);
 const editFormRef = ref<FormInstance>();
-const editForm = reactive<any>({
+const editForm = reactive<AnnouncementRow>({
   id: null, title: "", publisher: "", scope: "", content: "", publishTime: "", effectiveStart: "", effectiveEnd: ""
 });
 const editRules = {
@@ -134,7 +147,7 @@ const editRules = {
   effectiveEnd: [{ required: true, message: "请选择失效时间", trigger: "change" }]
 };
 
-const openEdit = (row: any) => {
+const openEdit = (row: AnnouncementRow | null) => {
   if (row) {
     Object.assign(editForm, row);
   } else {
@@ -156,7 +169,7 @@ const handleEditSubmit = async (publish = false) => {
   if (editForm.id) {
     const idx = noticeList.value.findIndex(i => i.id === editForm.id);
     if (idx > -1) {
-      Object.assign(noticeList.value[idx], editForm, { status });
+      Object.assign(noticeList.value[idx]!, editForm, { status });
     }
     ElMessage.success("编辑成功");
   } else {
@@ -166,7 +179,7 @@ const handleEditSubmit = async (publish = false) => {
   editVisible.value = false;
 };
 
-const handlePublish = async (row: any) => {
+const handlePublish = async (row: AnnouncementRow) => {
   await ElMessageBox.confirm(`确认发布公告《${row.title}》？发布后将对适用范围用户可见。`, "发布确认", { type: "warning" });
   // TODO: api.notice.publish(row.id)
   row.status = "已发布";
@@ -174,14 +187,14 @@ const handlePublish = async (row: any) => {
   ElMessage.success("发布成功");
 };
 
-const handleRevoke = async (row: any) => {
+const handleRevoke = async (row: AnnouncementRow) => {
   await ElMessageBox.confirm(`确认撤回公告《${row.title}》？撤回后用户将不可见。`, "撤回确认", { type: "warning" });
   // TODO: api.notice.revoke(row.id)
   row.status = "已撤回";
   ElMessage.success("撤回成功");
 };
 
-const handleDelete = async (row: any) => {
+const handleDelete = async (row: AnnouncementRow) => {
   await ElMessageBox.confirm(`确认删除公告《${row.title}》？删除后不可恢复。`, "危险操作", { type: "error" });
   // TODO: api.notice.delete(row.id)
   noticeList.value = noticeList.value.filter(i => i.id !== row.id);

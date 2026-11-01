@@ -140,24 +140,16 @@ const formatDate = (t: string): string => {
 const loadList = async () => {
   loading.value = true;
   try {
-    // const res = await getNoticeListApi({
-    //   page: pagination.page,
-    //   page_size: pagination.pageSize,
-    //   keyword: filters.keyword,
-    //   publisher: filters.publisher,
-    //   status: filters.status
-    // });
-    // list.value = res.list;
-    // pagination.total = res.total;
-    // 模拟数据
-    const mock: NoticeItem[] = [
-      { id: "n1", title: "关于 2026 年寒假放假安排的通知", publisher: "教务处", publish_time: new Date(Date.now() - 86400000).toISOString(), valid_from: new Date().toISOString(), valid_to: new Date(Date.now() + 30 * 86400000).toISOString(), status: "active", is_read: false, content: "<p>各学院、各位同学：</p><p>2026 年寒假放假时间为 1 月 20 日至 2 月 25 日，2 月 26 日正式上课。请同学们做好离校登记。</p>", read_count: 234 },
-      { id: "n2", title: "关于开展奖学金评定工作的通知", publisher: "学生处", publish_time: new Date(Date.now() - 3 * 86400000).toISOString(), valid_from: new Date().toISOString(), valid_to: new Date(Date.now() + 15 * 86400000).toISOString(), status: "active", is_read: false, content: "<p>2026 年度奖学金评定工作开始，请符合条件的同学于 11 月 15 日前提交申请。</p>", read_count: 567 },
-      { id: "n3", title: "关于宿舍安全检查的通知", publisher: "后勤管理处", publish_time: new Date(Date.now() - 7 * 86400000).toISOString(), valid_from: new Date().toISOString(), valid_to: new Date(Date.now() - 86400000).toISOString(), status: "expired", is_read: true, content: "<p>本周将开展宿舍安全检查，请同学们注意用电安全。</p>", read_count: 890 },
-      { id: "n4", title: "关于期末考试安排的公告", publisher: "教务处", publish_time: new Date(Date.now() - 10 * 86400000).toISOString(), valid_from: new Date().toISOString(), valid_to: new Date(Date.now() + 60 * 86400000).toISOString(), status: "active", is_read: true, content: "<p>期末考试将于 1 月 10 日开始，具体安排请查看考试系统。</p>", read_count: 1234 }
-    ];
-    list.value = mock;
-    pagination.total = mock.length;
+
+    const res = await getNoticeListApi({
+      page: pagination.page,
+      page_size: pagination.pageSize,
+      keyword: filters.keyword,
+      publisher: filters.publisher,
+      status: filters.status
+    });
+    list.value = res.list;
+    pagination.total = res.total;
   } catch (e) {
     ElMessage.error("加载公告列表失败");
   } finally {
@@ -168,12 +160,7 @@ const loadList = async () => {
 /** 加载发布单位选项 */
 const loadPublishers = async () => {
   try {
-    // publisherOptions.value = await getPublisherOptionsApi();
-    publisherOptions.value = [
-      { value: "教务处", label: "教务处" },
-      { value: "学生处", label: "学生处" },
-      { value: "后勤管理处", label: "后勤管理处" }
-    ];
+    publisherOptions.value = await getPublisherOptionsApi();
   } catch (e) {
     /* 忽略 */
   }
@@ -197,12 +184,11 @@ const handleReset = () => {
 /** 查看详情 */
 const handleView = async (row: NoticeItem) => {
   try {
-    // const detail = await getNoticeDetailApi(row.id);
-    // current.value = detail;
+
     current.value = { ...row };
     detailVisible.value = true;
     if (!row.is_read) {
-      // await markNoticeReadApi(row.id);
+
       row.is_read = true;
     }
   } catch (e) {

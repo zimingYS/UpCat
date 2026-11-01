@@ -83,6 +83,15 @@ import { ref, reactive, onMounted } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { Search } from "@element-plus/icons-vue";
 
+interface KnowledgeRow {
+  id: number | string;
+  docName: string;
+  status: string;
+  progress: number;
+  error: string;
+  [key: string]: unknown;
+}
+
 const activeTab = ref("task");
 
 // 入库任务
@@ -95,11 +104,11 @@ const taskList = ref([
 ]);
 
 const taskStatusType = (s: string) => {
-  const map: Record<string, any> = { 已完成: "success", 处理中: "warning", 失败: "danger", 待处理: "info" };
+  const map: Record<string, string> = { 已完成: "success", 处理中: "warning", 失败: "danger", 待处理: "info" };
   return map[s] || "info";
 };
 
-const handleRetry = async (row: any) => {
+const handleRetry = async (row: KnowledgeRow) => {
   await ElMessageBox.confirm(`确认重新入库《${row.docName}》？`, "提示", { type: "warning" });
   // TODO: api.knowledge.retryTask(row.id)
   row.status = "处理中";
@@ -110,7 +119,7 @@ const handleRetry = async (row: any) => {
 
 // 检索测试
 const searchQuery = ref("");
-const searchResults = ref<any[]>([]);
+const searchResults = ref<Record<string, unknown>[]>([]);
 
 const handleSearch = () => {
   if (!searchQuery.value) {

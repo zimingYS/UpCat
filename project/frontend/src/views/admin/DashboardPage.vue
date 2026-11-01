@@ -134,8 +134,8 @@ const repairStatusType = (s: string) => {
   return map[s] || "info";
 };
 
-const goDocument = () => router.push("/admin/document");
-const goRepair = () => router.push("/admin/repair");
+const goDocument = () => router.push("/admin/documents");
+const goRepair = () => router.push("/admin/repairs");
 
 onMounted(() => {
   // TODO: 调用后端接口加载工作台统计数据

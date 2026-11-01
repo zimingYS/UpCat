@@ -17,7 +17,7 @@
 }
 
 /* 图标颜色 */
-.koi-icon {
+.app-icon {
   color: var(--el-header-text-color);
   outline: none;
   &:hover {
@@ -34,12 +34,12 @@
 }
 
 /* DIV 顶级自适应 */
-.koi-flex {
+.app-flex {
   @apply flex flex-col flex-1 h-100% min-w-0;
 }
 
 /* DIV el-tabs 或 el-segmented 中 el-table 自适应 */
-.koi-flex-tabs {
+.app-flex-tabs {
   @apply flex flex-col flex-1 overflow-hidden h-100% min-w-0;
 }
 

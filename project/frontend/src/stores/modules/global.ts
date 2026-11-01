@@ -14,6 +14,7 @@ const globalStore = defineStore("global", {
       isColumnFirstCollapse: false,
       menuWidth: 220,
       isDark: false,
+      darkMode: "light",
       dimension: "default",
       maximize: false,
       language: "zh",
@@ -29,8 +30,8 @@ const globalStore = defineStore("global", {
     };
   },
   actions: {
-    setGlobalState(...args: any) {
-      this.$patch({ [args[0]]: args[1] });
+    setGlobalState(key: string, value: unknown) {
+      this.$patch({ [key]: value });
     },
     setCollapse(value: boolean) {
       this.isCollapse = value;
