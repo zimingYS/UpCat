@@ -71,7 +71,74 @@ export default {
     },
     home: {
       auth: "工作台",
+      title: "工作台",
       welcome: "欢迎使用校智通"
+    },
+    hall: {
+      title: "办事大厅",
+      searchPlaceholder: "搜索办事事项、制度、公告…",
+      categoryAll: "全部",
+      hotTitle: "热门办事",
+      startApply: "发起申请"
+    },
+    mine: {
+      title: "我的申请",
+      tabs: { all: "全部", processing: "审批中", approved: "已通过", rejected: "已驳回" },
+      empty: "暂无申请记录",
+      viewDetail: "查看详情"
+    },
+    ai: {
+      title: "AI 办事顾问",
+      placeholder: "输入办事问题，可直接提问…",
+      newConversation: "新对话",
+      clearHistory: "清空历史",
+      confirmAction: "确认执行",
+      cancelAction: "取消",
+      feedbackLike: "有用",
+      feedbackDislike: "无用"
+    },
+    notice: {
+      title: "通知公告",
+      unread: "未读",
+      readAll: "全部已读",
+      viewDetail: "查看详情",
+      publishBy: "发布单位"
+    },
+    regulation: {
+      title: "制度文件库",
+      searchPlaceholder: "搜索制度文件…",
+      categoryAll: "全部分类",
+      effectiveAt: "生效日期",
+      viewCount: "阅读量",
+      download: "下载"
+    },
+    todo: {
+      title: "待办日程",
+      today: "今日",
+      week: "本周",
+      month: "本月",
+      overdue: "已逾期",
+      empty: "暂无待办"
+    },
+    profile: {
+      title: "个人中心",
+      basicInfo: "基本信息",
+      accountSecurity: "账号安全",
+      myApplications: "我的申请",
+      myFavorites: "我的收藏",
+      editProfile: "编辑资料",
+      changePassword: "修改密码"
+    },
+    admin: {
+      title: "管理后台",
+      dashboard: "工作台",
+      documents: "文档管理",
+      knowledge: "知识库",
+      repairs: "报修管理",
+      courses: "课程管理",
+      announcements: "公告管理",
+      agent: "Agent 配置",
+      evaluation: "AI 评测"
     },
     portal: {
       title: "校智通",

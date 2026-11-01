@@ -1,37 +1,211 @@
 <template>
-  <div class="w-screen h-screen flex flex-items-center flex-justify-center bg-gray-50 dark:bg-#0C0C0C">
-    <el-card class="w-400px text-center" shadow="always">
-      <template #header>
-        <div class="flex flex-items-center flex-justify-center">
-          <el-image class="rounded-full w-36px h-36px m-r-8px" :src="logo" />
-          <span class="font-500 text-xl">{{ $t("menu.login.title") }}</span>
-        </div>
-      </template>
-      <el-result icon="success" :title="$t('msg.loginSuccess')" :sub-title="`${$t('menu.home.welcome')}，${userStore.loginName || 'admin'}`">
-        <template #extra>
-          <el-button type="primary" round @click="handleLogout">{{ $t("button.logout") }}</el-button>
-        </template>
-      </el-result>
-    </el-card>
+  <div class="p-16px">
+    <!-- 欢迎横幅 -->
+    <div class="home-welcome">
+      <h2 class="home-welcome-title">欢迎回来，{{ userStore.loginName || '同学' }}</h2>
+      <p class="home-welcome-sub">{{ welcome.date }} · {{ welcome.semester }} · {{ welcome.week }}</p>
+    </div>
+
+    <!-- 快捷入口 -->
+    <el-row :gutter="12" class="m-t-16px">
+      <el-col v-for="entry in quickEntries" :key="entry.key" :xs="12" :sm="6" :md="6" :lg="6">
+        <el-card class="home-quick-card" shadow="hover" @click="entry.action">
+          <div class="flex flex-items-center gap-12px">
+            <el-icon class="home-quick-icon" :size="24"><component :is="entry.icon" /></el-icon>
+            <span class="home-quick-text">{{ entry.label }}</span>
+          </div>
+        </el-card>
+      </el-col>
+    </el-row>
+
+    <!-- 数据卡片 -->
+    <el-row :gutter="16" class="m-t-16px">
+      <!-- 今日课表 -->
+      <el-col :xs="24" :md="12" :lg="8">
+        <el-card class="home-card" shadow="never" v-loading="loading">
+          <template #header>
+            <div class="flex flex-items-center flex-justify-between">
+              <span class="home-card-title">今日课表</span>
+              <el-link type="primary" :underline="false" @click="router.push('/profile')">更多 →</el-link>
+            </div>
+          </template>
+          <el-empty v-if="!schedule.length" description="今日无课" :image-size="60" />
+          <div v-else>
+            <div v-for="c in schedule" :key="c.id" class="home-schedule">
+              <div class="flex-1 overflow-hidden">
+                <div class="home-schedule-name">{{ c.name }}</div>
+                <div class="home-schedule-meta">{{ c.periods }} · {{ c.classroom }} · {{ c.teacher }}</div>
+              </div>
+              <el-tag size="small" type="info" effect="light">{{ c.start_time }}-{{ c.end_time }}</el-tag>
+            </div>
+          </div>
+        </el-card>
+      </el-col>
+
+      <!-- 我的待办 -->
+      <el-col :xs="24" :md="12" :lg="8">
+        <el-card class="home-card" shadow="never" v-loading="loading">
+          <template #header>
+            <div class="flex flex-items-center flex-justify-between">
+              <span class="home-card-title">我的待办</span>
+              <el-link type="primary" :underline="false" @click="router.push('/todo')">更多 →</el-link>
+            </div>
+          </template>
+          <div class="home-todo-stat">
+            <div class="home-todo-stat-item">
+              <span class="home-todo-stat-num">{{ todoCount.checklist_pending }}</span>
+              <span class="home-todo-stat-label">未完成清单</span>
+            </div>
+            <div class="home-todo-stat-item">
+              <span class="home-todo-stat-num">{{ todoCount.ticket_pending_confirm }}</span>
+              <span class="home-todo-stat-label">待确认工单</span>
+            </div>
+          </div>
+        </el-card>
+      </el-col>
+
+      <!-- 报修概览 -->
+      <el-col :xs="24" :md="12" :lg="8">
+        <el-card class="home-card" shadow="never" v-loading="loading">
+          <template #header><span class="home-card-title">报修概览</span></template>
+          <div class="home-repair">
+            <div class="home-repair-item">
+              <span class="home-repair-num text-[--el-color-warning]">{{ repair.pending }}</span>
+              <span class="home-repair-label">待受理</span>
+            </div>
+            <div class="home-repair-item">
+              <span class="home-repair-num text-[--el-color-primary]">{{ repair.processing }}</span>
+              <span class="home-repair-label">处理中</span>
+            </div>
+            <div class="home-repair-item">
+              <span class="home-repair-num text-[--el-color-success]">{{ repair.wait_confirm }}</span>
+              <span class="home-repair-label">待确认</span>
+            </div>
+          </div>
+        </el-card>
+      </el-col>
+    </el-row>
+
+    <!-- 校园通知 -->
+    <el-row :gutter="16" class="m-t-16px">
+      <el-col :span="24">
+        <el-card class="home-card" shadow="never" v-loading="loading">
+          <template #header>
+            <div class="flex flex-items-center flex-justify-between">
+              <span class="home-card-title">校园通知</span>
+              <el-link type="primary" :underline="false">更多 →</el-link>
+            </div>
+          </template>
+          <el-empty v-if="!notices.length" description="暂无通知" :image-size="60" />
+          <div v-else>
+            <div v-for="n in notices" :key="n.id" class="home-notice">
+              <span class="home-notice-title">{{ n.title }}</span>
+              <span class="home-notice-time">{{ n.published_at }}</span>
+            </div>
+          </div>
+        </el-card>
+      </el-col>
+    </el-row>
   </div>
 </template>
 
 <script setup lang="ts">
+import { ref, reactive, onMounted } from "vue";
 import { useRouter } from "vue-router";
+import { ElMessage } from "element-plus";
+import { ChatDotRound, Calendar, Tools, OfficeBuilding } from "@element-plus/icons-vue";
 import useUserStore from "@/stores/modules/user.ts";
-import { LOGIN_URL } from "@/config/index.ts";
-import logo from "@/assets/images/logo/logo.webp";
-import { useI18n } from "vue-i18n";
+import {
+  getWelcomeInfoApi,
+  getTodayScheduleApi,
+  getTodoCountApi,
+  getRepairOverviewApi,
+  getLatestNoticesApi,
+  type ScheduleCourse,
+  type TodoCount,
+  type RepairOverview,
+  type NoticeItem,
+  type WelcomeInfo
+} from "@/api/home/index.ts";
 
-const { t } = useI18n();
 const userStore = useUserStore();
 const router = useRouter();
 
-const handleLogout = () => {
-  userStore.setToken("");
-  userStore.setLoginName("");
-  router.replace(LOGIN_URL);
+const loading = ref(false);
+const welcome = reactive<WelcomeInfo>({ date: "", semester: "", week: "" });
+const schedule = ref<ScheduleCourse[]>([]);
+const todoCount = reactive<TodoCount>({ checklist_pending: 0, ticket_pending_confirm: 0 });
+const repair = reactive<RepairOverview>({ pending: 0, processing: 0, wait_confirm: 0 });
+const notices = ref<NoticeItem[]>([]);
+
+const quickEntries = [
+  { key: "ai", label: "AI顾问", icon: ChatDotRound, action: () => router.push("/hall") },
+  { key: "schedule", label: "查课表", icon: Calendar, action: () => router.push("/profile") },
+  { key: "repair", label: "我要报修", icon: Tools, action: () => router.push("/hall") },
+  { key: "hall", label: "办事大厅", icon: OfficeBuilding, action: () => router.push("/hall") }
+];
+
+const loadData = async () => {
+  loading.value = true;
+  try {
+    const [w, s, t, r, n] = await Promise.all([
+      getWelcomeInfoApi(),
+      getTodayScheduleApi(),
+      getTodoCountApi(),
+      getRepairOverviewApi(),
+      getLatestNoticesApi()
+    ]);
+    Object.assign(welcome, w);
+    schedule.value = s;
+    Object.assign(todoCount, t);
+    Object.assign(repair, r);
+    notices.value = n;
+  } catch (e: any) {
+    ElMessage.error(e?.message || "加载首页数据失败");
+  } finally {
+    loading.value = false;
+  }
 };
+
+onMounted(loadData);
 </script>
 
-<style lang="scss" scoped></style>
+<style lang="scss" scoped>
+.home-welcome {
+  border-radius: 12px;
+  padding: 24px;
+  color: #fff;
+  background:
+    linear-gradient(135deg, rgba(var(--el-color-primary-rgb), 0.92), rgba(var(--el-color-primary-rgb), 0.72)),
+    radial-gradient(400px circle at 90% 10%, rgba(255, 255, 255, 0.25), transparent 70%);
+}
+.home-welcome-title { font-size: 22px; font-weight: 700; margin: 0; }
+.home-welcome-sub { font-size: 13px; opacity: 0.9; margin: 6px 0 0; }
+.home-quick-card { border-radius: 10px; cursor: pointer; }
+.home-quick-icon { color: var(--el-color-primary); }
+.home-quick-text { font-size: 15px; font-weight: 600; color: var(--el-text-color-primary); }
+.home-card { border-radius: 10px; }
+.home-card-title { font-size: 15px; font-weight: 600; color: var(--el-text-color-primary); }
+.home-schedule {
+  display: flex; align-items: center; gap: 12px;
+  padding: 9px 0; border-bottom: 1px dashed var(--el-border-color-lighter);
+  &:last-child { border-bottom: none; }
+}
+.home-schedule-name { font-size: 14px; color: var(--el-text-color-primary); }
+.home-schedule-meta { font-size: 12px; color: var(--el-text-color-secondary); margin-top: 2px; }
+.home-todo-stat { display: flex; gap: 32px; padding: 8px 0; }
+.home-todo-stat-item { display: flex; flex-direction: column; }
+.home-todo-stat-num { font-size: 28px; font-weight: 700; color: var(--el-color-primary); }
+.home-todo-stat-label { font-size: 13px; color: var(--el-text-color-secondary); margin-top: 4px; }
+.home-repair { display: flex; gap: 24px; padding: 8px 0; }
+.home-repair-item { display: flex; flex-direction: column; flex: 1; align-items: center; }
+.home-repair-num { font-size: 26px; font-weight: 700; }
+.home-repair-label { font-size: 13px; color: var(--el-text-color-secondary); margin-top: 4px; }
+.home-notice {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 10px 0; border-bottom: 1px dashed var(--el-border-color-lighter);
+  &:last-child { border-bottom: none; }
+}
+.home-notice-title { font-size: 14px; color: var(--el-text-color-primary); flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.home-notice-time { font-size: 12px; color: var(--el-text-color-secondary); }
+</style>

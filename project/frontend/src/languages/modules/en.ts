@@ -71,7 +71,74 @@ export default {
     },
     home: {
       auth: "Console",
+      title: "Workbench",
       welcome: "Welcome to CampusGuide"
+    },
+    hall: {
+      title: "Service Hall",
+      searchPlaceholder: "Search affairs, regulations, notices…",
+      categoryAll: "All",
+      hotTitle: "Popular services",
+      startApply: "Start a request"
+    },
+    mine: {
+      title: "My Requests",
+      tabs: { all: "All", processing: "In review", approved: "Approved", rejected: "Rejected" },
+      empty: "No applications yet",
+      viewDetail: "View detail"
+    },
+    ai: {
+      title: "AI Service Advisor",
+      placeholder: "Ask a service question…",
+      newConversation: "New chat",
+      clearHistory: "Clear history",
+      confirmAction: "Confirm",
+      cancelAction: "Cancel",
+      feedbackLike: "Helpful",
+      feedbackDislike: "Not helpful"
+    },
+    notice: {
+      title: "Notices",
+      unread: "Unread",
+      readAll: "Mark all read",
+      viewDetail: "View detail",
+      publishBy: "Published by"
+    },
+    regulation: {
+      title: "Regulation Library",
+      searchPlaceholder: "Search regulations…",
+      categoryAll: "All categories",
+      effectiveAt: "Effective date",
+      viewCount: "Views",
+      download: "Download"
+    },
+    todo: {
+      title: "Todo",
+      today: "Today",
+      week: "This week",
+      month: "This month",
+      overdue: "Overdue",
+      empty: "No todos"
+    },
+    profile: {
+      title: "Profile",
+      basicInfo: "Basic info",
+      accountSecurity: "Account security",
+      myApplications: "My applications",
+      myFavorites: "My favorites",
+      editProfile: "Edit profile",
+      changePassword: "Change password"
+    },
+    admin: {
+      title: "Admin Console",
+      dashboard: "Dashboard",
+      documents: "Documents",
+      knowledge: "Knowledge Base",
+      repairs: "Repairs",
+      courses: "Courses",
+      announcements: "Announcements",
+      agent: "Agent Config",
+      evaluation: "AI Evaluation"
     },
     portal: {
       title: "CampusGuide",
