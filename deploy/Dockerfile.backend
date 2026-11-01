@@ -14,19 +14,21 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends pkg-config \
     && rm -rf /var/lib/apt/lists/*
 
-# 依赖缓存层：先用清单 + 占位源编译依赖，源码变更时该层不失效。
-# 注意：占位源必须放在 src/bin/ 下且不得创建 src/lib.rs——cargo 指纹依赖 mtime，
-# 若占位与真实目标同名（src/main.rs → bin "backend"、src/lib.rs → lib "backend"），
-# COPY 保留的旧 mtime 会让 cargo 误判"无需重编"而把占位产物当成品发布。
-# 占位使用独立的 bin 名（placeholder），真实目标在 COPY 后必然被编译。
+# 依赖缓存层：先用清单 + 占位入口编译依赖，源码变更时该层不失效。
+# 为什么占位必须用 `src/main.rs`：`Cargo.toml` 声明了 `default-run = "backend"`，
+# 占位阶段必须存在名为 `backend` 的 bin 目标（即 `src/main.rs`），
+# 否则 cargo 直接报 `default-run target `backend` not found` 导致构建失败。
 COPY Cargo.toml Cargo.lock ./
-RUN mkdir -p src/bin \
-    && printf 'fn main() {}\n' > src/bin/placeholder.rs \
+RUN mkdir -p src \
+    && printf 'fn main() {}\n' > src/main.rs \
     && cargo build --release --locked
 
-# 复制真实源码与迁移（migrations/ 必需：sqlx::migrate! 编译期嵌入）
+# 复制真实源码与迁移（migrations/ 必需：sqlx::migrate! 编译期嵌入）。
+# 触摸全部源码强制刷新 mtime：避免 COPY 保留的旧 mtime 让 cargo 误判"无需重编"，
+# 从而把占位产物当成成品发布（占位与真实目标同名时的已知陷阱）。
 COPY . .
-RUN cargo build --release --locked
+RUN find src -type f -exec touch {} + \
+    && cargo build --release --locked
 
 # ---------- runtime ----------
 FROM debian:bookworm-slim AS runtime

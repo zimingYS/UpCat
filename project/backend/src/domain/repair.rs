@@ -113,11 +113,9 @@ pub enum RepairTransitionError {
 impl RepairTransitionError {
     pub fn message(&self) -> String {
         match self {
-            Self::NotAllowed { from, action } => format!(
-                "当前状态 {} 不允许执行 {}",
-                from.as_str(),
-                action.as_str()
-            ),
+            Self::NotAllowed { from, action } => {
+                format!("当前状态 {} 不允许执行 {}", from.as_str(), action.as_str())
+            }
             Self::WrongActor { action } => {
                 format!("当前用户无权执行 {}", action.as_str())
             }
@@ -462,11 +460,7 @@ mod tests {
     fn allowed_transitions_pass() {
         use TransitionAction::*;
         assert_eq!(
-            next_status(
-                RepairStatus::Submitted,
-                Accept,
-                ActorKind::RepairAdmin
-            ),
+            next_status(RepairStatus::Submitted, Accept, ActorKind::RepairAdmin),
             Ok(RepairStatus::Accepted)
         );
         assert_eq!(
@@ -495,27 +489,15 @@ mod tests {
     fn skipped_and_reverse_transitions_are_rejected() {
         use TransitionAction::*;
         assert!(matches!(
-            next_status(
-                RepairStatus::Submitted,
-                Start,
-                ActorKind::RepairAdmin
-            ),
+            next_status(RepairStatus::Submitted, Start, ActorKind::RepairAdmin),
             Err(RepairTransitionError::NotAllowed { .. })
         ));
         assert!(matches!(
-            next_status(
-                RepairStatus::Processing,
-                Accept,
-                ActorKind::RepairAdmin
-            ),
+            next_status(RepairStatus::Processing, Accept, ActorKind::RepairAdmin),
             Err(RepairTransitionError::NotAllowed { .. })
         ));
         assert!(matches!(
-            next_status(
-                RepairStatus::Completed,
-                Accept,
-                ActorKind::RepairAdmin
-            ),
+            next_status(RepairStatus::Completed, Accept, ActorKind::RepairAdmin),
             Err(RepairTransitionError::TerminalState { .. })
         ));
     }
@@ -545,10 +527,7 @@ mod tests {
     fn create_validation_covers_required_and_length() {
         let mut value = cmd();
         value.description = "  ".to_string();
-        assert_eq!(
-            validate_create(&value).unwrap_err().field,
-            "description"
-        );
+        assert_eq!(validate_create(&value).unwrap_err().field, "description");
 
         let mut value = cmd();
         value.building = String::new();
@@ -560,10 +539,7 @@ mod tests {
 
         let mut value = cmd();
         value.description = "x".repeat(DESCRIPTION_MAX_CHARS + 1);
-        assert_eq!(
-            validate_create(&value).unwrap_err().field,
-            "description"
-        );
+        assert_eq!(validate_create(&value).unwrap_err().field, "description");
 
         let mut value = cmd();
         value.client_request_id = Some(String::new());

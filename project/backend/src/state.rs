@@ -6,16 +6,21 @@
 use std::sync::Arc;
 
 use crate::application::auth::AuthService;
+use crate::application::repair::RepairService;
 use crate::application::schedule::ScheduleService;
 use crate::config::AppConfig;
 use crate::domain::ports::{
-    AccountRepo, CaptchaIssuer, CourseScheduleRepo, IdentityRepo, PasswordHasher, SectionTimeRepo,
-    SemesterRepo, SessionRepo, TokenService,
+    AccountRepo, CaptchaIssuer, CourseScheduleRepo, IdentityRepo, PasswordHasher,
+    RepairCategoryRepo, RepairEventRepo, RepairTicketRepo, SectionTimeRepo, SemesterRepo,
+    SessionRepo, TokenService,
 };
 use crate::infrastructure::auth_repo::{SqlxAccountRepo, SqlxIdentityRepo, SqlxSessionRepo};
 use crate::infrastructure::captcha::PngCaptchaIssuer;
 use crate::infrastructure::database;
 use crate::infrastructure::password::Argon2PasswordHasher;
+use crate::infrastructure::repair_repo::{
+    SqlxRepairCategoryRepo, SqlxRepairEventRepo, SqlxRepairTicketRepo,
+};
 use crate::infrastructure::schedule_repo::{
     SqlxCourseScheduleRepo, SqlxSectionTimeRepo, SqlxSemesterRepo,
 };
@@ -28,6 +33,7 @@ pub struct AppState {
     pub db: Option<sqlx::PgPool>,
     pub auth: Arc<AuthService>,
     pub schedule: Arc<ScheduleService>,
+    pub repair: Arc<RepairService>,
     /// 图形验证码签发器（发放时 handler 直接调用）。
     pub captcha: Arc<dyn CaptchaIssuer>,
 }
@@ -78,11 +84,24 @@ impl AppState {
             course_schedules,
         ));
 
+        let repair_categories: Arc<dyn RepairCategoryRepo> =
+            Arc::new(SqlxRepairCategoryRepo::new(db.clone()));
+        let repair_tickets: Arc<dyn RepairTicketRepo> =
+            Arc::new(SqlxRepairTicketRepo::new(db.clone()));
+        let repair_events: Arc<dyn RepairEventRepo> =
+            Arc::new(SqlxRepairEventRepo::new(db.clone()));
+        let repair = Arc::new(RepairService::new(
+            repair_categories,
+            repair_tickets,
+            repair_events,
+        ));
+
         Self {
             config: Arc::new(config),
             db,
             auth,
             schedule,
+            repair,
             captcha,
         }
     }

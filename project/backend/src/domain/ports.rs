@@ -145,10 +145,7 @@ pub trait RepairTicketRepo: Send + Sync {
         page: Page,
     ) -> RepoResult<PageResult<RepairTicket>>;
     /// 事务内：条件更新状态（按影响行数判冲突）+ 写入迁移事件。
-    async fn apply_transition(
-        &self,
-        request: &TransitionRequest,
-    ) -> RepoResult<TransitionOutcome>;
+    async fn apply_transition(&self, request: &TransitionRequest) -> RepoResult<TransitionOutcome>;
 }
 
 /// 工单事件仓储：只读，按时间升序（事件只追加，无 UPDATE/DELETE 路径）。

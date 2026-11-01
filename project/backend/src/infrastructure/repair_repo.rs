@@ -12,7 +12,7 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::domain::ports::{
-    RepairCategoryRepo, RepairEventRepo, RepoError, RepoResult, RepairTicketRepo,
+    RepairCategoryRepo, RepairEventRepo, RepairTicketRepo, RepoError, RepoResult,
 };
 use crate::domain::repair::{
     CreatedTicket, NewRepairTicket, Page, PageResult, RepairCategory, RepairStatus, RepairTicket,
@@ -97,17 +97,18 @@ impl RepairCategoryRepo for SqlxRepairCategoryRepo {
     ) -> RepoResult<Vec<RepairCategory>> {
         let pool = pool_or_unavailable(&self.pool)?;
         // 分类以学校为主粒度：campus_id 为空的分类是学校通用分类；非空则须与请求校区一致（R7）。
-        let rows = sqlx::query_as::<_, (Uuid, Uuid, Option<Uuid>, String, Option<String>, bool, i32)>(
-            "SELECT id, school_id, campus_id, name, code, enabled, sort_order \
+        let rows =
+            sqlx::query_as::<_, (Uuid, Uuid, Option<Uuid>, String, Option<String>, bool, i32)>(
+                "SELECT id, school_id, campus_id, name, code, enabled, sort_order \
              FROM repair_categories \
              WHERE school_id = $1 AND enabled = true AND (campus_id IS NULL OR campus_id = $2) \
              ORDER BY sort_order, name",
-        )
-        .bind(school_id)
-        .bind(campus_id)
-        .fetch_all(pool)
-        .await
-        .map_err(map_db_error)?;
+            )
+            .bind(school_id)
+            .bind(campus_id)
+            .fetch_all(pool)
+            .await
+            .map_err(map_db_error)?;
         Ok(rows
             .into_iter()
             .map(
@@ -130,15 +131,16 @@ impl RepairCategoryRepo for SqlxRepairCategoryRepo {
         school_id: Uuid,
     ) -> RepoResult<Option<RepairCategory>> {
         let pool = pool_or_unavailable(&self.pool)?;
-        let row = sqlx::query_as::<_, (Uuid, Uuid, Option<Uuid>, String, Option<String>, bool, i32)>(
-            "SELECT id, school_id, campus_id, name, code, enabled, sort_order \
+        let row =
+            sqlx::query_as::<_, (Uuid, Uuid, Option<Uuid>, String, Option<String>, bool, i32)>(
+                "SELECT id, school_id, campus_id, name, code, enabled, sort_order \
              FROM repair_categories WHERE id = $1 AND school_id = $2 AND enabled = true",
-        )
-        .bind(category_id)
-        .bind(school_id)
-        .fetch_optional(pool)
-        .await
-        .map_err(map_db_error)?;
+            )
+            .bind(category_id)
+            .bind(school_id)
+            .fetch_optional(pool)
+            .await
+            .map_err(map_db_error)?;
         Ok(row.map(
             |(id, school_id, campus_id, name, code, enabled, sort_order)| RepairCategory {
                 id,
@@ -266,7 +268,10 @@ impl RepairTicketRepo for SqlxRepairTicketRepo {
         .await
         .map_err(map_db_error)?;
         Ok(PageResult {
-            items: rows.into_iter().filter_map(TicketRow::into_ticket).collect(),
+            items: rows
+                .into_iter()
+                .filter_map(TicketRow::into_ticket)
+                .collect(),
             total,
         })
     }
@@ -322,15 +327,15 @@ impl RepairTicketRepo for SqlxRepairTicketRepo {
         .await
         .map_err(map_db_error)?;
         Ok(PageResult {
-            items: rows.into_iter().filter_map(TicketRow::into_ticket).collect(),
+            items: rows
+                .into_iter()
+                .filter_map(TicketRow::into_ticket)
+                .collect(),
             total,
         })
     }
 
-    async fn apply_transition(
-        &self,
-        request: &TransitionRequest,
-    ) -> RepoResult<TransitionOutcome> {
+    async fn apply_transition(&self, request: &TransitionRequest) -> RepoResult<TransitionOutcome> {
         let pool = pool_or_unavailable(&self.pool)?;
         let mut tx = pool.begin().await.map_err(map_db_error)?;
 
@@ -348,11 +353,12 @@ impl RepairTicketRepo for SqlxRepairTicketRepo {
 
         if updated.rows_affected() == 0 {
             // 区分"工单不存在"与"并发下状态已被他人改变"。
-            let exists: Option<(Uuid,)> = sqlx::query_as("SELECT id FROM repair_tickets WHERE id = $1")
-                .bind(request.ticket_id)
-                .fetch_optional(&mut *tx)
-                .await
-                .map_err(map_db_error)?;
+            let exists: Option<(Uuid,)> =
+                sqlx::query_as("SELECT id FROM repair_tickets WHERE id = $1")
+                    .bind(request.ticket_id)
+                    .fetch_optional(&mut *tx)
+                    .await
+                    .map_err(map_db_error)?;
             return Ok(match exists {
                 Some(_) => TransitionOutcome::Conflict,
                 None => TransitionOutcome::NotFound,
@@ -394,15 +400,18 @@ impl RepairEventRepo for SqlxRepairEventRepo {
     async fn list_by_ticket(&self, ticket_id: Uuid) -> RepoResult<Vec<RepairTicketEvent>> {
         let pool = pool_or_unavailable(&self.pool)?;
         // 只读、升序：事件集合随迁移单调增加，便于审计回放。
-        let rows = sqlx::query_as::<_, (
-            Uuid,
-            Uuid,
-            Uuid,
-            Option<String>,
-            String,
-            Option<String>,
-            DateTime<Utc>,
-        )>(
+        let rows = sqlx::query_as::<
+            _,
+            (
+                Uuid,
+                Uuid,
+                Uuid,
+                Option<String>,
+                String,
+                Option<String>,
+                DateTime<Utc>,
+            ),
+        >(
             "SELECT id, ticket_id, operator_id, old_status, new_status, remark, created_at \
              FROM repair_ticket_events WHERE ticket_id = $1 ORDER BY created_at ASC, id ASC",
         )
