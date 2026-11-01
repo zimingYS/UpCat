@@ -18,7 +18,7 @@
 5. 通用错误优先沿用 `VALIDATION_ERROR`、`UNAUTHORIZED`、`NOT_FOUND`、`SERVICE_UNAVAILABLE`、`INTERNAL_ERROR`、`BUSINESS_RULE_VIOLATION`；只有确有区分需求时才新增领域错误码。
 6. 前端不得依赖 `message` 文案进行程序分支判断。
 7. 204、文件下载和 SSE 等特殊响应按各自 HTTP 语义处理，不强行套普通 JSON Envelope。
-8. `request_id` 贯穿请求日志和错误响应。
+8. `request_id` 贯穿请求日志和错误响应；服务端生成的 ID 带 `req_` 前缀，客户端可通过请求头 `x-request-id` 传入自有标识，合法时原样沿用并在响应头回显。
 9. 不向客户端泄露数据库错误、堆栈、内部路径和密钥。
 
 ### 1.1 API 基础规则
@@ -46,7 +46,7 @@
   "code": 200,
   "message": "请求成功",
   "data": {},
-  "request_id": "8f0f1e91-43c7-4d1b-9e89-2aa18d9a9b11"
+  "request_id": "req_8f0f1e91-43c7-4d1b-9e89-2aa18d9a9b11"
 }
 ```
 
@@ -62,7 +62,7 @@
     "page_size": 20,
     "total": 0
   },
-  "request_id": "8f0f1e91-43c7-4d1b-9e89-2aa18d9a9b11"
+  "request_id": "req_8f0f1e91-43c7-4d1b-9e89-2aa18d9a9b11"
 }
 ```
 
@@ -73,7 +73,7 @@
 | `code` | integer | HTTP 状态码；成功为 2xx |
 | `message` | string | 面向用户的可读提示 |
 | `data` | object \| array \| null | 业务数据；无数据时为 `null` |
-| `request_id` | string | 请求追踪标识，成功与错误响应共用 |
+| `request_id` | string | 请求追踪标识；服务端生成的 ID 带 `req_` 前缀，客户端可通过请求头 `x-request-id` 传入自有标识，合法时原样沿用并在响应头回显 |
 
 ### 1.3 统一错误响应
 
@@ -85,7 +85,7 @@
   "error_code": "REPAIR_NOT_FOUND",
   "message": "未找到该报修工单",
   "data": null,
-  "request_id": "8f0f1e91-43c7-4d1b-9e89-2aa18d9a9b11"
+  "request_id": "req_8f0f1e91-43c7-4d1b-9e89-2aa18d9a9b11"
 }
 ```
 
@@ -98,7 +98,7 @@
   "message": "请求参数不合法",
   "data": null,
   "details": { "field": "classroom", "reason": "字段不能为空" },
-  "request_id": "8f0f1e91-43c7-4d1b-9e89-2aa18d9a9b11"
+  "request_id": "req_8f0f1e91-43c7-4d1b-9e89-2aa18d9a9b11"
 }
 ```
 
@@ -111,7 +111,7 @@
 | `message` | string | 面向用户的可读提示 |
 | `data` | null | 错误响应固定为 `null` |
 | `details` | object | **可选**；仅参数校验错误时出现，承载字段级原因 |
-| `request_id` | string | 请求追踪标识 |
+| `request_id` | string | 请求追踪标识（服务端生成的 ID 带 `req_` 前缀；客户端可经请求头 `x-request-id` 传入自有标识） |
 
 `details` 可以省略，不得向客户端返回 SQL、堆栈、API Key、数据库连接串或内部文件路径。
 
@@ -187,7 +187,7 @@
   "code": 200,
   "message": "服务正常",
   "data": { "status": "ok", "version": "0.1.0" },
-  "request_id": "8f0f1e91-43c7-4d1b-9e89-2aa18d9a9b11"
+  "request_id": "req_8f0f1e91-43c7-4d1b-9e89-2aa18d9a9b11"
 }
 ```
 
@@ -246,7 +246,7 @@
       "campus_id": "uuid"
     }
   },
-  "request_id": "8f0f1e91-43c7-4d1b-9e89-2aa18d9a9b11"
+  "request_id": "req_8f0f1e91-43c7-4d1b-9e89-2aa18d9a9b11"
 }
 ```
 
@@ -258,7 +258,7 @@
   "error_code": "AUTH_INVALID_CREDENTIALS",
   "message": "用户名或密码错误",
   "data": null,
-  "request_id": "8f0f1e91-43c7-4d1b-9e89-2aa18d9a9b11"
+  "request_id": "req_8f0f1e91-43c7-4d1b-9e89-2aa18d9a9b11"
 }
 ```
 
@@ -345,7 +345,7 @@
   "code": 201,
   "message": "注册成功",
   "data": { "id": "uuid", "username": "demo_student" },
-  "request_id": "8f0f1e91-43c7-4d1b-9e89-2aa18d9a9b11"
+  "request_id": "req_8f0f1e91-43c7-4d1b-9e89-2aa18d9a9b11"
 }
 ```
 
