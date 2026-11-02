@@ -5,6 +5,10 @@ use chrono::NaiveDate;
 use uuid::Uuid;
 
 use crate::domain::auth::{Account, NewAccount, NewSession, Session};
+use crate::domain::repair::{
+    CreatedTicket, NewRepairTicket, Page, PageResult, RepairCategory, RepairStatus, RepairTicket,
+    RepairTicketEvent, TicketFilter, TicketScope, TransitionOutcome, TransitionRequest,
+};
 use crate::domain::schedule::{CourseSchedule, SectionTime, Semester};
 use crate::domain::user::{Profile, RoleAssignment};
 
@@ -105,4 +109,47 @@ pub trait CourseScheduleRepo: Send + Sync {
         semester_id: Uuid,
         weekdays: &[i16],
     ) -> RepoResult<Vec<CourseSchedule>>;
+}
+/// 报修分类仓储：按学校（可选校区）范围查询可用分类。
+#[async_trait]
+pub trait RepairCategoryRepo: Send + Sync {
+    async fn list_available(
+        &self,
+        school_id: Uuid,
+        campus_id: Option<Uuid>,
+    ) -> RepoResult<Vec<RepairCategory>>;
+    /// 取"范围内且启用"的分类；不存在返回 `None`（不泄露资源存在性）。
+    async fn find_available(
+        &self,
+        category_id: Uuid,
+        school_id: Uuid,
+    ) -> RepoResult<Option<RepairCategory>>;
+}
+
+/// 报修工单仓储：读取 + 事务内创建 / 状态迁移。
+#[async_trait]
+pub trait RepairTicketRepo: Send + Sync {
+    /// 事务内：插入工单 + 写入创建事件；幂等键命中返回 `RepoError::Conflict`。
+    async fn create(&self, cmd: &NewRepairTicket) -> RepoResult<CreatedTicket>;
+    async fn find_by_id(&self, ticket_id: Uuid) -> RepoResult<Option<RepairTicket>>;
+    async fn list_by_creator(
+        &self,
+        creator_id: Uuid,
+        status: Option<RepairStatus>,
+        page: Page,
+    ) -> RepoResult<PageResult<RepairTicket>>;
+    async fn list_by_scope(
+        &self,
+        scope: &TicketScope,
+        filter: &TicketFilter,
+        page: Page,
+    ) -> RepoResult<PageResult<RepairTicket>>;
+    /// 事务内：条件更新状态（按影响行数判冲突）+ 写入迁移事件。
+    async fn apply_transition(&self, request: &TransitionRequest) -> RepoResult<TransitionOutcome>;
+}
+
+/// 工单事件仓储：只读，按时间升序（事件只追加，无 UPDATE/DELETE 路径）。
+#[async_trait]
+pub trait RepairEventRepo: Send + Sync {
+    async fn list_by_ticket(&self, ticket_id: Uuid) -> RepoResult<Vec<RepairTicketEvent>>;
 }

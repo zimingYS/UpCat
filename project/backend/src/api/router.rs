@@ -10,7 +10,7 @@ use tower_http::trace::TraceLayer;
 
 use crate::api::auth_middleware::auth_guard;
 use crate::api::middleware::request_id;
-use crate::api::{auth, health, schedule};
+use crate::api::{auth, health, repair, schedule};
 use crate::error::{ApiError, AppError, RequestId};
 use crate::state::AppState;
 
@@ -39,7 +39,14 @@ pub fn build_router(state: AppState) -> Router {
         // 注册（公开）。
         .route("/auth/register", post(auth::register))
         // 本轮未实现的 PATCH /me 显式返回 404（不受鉴权层影响）。
-        .route("/me", patch(auth::me_patch_not_implemented));
+        .route("/me", patch(auth::me_patch_not_implemented))
+        // 报修不提供允许客户端任意设置 status 的通用 PATCH（api.md §5.3 禁止项）：
+        // 置于公开层以稳定返回 404，避免被鉴权层拦截成 401。
+        .route("/repairs/{ticket_id}", patch(repair::patch_not_implemented))
+        .route(
+            "/admin/repairs/{ticket_id}",
+            patch(repair::patch_not_implemented),
+        );
 
     // 课表路由：先校验查询参数（非法 → 400，不触发数据库访问），再走统一鉴权。
     let schedule_routes = Router::new()
@@ -52,7 +59,46 @@ pub fn build_router(state: AppState) -> Router {
         ))
         .route_layer(axum::middleware::from_fn(schedule::validate_schedule_query));
 
-    let api: Router<AppState> = public.merge(protected).merge(schedule_routes);
+    // 报修路由：先校验查询串/路径段（非法 → 400，不触发数据库访问），再走统一鉴权。
+    let repair_routes = Router::new()
+        .route("/repair-categories", get(repair::list_repair_categories))
+        .route(
+            "/repairs",
+            get(repair::list_my_repairs).post(repair::create_repair),
+        )
+        .route("/repairs/{ticket_id}", get(repair::get_repair))
+        .route(
+            "/repairs/{ticket_id}/events",
+            get(repair::list_repair_events),
+        )
+        .route(
+            "/repairs/{ticket_id}/confirm-completion",
+            post(repair::confirm_completion),
+        )
+        .route("/admin/repairs", get(repair::admin_list_repairs))
+        .route("/admin/repairs/{ticket_id}", get(repair::admin_get_repair))
+        .route(
+            "/admin/repairs/{ticket_id}/accept",
+            post(repair::accept_repair),
+        )
+        .route(
+            "/admin/repairs/{ticket_id}/start",
+            post(repair::start_repair),
+        )
+        .route(
+            "/admin/repairs/{ticket_id}/request-confirmation",
+            post(repair::request_confirmation),
+        )
+        .route_layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            auth_guard,
+        ))
+        .route_layer(axum::middleware::from_fn(repair::validate_repair_request));
+
+    let api: Router<AppState> = public
+        .merge(protected)
+        .merge(schedule_routes)
+        .merge(repair_routes);
 
     Router::new()
         .nest("/api/v1", api)
