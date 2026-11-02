@@ -94,6 +94,20 @@ pub fn build_router(state: AppState) -> Router {
             "/admin/repairs/{ticket_id}/request-confirmation",
             post(repair::request_confirmation),
         )
+        // B5-S2（P1）：取消（本人）+ 退回/分派/重开（服务管理员）；复用下方两层中间件。
+        .route("/repairs/{ticket_id}/cancel", post(repair::cancel_repair))
+        .route(
+            "/admin/repairs/{ticket_id}/reject",
+            post(repair::reject_repair),
+        )
+        .route(
+            "/admin/repairs/{ticket_id}/assign",
+            post(repair::assign_repair),
+        )
+        .route(
+            "/admin/repairs/{ticket_id}/reopen",
+            post(repair::reopen_repair),
+        )
         .route_layer(axum::middleware::from_fn_with_state(
             state.clone(),
             auth_guard,

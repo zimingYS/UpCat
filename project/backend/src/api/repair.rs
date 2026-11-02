@@ -85,6 +85,36 @@ pub struct AdminRepairListQuery {
     pub page_size: Option<u32>,
 }
 
+/// P1 请求体：`cancel` 原因可选（P1-R6/R8 建议默认，待裁定）。
+#[derive(Debug, Deserialize)]
+pub struct CancelRequest {
+    #[serde(default)]
+    pub reason: Option<String>,
+}
+
+/// P1 请求体：`reject` 原因**必填**（用 `Option` 接收以便 400 携带 `details.field`）。
+#[derive(Debug, Deserialize)]
+pub struct RejectRequest {
+    #[serde(default)]
+    pub reason: Option<String>,
+}
+
+/// P1 请求体：`reopen` 原因**必填**。
+#[derive(Debug, Deserialize)]
+pub struct ReopenRequest {
+    #[serde(default)]
+    pub reason: Option<String>,
+}
+
+/// P1 请求体：`assign` 的目标处理人（命名避开 `application::repair::AssignRequest`）。
+#[derive(Debug, Deserialize)]
+pub struct AssignRepairBody {
+    #[serde(default)]
+    pub assignee_id: Option<Uuid>,
+    #[serde(default)]
+    pub reason: Option<String>,
+}
+
 #[derive(Debug, Serialize)]
 pub struct CategoryDto {
     pub id: Uuid,
@@ -529,6 +559,114 @@ pub async fn request_confirmation(
         request_id,
     )
     .await
+}
+
+/// `POST /api/v1/repairs/{ticket_id}/cancel`（工单本人；原因可选）
+pub async fn cancel_repair(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    Path(ticket_id): Path<Uuid>,
+    context: AuthContext,
+    ApiJson(payload): ApiJson<CancelRequest>,
+) -> Result<Json<ApiResponse<TicketStatusDto>>, ApiError> {
+    match state
+        .repair
+        .transition_with_reason(
+            ticket_id,
+            TransitionAction::Cancel,
+            payload.reason,
+            &context.user,
+        )
+        .await
+    {
+        Ok(ticket) => Ok(Json(ApiResponse::ok(
+            to_status_dto(ticket),
+            &request_id,
+            "操作成功",
+        ))),
+        Err(err) => Err(err.into_api(request_id)),
+    }
+}
+
+/// `POST /api/v1/admin/repairs/{ticket_id}/reject`（服务管理员；原因必填）
+pub async fn reject_repair(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    Path(ticket_id): Path<Uuid>,
+    context: AuthContext,
+    ApiJson(payload): ApiJson<RejectRequest>,
+) -> Result<Json<ApiResponse<TicketStatusDto>>, ApiError> {
+    match state
+        .repair
+        .transition_with_reason(
+            ticket_id,
+            TransitionAction::Reject,
+            payload.reason,
+            &context.user,
+        )
+        .await
+    {
+        Ok(ticket) => Ok(Json(ApiResponse::ok(
+            to_status_dto(ticket),
+            &request_id,
+            "操作成功",
+        ))),
+        Err(err) => Err(err.into_api(request_id)),
+    }
+}
+
+/// `POST /api/v1/admin/repairs/{ticket_id}/assign`（服务管理员；`assignee_id` 必填）
+pub async fn assign_repair(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    Path(ticket_id): Path<Uuid>,
+    context: AuthContext,
+    ApiJson(payload): ApiJson<AssignRepairBody>,
+) -> Result<Json<ApiResponse<TicketStatusDto>>, ApiError> {
+    match state
+        .repair
+        .assign(
+            ticket_id,
+            payload.assignee_id,
+            payload.reason,
+            &context.user,
+        )
+        .await
+    {
+        Ok(ticket) => Ok(Json(ApiResponse::ok(
+            to_status_dto(ticket),
+            &request_id,
+            "操作成功",
+        ))),
+        Err(err) => Err(err.into_api(request_id)),
+    }
+}
+
+/// `POST /api/v1/admin/repairs/{ticket_id}/reopen`（服务管理员；原因必填）
+pub async fn reopen_repair(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    Path(ticket_id): Path<Uuid>,
+    context: AuthContext,
+    ApiJson(payload): ApiJson<ReopenRequest>,
+) -> Result<Json<ApiResponse<TicketStatusDto>>, ApiError> {
+    match state
+        .repair
+        .transition_with_reason(
+            ticket_id,
+            TransitionAction::Reopen,
+            payload.reason,
+            &context.user,
+        )
+        .await
+    {
+        Ok(ticket) => Ok(Json(ApiResponse::ok(
+            to_status_dto(ticket),
+            &request_id,
+            "操作成功",
+        ))),
+        Err(err) => Err(err.into_api(request_id)),
+    }
 }
 
 /// `PATCH /api/v1/repairs/{ticket_id}` / `PATCH /api/v1/admin/repairs/{ticket_id}`：

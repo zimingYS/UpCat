@@ -6,7 +6,8 @@
 //!   禁止跳级与倒退（避免"未受理即完工"之类不可审计的状态），保证事件历史线性；
 //! - 角色校验下沉到领域层：受理/开始/请求确认必须由**报修管理员**执行，确认完成必须由**工单本人**执行，
 //!   从而杜绝"管理员代学生确认完成"这类越权（对齐 api.md §5.3 的领域服务校验要求）。
-//! - 本轮只驱动 5 个状态；`rejected`/`cancelled` 为 P1，本轮仅作为受控取值保留。
+//! - B5-S2（P1）补充 4 个动作：`cancel`（本人）/`reject`/`assign`/`reopen`（报修管理员）；
+//!   `rejected`/`cancelled` **不是终态**（可被 `reopen` 迁出），仅 `completed` 为终态。
 
 use chrono::{DateTime, NaiveDate, Utc};
 use uuid::Uuid;
@@ -51,19 +52,26 @@ impl RepairStatus {
         }
     }
 
-    /// 终态：不再允许任何迁移（本轮仅 `completed`）。
+    /// 终态：不再允许任何迁移（仅 `completed`）。
+    ///
+    /// "为什么" `rejected`/`cancelled` 不算终态：二者可由管理员 `reopen` 迁出（回到 `processing`），
+    /// 若判为终态会与"允许重新打开"自相矛盾；`completed` 一旦学生确认即不可再变更。
     pub fn is_terminal(self) -> bool {
         matches!(self, Self::Completed)
     }
 }
 
-/// 本轮驱动的状态迁移动作（P1 的 reject/cancel/assign/reopen 不在本轮）。
+/// 状态迁移动作（B5-S1 主链 4 个 + B5-S2 P1 4 个）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TransitionAction {
     Accept,
     Start,
     RequestConfirmation,
     ConfirmCompletion,
+    Cancel,
+    Reject,
+    Assign,
+    Reopen,
 }
 
 impl TransitionAction {
@@ -73,16 +81,24 @@ impl TransitionAction {
             Self::Start => "start",
             Self::RequestConfirmation => "request_confirmation",
             Self::ConfirmCompletion => "confirm_completion",
+            Self::Cancel => "cancel",
+            Self::Reject => "reject",
+            Self::Assign => "assign",
+            Self::Reopen => "reopen",
         }
     }
 
-    /// 该动作针对的请求路径后缀（用于错误提示与审计备注）。
+    /// 审计默认文案（B5-S1 四值逐字不变；调用方可用自定义 `reason` 覆盖）。
     pub fn remark(self) -> &'static str {
         match self {
             Self::Accept => "管理员受理",
             Self::Start => "开始处理",
             Self::RequestConfirmation => "请求学生确认",
             Self::ConfirmCompletion => "学生确认完成",
+            Self::Cancel => "学生取消工单",
+            Self::Reject => "管理员退回工单",
+            Self::Assign => "管理员分派处理人",
+            Self::Reopen => "管理员重新打开工单",
         }
     }
 }
@@ -133,7 +149,9 @@ pub fn next_status(
     action: TransitionAction,
     actor: ActorKind,
 ) -> Result<RepairStatus, RepairTransitionError> {
-    use TransitionAction::{Accept, ConfirmCompletion, RequestConfirmation, Start};
+    use TransitionAction::{
+        Accept, Assign, Cancel, ConfirmCompletion, Reject, Reopen, RequestConfirmation, Start,
+    };
 
     if current.is_terminal() {
         return Err(RepairTransitionError::TerminalState { from: current });
@@ -147,6 +165,26 @@ pub fn next_status(
         }
         (RepairStatus::PendingConfirmation, ConfirmCompletion) => {
             (ActorKind::Owner, RepairStatus::Completed)
+        }
+        // ---- B5-S2（P1）允许矩阵（按 spec/tasks 建议默认；P1-R2/R3/R4/R5 仍待裁定）----
+        // 学生取消：仅"未进入处理中"的工单可自行取消。
+        (RepairStatus::Submitted, Cancel) | (RepairStatus::Accepted, Cancel) => {
+            (ActorKind::Owner, RepairStatus::Cancelled)
+        }
+        // 管理员退回：处理中及之前可退回；待学生确认起不可（避免吞掉已完成的处理）。
+        (RepairStatus::Submitted, Reject)
+        | (RepairStatus::Accepted, Reject)
+        | (RepairStatus::Processing, Reject) => (ActorKind::RepairAdmin, RepairStatus::Rejected),
+        // 分派：仅"在役"状态可分派，且**不改变状态**（目标 = 当前状态）。
+        (RepairStatus::Submitted, Assign) => (ActorKind::RepairAdmin, RepairStatus::Submitted),
+        (RepairStatus::Accepted, Assign) => (ActorKind::RepairAdmin, RepairStatus::Accepted),
+        (RepairStatus::Processing, Assign) => (ActorKind::RepairAdmin, RepairStatus::Processing),
+        (RepairStatus::PendingConfirmation, Assign) => {
+            (ActorKind::RepairAdmin, RepairStatus::PendingConfirmation)
+        }
+        // 重开：仅已退回/已取消可重开，回到"处理中"继续办理。
+        (RepairStatus::Rejected, Reopen) | (RepairStatus::Cancelled, Reopen) => {
+            (ActorKind::RepairAdmin, RepairStatus::Processing)
         }
         _ => {
             return Err(RepairTransitionError::NotAllowed {
@@ -243,6 +281,61 @@ pub fn validate_create(cmd: &NewRepairTicket) -> Result<(), RepairFieldError> {
     }
 
     Ok(())
+}
+
+/// 处置原因长度上限（按**字符数**计；P1-R8 建议默认，待裁定）。
+pub const CANCEL_REASON_MAX_CHARS: usize = 200;
+pub const REJECT_REASON_MAX_CHARS: usize = 500;
+pub const REOPEN_REASON_MAX_CHARS: usize = 500;
+pub const ASSIGN_REASON_MAX_CHARS: usize = 500;
+
+/// 可选原因校验（`cancel`/`assign` 用）：`None` 或空白视为未填写；仅校验长度上限。
+pub fn validate_optional_reason(
+    raw: Option<&str>,
+    max_chars: usize,
+) -> Result<(), RepairFieldError> {
+    match raw {
+        None => Ok(()),
+        Some(value) if value.trim().is_empty() => Ok(()),
+        Some(value) => {
+            if value.chars().count() > max_chars {
+                return Err(field_error(
+                    "reason",
+                    format!("长度不得超过 {max_chars} 字符"),
+                ));
+            }
+            Ok(())
+        }
+    }
+}
+
+/// 必填原因校验（`reject`/`reopen` 用）：缺失或空白 → 字段错误；超限 → 字段错误。
+pub fn validate_required_reason(
+    raw: Option<&str>,
+    max_chars: usize,
+) -> Result<(), RepairFieldError> {
+    match raw {
+        Some(value) if !value.trim().is_empty() => {
+            if value.chars().count() > max_chars {
+                return Err(field_error(
+                    "reason",
+                    format!("长度不得超过 {max_chars} 字符"),
+                ));
+            }
+            Ok(())
+        }
+        _ => Err(field_error("reason", "不能为空")),
+    }
+}
+
+/// 分派请求（`assignee_id` 为 `None` 表示清空分派；`expected_status` 用于条件更新防并发）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AssignRequest {
+    pub ticket_id: Uuid,
+    pub expected_status: RepairStatus,
+    pub assignee_id: Option<Uuid>,
+    pub operator_id: Uuid,
+    pub remark: Option<String>,
 }
 
 /// 报修分类。
@@ -585,5 +678,197 @@ mod tests {
             campus_id: None,
         };
         assert_eq!(managed_school_ids(&global), None);
+    }
+
+    #[test]
+    fn action_strings_and_remarks_are_stable() {
+        use TransitionAction::*;
+        assert_eq!(Accept.as_str(), "accept");
+        assert_eq!(ConfirmCompletion.as_str(), "confirm_completion");
+        assert_eq!(Cancel.as_str(), "cancel");
+        assert_eq!(Reject.as_str(), "reject");
+        assert_eq!(Assign.as_str(), "assign");
+        assert_eq!(Reopen.as_str(), "reopen");
+        // B5-S1 四值文案逐字不变。
+        assert_eq!(Accept.remark(), "管理员受理");
+        assert_eq!(Start.remark(), "开始处理");
+        assert_eq!(RequestConfirmation.remark(), "请求学生确认");
+        assert_eq!(ConfirmCompletion.remark(), "学生确认完成");
+    }
+
+    #[test]
+    fn p1_allowed_matrix_passes() {
+        use TransitionAction::*;
+        // 取消：本人，仅 submitted/accepted
+        assert_eq!(
+            next_status(RepairStatus::Submitted, Cancel, ActorKind::Owner),
+            Ok(RepairStatus::Cancelled)
+        );
+        assert_eq!(
+            next_status(RepairStatus::Accepted, Cancel, ActorKind::Owner),
+            Ok(RepairStatus::Cancelled)
+        );
+        // 退回：管理员，submitted/accepted/processing
+        for from in [
+            RepairStatus::Submitted,
+            RepairStatus::Accepted,
+            RepairStatus::Processing,
+        ] {
+            assert_eq!(
+                next_status(from, Reject, ActorKind::RepairAdmin),
+                Ok(RepairStatus::Rejected),
+                "{from:?}"
+            );
+        }
+        // 分派：在役状态，状态不变
+        for from in [
+            RepairStatus::Submitted,
+            RepairStatus::Accepted,
+            RepairStatus::Processing,
+            RepairStatus::PendingConfirmation,
+        ] {
+            assert_eq!(
+                next_status(from, Assign, ActorKind::RepairAdmin),
+                Ok(from),
+                "{from:?}"
+            );
+        }
+        // 重开：rejected/cancelled → processing
+        assert_eq!(
+            next_status(RepairStatus::Rejected, Reopen, ActorKind::RepairAdmin),
+            Ok(RepairStatus::Processing)
+        );
+        assert_eq!(
+            next_status(RepairStatus::Cancelled, Reopen, ActorKind::RepairAdmin),
+            Ok(RepairStatus::Processing)
+        );
+    }
+
+    #[test]
+    fn p1_disallowed_matrix_is_not_allowed() {
+        use TransitionAction::*;
+        // processing 起不可学生取消
+        assert!(matches!(
+            next_status(RepairStatus::Processing, Cancel, ActorKind::Owner),
+            Err(RepairTransitionError::NotAllowed { .. })
+        ));
+        // pending_confirmation 起不可退回
+        assert!(matches!(
+            next_status(
+                RepairStatus::PendingConfirmation,
+                Reject,
+                ActorKind::RepairAdmin
+            ),
+            Err(RepairTransitionError::NotAllowed { .. })
+        ));
+        // 仅在 rejected/cancelled 可重开
+        assert!(matches!(
+            next_status(RepairStatus::Processing, Reopen, ActorKind::RepairAdmin),
+            Err(RepairTransitionError::NotAllowed { .. })
+        ));
+        assert!(matches!(
+            next_status(RepairStatus::Rejected, Cancel, ActorKind::Owner),
+            Err(RepairTransitionError::NotAllowed { .. })
+        ));
+        assert!(matches!(
+            next_status(RepairStatus::Cancelled, Reject, ActorKind::RepairAdmin),
+            Err(RepairTransitionError::NotAllowed { .. })
+        ));
+        // 终态 completed：四个 P1 动作全部拒绝
+        for action in [Cancel, Reject, Assign, Reopen] {
+            assert!(
+                matches!(
+                    next_status(RepairStatus::Completed, action, ActorKind::RepairAdmin),
+                    Err(RepairTransitionError::TerminalState { .. })
+                ),
+                "{action:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn p1_wrong_actor_is_rejected() {
+        use TransitionAction::*;
+        assert_eq!(
+            next_status(RepairStatus::Submitted, Cancel, ActorKind::RepairAdmin),
+            Err(RepairTransitionError::WrongActor { action: Cancel })
+        );
+        assert_eq!(
+            next_status(RepairStatus::Submitted, Reject, ActorKind::Owner),
+            Err(RepairTransitionError::WrongActor { action: Reject })
+        );
+        assert_eq!(
+            next_status(RepairStatus::Rejected, Reopen, ActorKind::Owner),
+            Err(RepairTransitionError::WrongActor { action: Reopen })
+        );
+    }
+
+    #[test]
+    fn p1_decision_order_keeps_matrix_before_actor() {
+        use TransitionAction::*;
+        // 矩阵允许但角色不符 → WrongActor（而非 NotAllowed）
+        assert_eq!(
+            next_status(RepairStatus::Submitted, Reject, ActorKind::Owner),
+            Err(RepairTransitionError::WrongActor { action: Reject })
+        );
+        // 终态判定优先于角色校验
+        assert!(matches!(
+            next_status(RepairStatus::Completed, Reject, ActorKind::Owner),
+            Err(RepairTransitionError::TerminalState { .. })
+        ));
+    }
+
+    #[test]
+    fn reason_validation_rules() {
+        // 可选原因
+        assert!(validate_optional_reason(None, CANCEL_REASON_MAX_CHARS).is_ok());
+        assert!(validate_optional_reason(Some("   "), CANCEL_REASON_MAX_CHARS).is_ok());
+        assert!(
+            validate_optional_reason(
+                Some(&"x".repeat(CANCEL_REASON_MAX_CHARS)),
+                CANCEL_REASON_MAX_CHARS
+            )
+            .is_ok()
+        );
+        assert_eq!(
+            validate_optional_reason(
+                Some(&"x".repeat(CANCEL_REASON_MAX_CHARS + 1)),
+                CANCEL_REASON_MAX_CHARS
+            )
+            .unwrap_err()
+            .field,
+            "reason"
+        );
+
+        // 必填原因
+        assert_eq!(
+            validate_required_reason(None, REJECT_REASON_MAX_CHARS)
+                .unwrap_err()
+                .field,
+            "reason"
+        );
+        assert_eq!(
+            validate_required_reason(Some("  "), REJECT_REASON_MAX_CHARS)
+                .unwrap_err()
+                .field,
+            "reason"
+        );
+        assert_eq!(
+            validate_required_reason(
+                Some(&"x".repeat(REJECT_REASON_MAX_CHARS + 1)),
+                REJECT_REASON_MAX_CHARS
+            )
+            .unwrap_err()
+            .field,
+            "reason"
+        );
+        assert!(validate_required_reason(Some("设备已检修"), REOPEN_REASON_MAX_CHARS).is_ok());
+    }
+
+    #[test]
+    fn rejected_and_cancelled_are_not_terminal() {
+        assert!(!RepairStatus::Rejected.is_terminal());
+        assert!(!RepairStatus::Cancelled.is_terminal());
+        assert!(RepairStatus::Completed.is_terminal());
     }
 }

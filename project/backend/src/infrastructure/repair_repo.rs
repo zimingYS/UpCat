@@ -15,8 +15,9 @@ use crate::domain::ports::{
     RepairCategoryRepo, RepairEventRepo, RepairTicketRepo, RepoError, RepoResult,
 };
 use crate::domain::repair::{
-    CreatedTicket, NewRepairTicket, Page, PageResult, RepairCategory, RepairStatus, RepairTicket,
-    RepairTicketEvent, TicketFilter, TicketScope, TransitionOutcome, TransitionRequest,
+    AssignRequest, CreatedTicket, NewRepairTicket, Page, PageResult, RepairCategory, RepairStatus,
+    RepairTicket, RepairTicketEvent, TicketFilter, TicketScope, TransitionOutcome,
+    TransitionRequest,
 };
 
 fn pool_or_unavailable(pool: &Option<PgPool>) -> RepoResult<&PgPool> {
@@ -381,6 +382,76 @@ impl RepairTicketRepo for SqlxRepairTicketRepo {
 
         tx.commit().await.map_err(map_db_error)?;
         Ok(TransitionOutcome::Applied)
+    }
+
+    async fn assign(&self, request: &AssignRequest) -> RepoResult<TransitionOutcome> {
+        let pool = pool_or_unavailable(&self.pool)?;
+        let mut tx = pool.begin().await.map_err(map_db_error)?;
+
+        // 分派"改哪列写哪列"：只更新 assignee_id；`status = $2` 仅作为并发条件（不变更状态）。
+        let updated = sqlx::query(
+            "UPDATE repair_tickets SET assignee_id = $3, updated_at = now() \
+             WHERE id = $1 AND status = $2",
+        )
+        .bind(request.ticket_id)
+        .bind(request.expected_status.as_str())
+        .bind(request.assignee_id)
+        .execute(&mut *tx)
+        .await
+        .map_err(map_db_error)?;
+
+        if updated.rows_affected() == 0 {
+            // 区分"工单不存在"与"并发下状态已被他人改变"（与 apply_transition 同构）。
+            let exists: Option<(Uuid,)> =
+                sqlx::query_as("SELECT id FROM repair_tickets WHERE id = $1")
+                    .bind(request.ticket_id)
+                    .fetch_optional(&mut *tx)
+                    .await
+                    .map_err(map_db_error)?;
+            return Ok(match exists {
+                Some(_) => TransitionOutcome::Conflict,
+                None => TransitionOutcome::NotFound,
+            });
+        }
+
+        // "状态不变的分派事件"：old_status = new_status = 当前状态（P1-R9 建议默认）。
+        sqlx::query(
+            "INSERT INTO repair_ticket_events (ticket_id, operator_id, old_status, new_status, remark) \
+             VALUES ($1, $2, $3, $3, $4)",
+        )
+        .bind(request.ticket_id)
+        .bind(request.operator_id)
+        .bind(request.expected_status.as_str())
+        .bind(request.remark.as_deref())
+        .execute(&mut *tx)
+        .await
+        .map_err(map_db_error)?;
+
+        tx.commit().await.map_err(map_db_error)?;
+        Ok(TransitionOutcome::Applied)
+    }
+
+    async fn assignee_manages_school(
+        &self,
+        assignee_id: Uuid,
+        school_id: Uuid,
+    ) -> RepoResult<bool> {
+        let pool = pool_or_unavailable(&self.pool)?;
+        // 一次 EXISTS 查询（走既有 idx_user_roles_user_id）：只返回事实，不在此判定业务规则。
+        let exists: (bool,) = sqlx::query_as(
+            "SELECT EXISTS( \
+                 SELECT 1 FROM user_roles \
+                 WHERE user_id = $1 \
+                   AND role IN ('service_admin', 'system_admin') \
+                   AND (scope_type = 'global' OR (scope_type = 'school' AND scope_id = $2)) \
+             )",
+        )
+        .bind(assignee_id)
+        .bind(school_id)
+        .fetch_one(pool)
+        .await
+        .map_err(map_db_error)?;
+        Ok(exists.0)
     }
 }
 

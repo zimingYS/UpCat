@@ -9,10 +9,12 @@ use uuid::Uuid;
 
 use crate::domain::ports::{RepairCategoryRepo, RepairEventRepo, RepairTicketRepo, RepoError};
 use crate::domain::repair::{
-    ActorKind, CreatedTicket, NewRepairTicket, Page, PageResult, RepairCategory, RepairFieldError,
-    RepairStatus, RepairTicket, RepairTicketEvent, RepairTransitionError, TicketFilter,
-    TicketScope, TransitionOutcome, TransitionRequest, can_operate_repair, is_repair_admin,
-    managed_school_ids, next_status, validate_create,
+    ASSIGN_REASON_MAX_CHARS, ActorKind, AssignRequest, CANCEL_REASON_MAX_CHARS, CreatedTicket,
+    NewRepairTicket, Page, PageResult, REJECT_REASON_MAX_CHARS, REOPEN_REASON_MAX_CHARS,
+    RepairCategory, RepairFieldError, RepairStatus, RepairTicket, RepairTicketEvent,
+    RepairTransitionError, TicketFilter, TicketScope, TransitionAction, TransitionOutcome,
+    TransitionRequest, can_operate_repair, is_repair_admin, managed_school_ids, next_status,
+    validate_create, validate_optional_reason, validate_required_reason,
 };
 use crate::domain::user::CurrentUser;
 use crate::error::{AppError, ErrorCode};
@@ -172,11 +174,138 @@ impl RepairService {
             .map_err(map_repo_error)
     }
 
-    /// 状态迁移：先判可见性/角色（403/404）→ 再判状态机（409）→ 事务内"改状态 + 写事件"。
+    /// 状态迁移（B5-S1 入口）：签名与行为**逐字不变**，备注使用动作默认文案。
     pub async fn transition(
         &self,
         ticket_id: Uuid,
-        action: crate::domain::repair::TransitionAction,
+        action: TransitionAction,
+        actor: &CurrentUser,
+    ) -> Result<RepairTicket, AppError> {
+        self.apply_transition_with_remark(ticket_id, action, None, actor)
+            .await
+    }
+
+    /// 带处置原因的迁移（B5-S2 P1）：`cancel` 原因可选、`reject`/`reopen` 必填。
+    ///
+    /// 原因校验先于工单读取与状态机判定：参数非法直接 400，避免无谓的数据库访问与状态泄露。
+    pub async fn transition_with_reason(
+        &self,
+        ticket_id: Uuid,
+        action: TransitionAction,
+        reason: Option<String>,
+        actor: &CurrentUser,
+    ) -> Result<RepairTicket, AppError> {
+        match action {
+            TransitionAction::Cancel => {
+                validate_optional_reason(reason.as_deref(), CANCEL_REASON_MAX_CHARS)
+                    .map_err(map_field_error)?;
+            }
+            TransitionAction::Reject => {
+                validate_required_reason(reason.as_deref(), REJECT_REASON_MAX_CHARS)
+                    .map_err(map_field_error)?;
+            }
+            TransitionAction::Reopen => {
+                validate_required_reason(reason.as_deref(), REOPEN_REASON_MAX_CHARS)
+                    .map_err(map_field_error)?;
+            }
+            // 仅 P1 三类动作支持自定义原因。
+            _ => return Err(AppError::validation("该动作不支持自定义原因")),
+        }
+
+        // 空白原因视同未填写，回退动作默认文案（避免写入空备注）。
+        let normalized = reason.filter(|value| !value.trim().is_empty());
+        self.apply_transition_with_remark(ticket_id, action, normalized, actor)
+            .await
+    }
+
+    /// 分派处理人（B5-S2 P1）：仅报修管理员；**不改变状态**；被分派人须覆盖工单学校范围。
+    pub async fn assign(
+        &self,
+        ticket_id: Uuid,
+        assignee_id: Option<Uuid>,
+        reason: Option<String>,
+        actor: &CurrentUser,
+    ) -> Result<RepairTicket, AppError> {
+        validate_optional_reason(reason.as_deref(), ASSIGN_REASON_MAX_CHARS)
+            .map_err(map_field_error)?;
+
+        let ticket = self
+            .tickets
+            .find_by_id(ticket_id)
+            .await
+            .map_err(map_repo_error)?
+            .ok_or_else(|| AppError::not_found("工单不存在"))?;
+
+        // 角色/范围口径（P1-R7 建议默认）：非报修管理员 → 403；范围外/不可见 → 404。
+        if !is_repair_admin(actor) {
+            return Err(AppError::forbidden("需要报修管理员权限"));
+        }
+        if !can_operate_repair(actor, Some(ticket.school_id), ticket.campus_id) {
+            return Err(AppError::not_found("工单不存在"));
+        }
+
+        // 状态机：终态 → 409；仅"在役"状态可分派（矩阵见 domain::repair::next_status）。
+        let _ = next_status(
+            ticket.status,
+            TransitionAction::Assign,
+            ActorKind::RepairAdmin,
+        )
+        .map_err(map_transition_error)?;
+
+        // 被分派人必须覆盖工单学校范围（P1-R5/R12 建议默认）；`None` 表示清空分派。
+        if let Some(assignee_id) = assignee_id {
+            let allowed = self
+                .tickets
+                .assignee_manages_school(assignee_id, ticket.school_id)
+                .await
+                .map_err(map_repo_error)?;
+            if !allowed {
+                return Err(AppError::Validation {
+                    message: "被分派人不是该学校范围内的报修管理员".to_string(),
+                    details: Some(serde_json::json!({ "field": "assignee_id" })),
+                });
+            }
+        }
+
+        let request = AssignRequest {
+            ticket_id,
+            expected_status: ticket.status,
+            assignee_id,
+            operator_id: actor.user_id,
+            remark: reason
+                .filter(|value| !value.trim().is_empty())
+                .or_else(|| Some(TransitionAction::Assign.remark().to_string())),
+        };
+
+        match self
+            .tickets
+            .assign(&request)
+            .await
+            .map_err(map_repo_error)?
+        {
+            // 重新读取以返回权威状态与时间戳。
+            TransitionOutcome::Applied => self
+                .tickets
+                .find_by_id(ticket_id)
+                .await
+                .map_err(map_repo_error)?
+                .ok_or_else(|| AppError::not_found("工单不存在")),
+            TransitionOutcome::Conflict => Err(AppError::coded(
+                ErrorCode::InvalidStateTransition,
+                "工单状态已变更，请刷新后重试",
+            )),
+            TransitionOutcome::NotFound => Err(AppError::not_found("工单不存在")),
+        }
+    }
+
+    /// 迁移内核：先判可见性/角色（403/404）→ 再判状态机（409）→ 事务内"改状态 + 写事件"。
+    ///
+    /// `remark = None` 时回退 `action.remark()` 默认文案（保证 B5-S1 四个 Handler 行为不变）。
+    async fn apply_transition_with_remark(
+        &self,
+        ticket_id: Uuid,
+        action: TransitionAction,
+        remark: Option<String>,
         actor: &CurrentUser,
     ) -> Result<RepairTicket, AppError> {
         let ticket = self
@@ -201,7 +330,7 @@ impl RepairService {
             expected_from: ticket.status,
             to_status: target,
             operator_id: actor.user_id,
-            remark: Some(action.remark().to_string()),
+            remark: remark.or_else(|| Some(action.remark().to_string())),
         };
 
         match self

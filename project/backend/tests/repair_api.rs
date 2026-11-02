@@ -43,7 +43,7 @@ async fn spawn_server() -> String {
     spawn_server_with(test_state()).await
 }
 
-const ENDPOINTS: [(&str, &str); 11] = [
+const ENDPOINTS: [(&str, &str); 15] = [
     ("GET", "/repair-categories"),
     ("POST", "/repairs"),
     ("GET", "/repairs"),
@@ -69,6 +69,23 @@ const ENDPOINTS: [(&str, &str); 11] = [
     (
         "POST",
         "/admin/repairs/00000000-0000-0000-0000-000000000001/request-confirmation",
+    ),
+    // ---- B5-S2（P1）4 个端点 ----
+    (
+        "POST",
+        "/repairs/00000000-0000-0000-0000-000000000001/cancel",
+    ),
+    (
+        "POST",
+        "/admin/repairs/00000000-0000-0000-0000-000000000001/reject",
+    ),
+    (
+        "POST",
+        "/admin/repairs/00000000-0000-0000-0000-000000000001/assign",
+    ),
+    (
+        "POST",
+        "/admin/repairs/00000000-0000-0000-0000-000000000001/reopen",
     ),
 ];
 
@@ -115,6 +132,25 @@ async fn invalid_params_return_400_before_auth() {
         assert_eq!(body["code"], 400, "{path}");
         assert_eq!(body["error_code"], "VALIDATION_ERROR", "{path}");
     }
+
+    // P1 路径段非法（前置校验在鉴权前 fail-fast）。
+    let post_cases = [
+        "/repairs/not-a-uuid/cancel",
+        "/admin/repairs/not-a-uuid/reject",
+        "/admin/repairs/not-a-uuid/assign",
+        "/admin/repairs/not-a-uuid/reopen",
+    ];
+    for path in post_cases {
+        let response = client
+            .post(format!("{base}{path}"))
+            .send()
+            .await
+            .expect("request invalid path param");
+        assert_eq!(response.status(), 400, "{path}");
+        let body: Value = response.json().await.expect("json body");
+        assert_eq!(body["error_code"], "VALIDATION_ERROR", "{path}");
+        assert_eq!(body["details"]["field"], "ticket_id", "{path}");
+    }
 }
 
 #[tokio::test]
@@ -134,6 +170,25 @@ async fn database_unavailable_returns_503() {
         let body: Value = response.json().await.expect("json body");
         assert_eq!(body["error_code"], "SERVICE_UNAVAILABLE", "{path}");
     }
+
+    // P1 四个端点同样在鉴权后触库 → 503（无库场景不 panic）。
+    for path in [
+        "/repairs/00000000-0000-0000-0000-000000000001/cancel",
+        "/admin/repairs/00000000-0000-0000-0000-000000000001/reject",
+        "/admin/repairs/00000000-0000-0000-0000-000000000001/assign",
+        "/admin/repairs/00000000-0000-0000-0000-000000000001/reopen",
+    ] {
+        let response = client
+            .post(format!("{base}{path}"))
+            .header("Authorization", format!("Bearer {token}"))
+            .json(&serde_json::json!({ "reason": "测试" }))
+            .send()
+            .await
+            .expect("request p1 with token but no database");
+        assert_eq!(response.status(), 503, "{path}");
+        let body: Value = response.json().await.expect("json body");
+        assert_eq!(body["error_code"], "SERVICE_UNAVAILABLE", "{path}");
+    }
 }
 
 #[tokio::test]
@@ -145,6 +200,8 @@ async fn generic_patch_and_unknown_paths_are_404() {
         format!("{base}/repairs/{id}"),
         format!("{base}/admin/repairs/{id}"),
         format!("{base}/repairs/{id}/status"),
+        // 完全未注册的路径 → fallback 404。
+        format!("{base}/repairs/{id}/unknown-action"),
     ];
     for url in cases {
         let response = client
@@ -601,6 +658,221 @@ async fn repair_flow_with_real_database() {
     .await;
     assert_eq!(status, 200);
     assert_eq!(body["data"]["total"], 1);
+
+    // ---- B5-S2（P1）工作流：cancel / reject / assign / reopen（REP-P1-01…REP-P1-11）----
+    let admin1_id: Uuid = sqlx::query_scalar("SELECT id FROM users WHERE username = $1")
+        .bind(&fixture.admin1)
+        .fetch_one(&pool)
+        .await
+        .expect("admin1 id");
+
+    // REP-P1-01 取消：本人 submitted 工单 + 原因 → 200 cancelled，事件末条备注 = 原因。
+    let (status, body) = post_json(
+        &client,
+        format!("{base}/repairs"),
+        &student,
+        serde_json::json!({
+            "category_id": fixture.category1, "building": "6号楼", "room": "201",
+            "description": "P1 取消用例"
+        }),
+    )
+    .await;
+    assert_eq!(status, 201);
+    let cancel_ticket = body["data"]["id"].as_str().unwrap().to_string();
+    let (status, body) = post_json(
+        &client,
+        format!("{base}/repairs/{cancel_ticket}/cancel"),
+        &student,
+        serde_json::json!({ "reason": "已自行处理" }),
+    )
+    .await;
+    assert_eq!(status, 200, "取消应成功：{body}");
+    assert_eq!(body["data"]["status"], "cancelled");
+    let (_, events) = get_json(
+        &client,
+        format!("{base}/repairs/{cancel_ticket}/events"),
+        &student,
+    )
+    .await;
+    let items = events["data"]["items"].as_array().unwrap();
+    assert_eq!(items.last().unwrap()["new_status"], "cancelled");
+    assert_eq!(items.last().unwrap()["remark"], "已自行处理");
+
+    // REP-P1-02 取消失败：completed → 409；他人工单 → 404（不泄露存在性）。
+    let (status, body) = post_json(
+        &client,
+        format!("{base}/repairs/{ticket_id}/cancel"),
+        &student,
+        serde_json::json!({}),
+    )
+    .await;
+    assert_eq!(status, 409);
+    assert_eq!(body["error_code"], "INVALID_STATE_TRANSITION");
+    let (status, _) = post_json(
+        &client,
+        format!("{base}/repairs/{cancel_ticket}/cancel"),
+        &student2,
+        serde_json::json!({ "reason": "越权" }),
+    )
+    .await;
+    assert_eq!(status, 404, "他人工单不可见");
+
+    // REP-P1-03/04 退回：新建 → 受理 → 开始 → 退回（带原因）→ 200 rejected；缺原因 400；学生 403。
+    let (status, body) = post_json(
+        &client,
+        format!("{base}/repairs"),
+        &student,
+        serde_json::json!({
+            "category_id": fixture.category1, "building": "7号楼", "room": "301",
+            "description": "P1 退回用例"
+        }),
+    )
+    .await;
+    assert_eq!(status, 201);
+    let reject_ticket = body["data"]["id"].as_str().unwrap().to_string();
+    for action in ["accept", "start"] {
+        let (status, _) = post_json(
+            &client,
+            format!("{base}/admin/repairs/{reject_ticket}/{action}"),
+            &admin1,
+            serde_json::json!({}),
+        )
+        .await;
+        assert_eq!(status, 200, "{action}");
+    }
+    let (status, body) = post_json(
+        &client,
+        format!("{base}/admin/repairs/{reject_ticket}/reject"),
+        &admin1,
+        serde_json::json!({}),
+    )
+    .await;
+    assert_eq!(status, 400, "缺原因应 400");
+    assert_eq!(body["details"]["field"], "reason");
+    let (status, _) = post_json(
+        &client,
+        format!("{base}/admin/repairs/{reject_ticket}/reject"),
+        &student,
+        serde_json::json!({ "reason": "学生越权" }),
+    )
+    .await;
+    assert_eq!(status, 403, "学生不可退回");
+    let (status, body) = post_json(
+        &client,
+        format!("{base}/admin/repairs/{reject_ticket}/reject"),
+        &admin1,
+        serde_json::json!({ "reason": "不属于后勤受理范围" }),
+    )
+    .await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(body["data"]["status"], "rejected");
+
+    // REP-P1-07 重开：rejected → processing（管理员）。
+    let (status, body) = post_json(
+        &client,
+        format!("{base}/admin/repairs/{reject_ticket}/reopen"),
+        &admin1,
+        serde_json::json!({ "reason": "复核后重新受理" }),
+    )
+    .await;
+    assert_eq!(status, 200, "重开应成功：{body}");
+    assert_eq!(body["data"]["status"], "processing");
+
+    // REP-P1-05/06 分派：在役工单分派给本校报修管理员 → 200 且状态不变、事件 old=new；非法被分派人 → 400。
+    let (status, body) = post_json(
+        &client,
+        format!("{base}/admin/repairs/{reject_ticket}/assign"),
+        &admin1,
+        serde_json::json!({ "assignee_id": admin1_id, "reason": "指派给张师傅" }),
+    )
+    .await;
+    assert_eq!(status, 200, "分派应成功：{body}");
+    assert_eq!(body["data"]["status"], "processing", "分派不改变状态");
+    let (_, events) = get_json(
+        &client,
+        format!("{base}/repairs/{reject_ticket}/events"),
+        &admin1,
+    )
+    .await;
+    let items = events["data"]["items"].as_array().unwrap();
+    let last = items.last().unwrap();
+    assert_eq!(last["new_status"], "processing");
+    assert_eq!(
+        last["old_status"], "processing",
+        "分派事件 old=new=当前状态"
+    );
+    assert_eq!(last["remark"], "指派给张师傅");
+    let (status, body) = post_json(
+        &client,
+        format!("{base}/admin/repairs/{reject_ticket}/assign"),
+        &admin1,
+        serde_json::json!({ "assignee_id": Uuid::new_v4() }),
+    )
+    .await;
+    assert_eq!(status, 400, "非法被分派人应 400");
+    assert_eq!(body["details"]["field"], "assignee_id");
+
+    // REP-P1-08 重开校验：processing 重开 → 409；超范围管理员 → 404。
+    let (status, body) = post_json(
+        &client,
+        format!("{base}/admin/repairs/{reject_ticket}/reopen"),
+        &admin1,
+        serde_json::json!({ "reason": "再次重开" }),
+    )
+    .await;
+    assert_eq!(status, 409);
+    assert_eq!(body["error_code"], "INVALID_STATE_TRANSITION");
+    let (status, _) = post_json(
+        &client,
+        format!("{base}/admin/repairs/{reject_ticket}/reopen"),
+        &admin2,
+        serde_json::json!({ "reason": "跨校重开" }),
+    )
+    .await;
+    assert_eq!(status, 404, "超范围管理员不可见");
+
+    // REP-P1-09 重复/并发：processing 退回 → 200；再退回同一工单 → 409（仅一次成功）。
+    let (status, _) = post_json(
+        &client,
+        format!("{base}/admin/repairs/{reject_ticket}/reject"),
+        &admin1,
+        serde_json::json!({ "reason": "再次退回" }),
+    )
+    .await;
+    assert_eq!(status, 200);
+    let (status, _) = post_json(
+        &client,
+        format!("{base}/admin/repairs/{reject_ticket}/reject"),
+        &admin1,
+        serde_json::json!({ "reason": "重复退回" }),
+    )
+    .await;
+    assert_eq!(status, 409, "重复退回仅一次成功");
+
+    // REP-P1-10 身份伪造：请求体携带 creator_id/user_id → 不生效（仍按令牌身份与范围判定）。
+    let (status, body) = post_json(
+        &client,
+        format!("{base}/repairs"),
+        &student,
+        serde_json::json!({
+            "category_id": fixture.category1, "building": "8号楼", "room": "401",
+            "description": "身份伪造用例",
+            "creator_id": Uuid::new_v4(), "user_id": Uuid::new_v4()
+        }),
+    )
+    .await;
+    assert_eq!(status, 201, "{body}");
+    let forged_ticket = body["data"]["id"].as_str().unwrap().to_string();
+    let (status, _) = post_json(
+        &client,
+        format!("{base}/repairs/{forged_ticket}/cancel"),
+        &student,
+        serde_json::json!({ "reason": "身份伪造验证" }),
+    )
+    .await;
+    assert_eq!(status, 200, "仍归属令牌用户，本人可取消");
+
+    // REP-P1-11 回归：B5-S1 主链（受理→开始→请求确认→确认完成）与列表/详情/事件已在上段验证无回归。
 
     let _ = fixture.school2;
     cleanup(&pool).await;

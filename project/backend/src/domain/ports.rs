@@ -7,8 +7,9 @@ use uuid::Uuid;
 use crate::domain::auth::{Account, NewAccount, NewSession, Session};
 use crate::domain::dashboard::RepairStatusCount;
 use crate::domain::repair::{
-    CreatedTicket, NewRepairTicket, Page, PageResult, RepairCategory, RepairStatus, RepairTicket,
-    RepairTicketEvent, TicketFilter, TicketScope, TransitionOutcome, TransitionRequest,
+    AssignRequest, CreatedTicket, NewRepairTicket, Page, PageResult, RepairCategory, RepairStatus,
+    RepairTicket, RepairTicketEvent, TicketFilter, TicketScope, TransitionOutcome,
+    TransitionRequest,
 };
 use crate::domain::schedule::{CourseSchedule, SectionTime, Semester};
 use crate::domain::user::{Profile, RoleAssignment};
@@ -147,6 +148,12 @@ pub trait RepairTicketRepo: Send + Sync {
     ) -> RepoResult<PageResult<RepairTicket>>;
     /// 事务内：条件更新状态（按影响行数判冲突）+ 写入迁移事件。
     async fn apply_transition(&self, request: &TransitionRequest) -> RepoResult<TransitionOutcome>;
+    /// 事务内：条件更新 `assignee_id` + 写入分派事件（**状态不变**）。
+    async fn assign(&self, request: &AssignRequest) -> RepoResult<TransitionOutcome>;
+    /// 只读事实：被分派人是否为"覆盖该学校"的报修管理员（`service_admin`/`system_admin`，含 `global`）。
+    /// 仅返回事实，业务判定留在 `application`（避免端口承载规则）。
+    async fn assignee_manages_school(&self, assignee_id: Uuid, school_id: Uuid)
+    -> RepoResult<bool>;
 }
 
 /// 工单事件仓储：只读，按时间升序（事件只追加，无 UPDATE/DELETE 路径）。
