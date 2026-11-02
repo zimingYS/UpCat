@@ -6,16 +6,18 @@
 use std::sync::Arc;
 
 use crate::application::auth::AuthService;
+use crate::application::dashboard::DashboardService;
 use crate::application::repair::RepairService;
 use crate::application::schedule::ScheduleService;
 use crate::config::AppConfig;
 use crate::domain::ports::{
     AccountRepo, CaptchaIssuer, CourseScheduleRepo, IdentityRepo, PasswordHasher,
-    RepairCategoryRepo, RepairEventRepo, RepairTicketRepo, SectionTimeRepo, SemesterRepo,
-    SessionRepo, TokenService,
+    RepairCategoryRepo, RepairEventRepo, RepairSummaryRepo, RepairTicketRepo, SchoolRepo,
+    SectionTimeRepo, SemesterRepo, SessionRepo, TokenService,
 };
 use crate::infrastructure::auth_repo::{SqlxAccountRepo, SqlxIdentityRepo, SqlxSessionRepo};
 use crate::infrastructure::captcha::PngCaptchaIssuer;
+use crate::infrastructure::dashboard_repo::{SqlxRepairSummaryRepo, SqlxSchoolRepo};
 use crate::infrastructure::database;
 use crate::infrastructure::password::Argon2PasswordHasher;
 use crate::infrastructure::repair_repo::{
@@ -34,6 +36,7 @@ pub struct AppState {
     pub auth: Arc<AuthService>,
     pub schedule: Arc<ScheduleService>,
     pub repair: Arc<RepairService>,
+    pub dashboard: Arc<DashboardService>,
     /// 图形验证码签发器（发放时 handler 直接调用）。
     pub captcha: Arc<dyn CaptchaIssuer>,
 }
@@ -96,12 +99,23 @@ impl AppState {
             repair_events,
         ));
 
+        let schools: Arc<dyn SchoolRepo> = Arc::new(SqlxSchoolRepo::new(db.clone()));
+        let repair_summaries: Arc<dyn RepairSummaryRepo> =
+            Arc::new(SqlxRepairSummaryRepo::new(db.clone()));
+        // 复用既有 schedule 实例：首页"今日课表"与课表端点保持同一取数与降级语义。
+        let dashboard = Arc::new(DashboardService::new(
+            schools,
+            repair_summaries,
+            schedule.clone(),
+        ));
+
         Self {
             config: Arc::new(config),
             db,
             auth,
             schedule,
             repair,
+            dashboard,
             captcha,
         }
     }

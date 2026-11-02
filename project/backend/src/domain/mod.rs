@@ -4,6 +4,7 @@
 
 pub mod auth;
 pub mod captcha;
+pub mod dashboard;
 pub mod ports;
 pub mod repair;
 pub mod schedule;

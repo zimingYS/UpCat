@@ -5,6 +5,7 @@ use chrono::NaiveDate;
 use uuid::Uuid;
 
 use crate::domain::auth::{Account, NewAccount, NewSession, Session};
+use crate::domain::dashboard::RepairStatusCount;
 use crate::domain::repair::{
     CreatedTicket, NewRepairTicket, Page, PageResult, RepairCategory, RepairStatus, RepairTicket,
     RepairTicketEvent, TicketFilter, TicketScope, TransitionOutcome, TransitionRequest,
@@ -152,4 +153,17 @@ pub trait RepairTicketRepo: Send + Sync {
 #[async_trait]
 pub trait RepairEventRepo: Send + Sync {
     async fn list_by_ticket(&self, ticket_id: Uuid) -> RepoResult<Vec<RepairTicketEvent>>;
+}
+/// 学校只读仓储：首页聚合读取学校名（不引入写路径）。
+#[async_trait]
+pub trait SchoolRepo: Send + Sync {
+    /// 取学校名；不存在返回 `None`（不泄露资源存在性）。
+    async fn find_name(&self, school_id: Uuid) -> RepoResult<Option<String>>;
+}
+
+/// 本人报修状态计数只读仓储。
+#[async_trait]
+pub trait RepairSummaryRepo: Send + Sync {
+    /// 一次 `GROUP BY status` 统计本人（`creator_id`）各状态工单数；**恒以 `creator_id` 限定**。
+    async fn count_by_creator(&self, creator_id: Uuid) -> RepoResult<Vec<RepairStatusCount>>;
 }

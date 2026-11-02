@@ -10,7 +10,7 @@ use tower_http::trace::TraceLayer;
 
 use crate::api::auth_middleware::auth_guard;
 use crate::api::middleware::request_id;
-use crate::api::{auth, health, repair, schedule};
+use crate::api::{auth, dashboard, health, repair, schedule};
 use crate::error::{ApiError, AppError, RequestId};
 use crate::state::AppState;
 
@@ -46,6 +46,11 @@ pub fn build_router(state: AppState) -> Router {
         .route(
             "/admin/repairs/{ticket_id}",
             patch(repair::patch_not_implemented),
+        )
+        // 首页聚合仅支持 GET；其他方法显式 404（同理由，避免 401 掩盖"方法不存在"）。
+        .route(
+            "/me/dashboard",
+            post(dashboard::method_not_implemented).patch(dashboard::method_not_implemented),
         );
 
     // 课表路由：先校验查询参数（非法 → 400，不触发数据库访问），再走统一鉴权。
@@ -95,10 +100,22 @@ pub fn build_router(state: AppState) -> Router {
         ))
         .route_layer(axum::middleware::from_fn(repair::validate_repair_request));
 
+    // 首页聚合路由：先校验查询参数（非法 → 400，不触发数据库访问），再走统一鉴权。
+    let dashboard_routes = Router::new()
+        .route("/me/dashboard", get(dashboard::dashboard))
+        .route_layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            auth_guard,
+        ))
+        .route_layer(axum::middleware::from_fn(
+            dashboard::validate_dashboard_query,
+        ));
+
     let api: Router<AppState> = public
         .merge(protected)
         .merge(schedule_routes)
-        .merge(repair_routes);
+        .merge(repair_routes)
+        .merge(dashboard_routes);
 
     Router::new()
         .nest("/api/v1", api)

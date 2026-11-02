@@ -22,7 +22,7 @@ use crate::state::AppState;
 /// 校园本地"今天"：固定 +08:00（Asia/Shanghai 无夏令时）。
 ///
 /// 学校时区来源（`schools.timezone`）属待确认项（设计 S11）；以固定偏移保证"今日/本周"稳定。
-fn today_local() -> NaiveDate {
+pub(crate) fn today_local() -> NaiveDate {
     (Utc::now() + Duration::hours(8)).date_naive()
 }
 
@@ -241,7 +241,7 @@ fn to_semester_ref(view: SemesterRef) -> SemesterRefDto {
     }
 }
 
-fn to_course_item(course: ScheduleCourse) -> CourseItemDto {
+pub(crate) fn to_course_item(course: ScheduleCourse) -> CourseItemDto {
     CourseItemDto {
         id: course.id,
         course_name: course.course_name,

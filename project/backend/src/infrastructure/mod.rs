@@ -2,6 +2,7 @@
 
 pub mod auth_repo;
 pub mod captcha;
+pub mod dashboard_repo;
 pub mod database;
 pub mod password;
 pub mod repair_repo;

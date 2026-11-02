@@ -3,5 +3,6 @@
 //! 不依赖 Axum 请求对象；失败语义统一，不泄露账号存在性。
 
 pub mod auth;
+pub mod dashboard;
 pub mod repair;
 pub mod schedule;
