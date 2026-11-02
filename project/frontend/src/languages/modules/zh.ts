@@ -95,7 +95,8 @@ export default {
       confirmAction: "确认执行",
       cancelAction: "取消",
       feedbackLike: "有用",
-      feedbackDislike: "无用"
+      feedbackDislike: "无用",
+      quickQuestions: ["宿舍几点熄灯？", "我要报修", "明天有课吗？", "如何请假？", "奖学金申请条件", "补办学生证", "在读证明怎么开？", "食堂在哪？"]
     },
     notice: {
       title: "通知公告",
@@ -111,6 +112,39 @@ export default {
       effectiveAt: "生效日期",
       viewCount: "阅读量",
       download: "下载"
+    },
+    repair: {
+      title: "报修服务"
+    },
+    schedule: {
+      title: "我的课表",
+      today: "今日",
+      week: "本周",
+      weekNum: "第 {n} 周",
+      period: "节次",
+      courses: "课程",
+      events: "日程事件",
+      import: "导入课表",
+      refresh: "刷新",
+      empty: "暂无课程安排",
+      noCourse: "无课",
+      loadFail: "加载课表失败",
+      importSuccess: "导入成功",
+      importFail: "导入失败"
+    },
+    notification: {
+      title: "我的通知",
+      all: "全部",
+      unread: "未读",
+      readAll: "全部已读",
+      empty: "暂无通知",
+      loadFail: "加载通知失败",
+      readFail: "标记已读失败",
+      typeRepair: "报修",
+      typeWorkflow: "办事",
+      typeAnnouncement: "公告",
+      typeSchedule: "课表",
+      typeSystem: "系统"
     },
     todo: {
       title: "待办日程",

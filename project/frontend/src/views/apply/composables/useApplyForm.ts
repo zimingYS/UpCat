@@ -108,7 +108,7 @@ export function useApplyForm() {
 
   /** 查看进度 */
   const handleViewProgress = () => {
-    router.push(submitResult.track_url || "/portal");
+    router.push(submitResult.track_url || "/home");
   };
 
   /** 继续办理 */

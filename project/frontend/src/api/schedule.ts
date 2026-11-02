@@ -91,3 +91,22 @@ export const createCourseApi = (data: CreateCourseParams): Promise<CourseItem> =
 export const importScheduleApi = (data: ImportScheduleParams): Promise<ImportScheduleResult> => {
   return request<ImportScheduleResult>({ url: "/schedule/import", method: "post", data });
 };
+/** 删除课程 */
+export const deleteCourseApi = (id: string): Promise<void> => {
+  return request<void>({ url: `/schedule/courses/${id}`, method: "delete" });
+};
+
+/** 导入任务结果 */
+export interface ImportJobResult {
+  job_id: string;
+  status: "pending" | "processing" | "done" | "failed";
+  imported: number;
+  skipped: number;
+  failed: number;
+  message?: string;
+}
+
+/** 查询导入任务结果 */
+export const getImportJobApi = (jobId: string): Promise<ImportJobResult> => {
+  return request<ImportJobResult>({ url: `/schedule/import-jobs/${jobId}`, method: "get" });
+};

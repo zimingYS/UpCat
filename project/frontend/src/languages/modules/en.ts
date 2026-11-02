@@ -95,7 +95,8 @@ export default {
       confirmAction: "Confirm",
       cancelAction: "Cancel",
       feedbackLike: "Helpful",
-      feedbackDislike: "Not helpful"
+      feedbackDislike: "Not helpful",
+      quickQuestions: ["When does the dorm lights out?", "I need repair", "Any class tomorrow?", "How to take leave?", "Scholarship requirements", "Reissue student ID", "How to get enrollment cert.?", "Where is the cafeteria?"]
     },
     notice: {
       title: "Notices",
@@ -111,6 +112,39 @@ export default {
       effectiveAt: "Effective date",
       viewCount: "Views",
       download: "Download"
+    },
+    repair: {
+      title: "Repair Service"
+    },
+    schedule: {
+      title: "My Schedule",
+      today: "Today",
+      week: "This Week",
+      weekNum: "Week {n}",
+      period: "Period",
+      courses: "Courses",
+      events: "Events",
+      import: "Import",
+      refresh: "Refresh",
+      empty: "No courses scheduled",
+      noCourse: "None",
+      loadFail: "Failed to load schedule",
+      importSuccess: "Imported successfully",
+      importFail: "Import failed"
+    },
+    notification: {
+      title: "My Notifications",
+      all: "All",
+      unread: "Unread",
+      readAll: "Mark all read",
+      empty: "No notifications",
+      loadFail: "Failed to load notifications",
+      readFail: "Failed to mark read",
+      typeRepair: "Repair",
+      typeWorkflow: "Workflow",
+      typeAnnouncement: "Notice",
+      typeSchedule: "Schedule",
+      typeSystem: "System"
     },
     todo: {
       title: "Todo",

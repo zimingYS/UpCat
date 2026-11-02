@@ -15,7 +15,7 @@
         type="textarea"
         :rows="2"
         resize="none"
-        placeholder="请输入您的问题，例如：宿舍几点熄灯？"
+        :placeholder="t('menu.ai.placeholder')"
         @keydown.enter.prevent="handleSend"
       />
       <el-button type="primary" :icon="Promotion" :loading="loading" :disabled="!inputText.trim()" @click="handleSend">发送</el-button>
@@ -24,7 +24,8 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from "vue";
+import { ref, computed } from "vue";
+import { useI18n } from "vue-i18n";
 import { Promotion } from "@element-plus/icons-vue";
 
 defineProps<{
@@ -35,18 +36,13 @@ const emit = defineEmits<{
   (e: "send", text: string): void;
 }>();
 
+const { t } = useI18n();
+
 /** 输入文本 */
 const inputText = ref<string>("");
 
-/** 快捷问题 */
-const quickQuestions = [
-  "宿舍几点熄灯？",
-  "我要报修",
-  "明天有课吗？",
-  "如何请假？",
-  "奖学金申请条件",
-  "补办学生证"
-];
+/** 快捷问题（走 i18n，覆盖办事引导/规章问答/报修诊断/课表助手等 Agent 场景） */
+const quickQuestions = computed<string[]>(() => t("menu.ai.quickQuestions") as unknown as string[]);
 
 /** 发送消息 */
 const handleSend = () => {

@@ -95,7 +95,8 @@ export default {
       confirmAction: "実行確認",
       cancelAction: "キャンセル",
       feedbackLike: "役立った",
-      feedbackDislike: "役立たず"
+      feedbackDislike: "役立たず",
+      quickQuestions: ["寮は何時消灯？", "修繕したい", "明日授業ある？", "休暇申請方法は？", "奨学金条件", "学生証再発行", "在学証明書の発行方法は？", "食堂はどこ？"]
     },
     notice: {
       title: "お知らせ",
@@ -111,6 +112,39 @@ export default {
       effectiveAt: "施行日",
       viewCount: "閲覧数",
       download: "ダウンロード"
+    },
+    repair: {
+      title: "報修サービス"
+    },
+    schedule: {
+      title: "マイ時間割",
+      today: "今日",
+      week: "今週",
+      weekNum: "第{n}週",
+      period: "時限",
+      courses: "授業",
+      events: "イベント",
+      import: "インポート",
+      refresh: "更新",
+      empty: "授業はありません",
+      noCourse: "なし",
+      loadFail: "時間割の読み込みに失敗",
+      importSuccess: "インポート成功",
+      importFail: "インポート失敗"
+    },
+    notification: {
+      title: "マイ通知",
+      all: "すべて",
+      unread: "未読",
+      readAll: "すべて既読",
+      empty: "通知はありません",
+      loadFail: "通知の読み込みに失敗",
+      readFail: "既読マークに失敗",
+      typeRepair: "修繕",
+      typeWorkflow: "申請",
+      typeAnnouncement: "お知らせ",
+      typeSchedule: "時間割",
+      typeSystem: "システム"
     },
     todo: {
       title: "ToDo",

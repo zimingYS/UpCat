@@ -8,9 +8,12 @@ const router = createRouter({
   routes: [
     {
       path: '/',
-      name: 'portal',
-      component: () => import('@/views/portal/index.vue'),
-      meta: { title: 'menu.portal.title' }
+      redirect: () => {
+        const token = getToken()
+        if (!token) return LOGIN_URL
+        const userStore = useUserStore()
+        return userStore.isAdmin ? '/admin/dashboard' : HOME_URL
+      }
     },
     {
       path: LOGIN_URL,
@@ -34,6 +37,12 @@ const router = createRouter({
           name: 'home',
           component: () => import('@/views/home/index.vue'),
           meta: { title: 'menu.home.title' }
+        },
+        {
+          path: '/schedule',
+          name: 'schedule',
+          component: () => import('@/views/schedule/index.vue'),
+          meta: { title: 'menu.schedule.title' }
         },
         {
           path: '/hall',
@@ -66,6 +75,12 @@ const router = createRouter({
           meta: { title: 'menu.notice.title' }
         },
         {
+          path: '/notification',
+          name: 'notification',
+          component: () => import('@/views/notification/index.vue'),
+          meta: { title: 'menu.notification.title' }
+        },
+        {
           path: '/regulation',
           name: 'regulation',
           component: () => import('@/views/regulation/index.vue'),
@@ -76,6 +91,12 @@ const router = createRouter({
           name: 'todo',
           component: () => import('@/views/todo/index.vue'),
           meta: { title: 'menu.todo.title' }
+        },
+        {
+          path: '/repair',
+          name: 'repair',
+          component: () => import('@/views/repair/index.vue'),
+          meta: { title: 'menu.repair.title' }
         },
         {
           path: '/profile',
@@ -172,11 +193,12 @@ const router = createRouter({
  */
 router.beforeEach((to, _from, next) => {
   const token = getToken()
-  // 白名单页面（主页/登录/注册）
+  // 白名单页面（登录/注册）
   if (ROUTER_WHITE_LIST.includes(to.path)) {
-    // 已登录访问登录页 → 跳工作台
+    // 已登录访问登录页 → 按角色跳工作台
     if (token && to.path === LOGIN_URL) {
-      return next(HOME_URL)
+      const userStore = useUserStore()
+      return next(userStore.isAdmin ? '/admin/dashboard' : HOME_URL)
     }
     return next()
   }

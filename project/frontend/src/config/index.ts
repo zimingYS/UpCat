@@ -18,4 +18,4 @@ export const SVG_PREFIX: string = "icon-";
 export const DEFAULT_THEME: string = "#2992FF";
 
 // 路由白名单地址（无需登录即可访问）
-export const ROUTER_WHITE_LIST: string[] = ["/", "/login", "/register"];
+export const ROUTER_WHITE_LIST: string[] = ["/login", "/register"];

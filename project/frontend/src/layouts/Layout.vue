@@ -26,24 +26,18 @@
           <Language></Language>
           <Dark></Dark>
         </div>
-        <template v-if="!userStore.token">
-          <el-button text @click="router.push(LOGIN_URL)">{{ $t("menu.portal.navLogin") }}</el-button>
-          <el-button type="primary" round @click="router.push(REGISTER_URL)">{{ $t("menu.portal.navRegister") }}</el-button>
-        </template>
-        <template v-else>
-          <el-dropdown @command="handleUserCommand">
-            <div class="flex flex-items-center gap-6px cursor-pointer">
-              <el-avatar :size="28" :src="avatar" />
-              <span class="text-14px text-[--el-text-color-primary]">{{ userStore.loginName || "student" }}</span>
-            </div>
-            <template #dropdown>
-              <el-dropdown-menu>
-                <el-dropdown-item command="profile">{{ $t("menu.profile.title") }}</el-dropdown-item>
-                <el-dropdown-item command="logout" divided>{{ $t("menu.portal.navLogout") }}</el-dropdown-item>
-              </el-dropdown-menu>
-            </template>
-          </el-dropdown>
-        </template>
+        <el-dropdown @command="handleUserCommand">
+          <div class="flex flex-items-center gap-6px cursor-pointer">
+            <el-avatar :size="28" :src="avatar" />
+            <span class="text-14px text-[--el-text-color-primary]">{{ userStore.loginName || "student" }}</span>
+          </div>
+          <template #dropdown>
+            <el-dropdown-menu>
+              <el-dropdown-item command="profile">{{ $t("menu.profile.title") }}</el-dropdown-item>
+              <el-dropdown-item command="logout" divided>{{ $t("menu.portal.navLogout") }}</el-dropdown-item>
+            </el-dropdown-menu>
+          </template>
+        </el-dropdown>
       </div>
     </el-header>
 
@@ -84,11 +78,11 @@ import { useRouter, useRoute } from "vue-router";
 import { useI18n } from "vue-i18n";
 import {
   Fold, Expand, Search, Bell,
-  HomeFilled, OfficeBuilding, Document, ChatDotRound, Reading, Calendar, User
+  HomeFilled, OfficeBuilding, Document, ChatDotRound, Reading, Calendar, User, Tools, School, Message
 } from "@element-plus/icons-vue";
 import useGlobalStore from "@/stores/modules/global.ts";
 import useUserStore from "@/stores/modules/user.ts";
-import { LOGIN_URL, REGISTER_URL } from "@/config/index.ts";
+import { LOGIN_URL } from "@/config/index.ts";
 import logo from "@/assets/images/logo/logo.webp";
 import avatar from "@/assets/images/logo/logo.webp";
 import Dark from "@/layouts/components/Header/components/Dark.vue";
@@ -107,11 +101,14 @@ const { t } = useI18n();
 /** 菜单配置：path 对应路由，title 对应 i18n key */
 const menuList = computed(() => [
   { path: "/home", title: "menu.home.title", icon: HomeFilled },
+  { path: "/schedule", title: "menu.schedule.title", icon: School },
   { path: "/hall", title: "menu.hall.title", icon: OfficeBuilding },
   { path: "/mine", title: "menu.mine.title", icon: Document },
   { path: "/ai", title: "menu.ai.title", icon: ChatDotRound },
   { path: "/notice", title: "menu.notice.title", icon: Bell },
+  { path: "/notification", title: "menu.notification.title", icon: Message },
   { path: "/regulation", title: "menu.regulation.title", icon: Reading },
+  { path: "/repair", title: "menu.repair.title", icon: Tools },
   { path: "/todo", title: "menu.todo.title", icon: Calendar },
   { path: "/profile", title: "menu.profile.title", icon: User }
 ]);
