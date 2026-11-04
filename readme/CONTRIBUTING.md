@@ -88,10 +88,10 @@ PR 描述至少包含：
 
 - `Cargo.toml`、`Cargo.lock`、路由、共享 DTO 和 AppState 变更需先协调。
 - migration 编号由后端负责人分配；多人不能自行使用同一编号。
-- 前端不得私自改变接口字段，应先更新 `project/docs/api.md` 并与后端确认。
+- 前端不得私自改变接口字段，应先更新 `project/docs/plans/API接口契约.md` 并与后端确认。
 - 发生冲突先更新 `develop`，再 rebase/merge 到个人分支；不要用 `git push --force` 覆盖他人共享分支。
-- 不确定的业务规则写入 `project/docs/open-decisions.md`，不要自行假定。
+- 不确定的业务规则写入 `project/docs/plans/待确认事项与决策记录.md`，不要自行假定。
 
 ## 7. 完成定义
 
-任务完成必须满足 `project/docs/development-rules.md` 的 Definition of Done，并由测试员按验收标准检查。代码已写完但尚未集成、尚未测试或有阻塞问题时，不得标记 Done。
+任务完成必须满足 `project/docs/plans/开发规范.md` 的 Definition of Done，并由测试员按验收标准检查。代码已写完但尚未集成、尚未测试或有阻塞问题时，不得标记 Done。

@@ -9,35 +9,31 @@
 所有成员和编程 Agent 开始任务前，按以下顺序阅读：
 
 1. [`AGENTS.md`](./AGENTS.md)：Agent 执行任务时必须遵守的项目指令。
-2. [`../project/docs/设计方案.md`](../project/docs/设计方案.md)：产品定位、功能范围和总体设计。
-3. [`../project/docs/development-rules.md`](../project/docs/development-rules.md)：团队代码与协作规范。
-4. [`../project/docs/api.md`](../project/docs/api.md)：前后端接口契约。
-5. [`../project/docs/task-board.md`](../project/docs/task-board.md)：当前开发任务、负责人、依赖和验收标准。
+2. [`../project/docs/plans/文档体系总览.md`](../project/docs/plans/文档体系总览.md)：权威文档体系导航与阅读顺序。
+3. [`../project/docs/plans/总体设计方案.md`](../project/docs/plans/总体设计方案.md)：产品定位、功能范围和总体设计。
+4. [`../project/docs/plans/开发规范.md`](../project/docs/plans/开发规范.md)：团队代码与协作规范。
+5. [`../project/docs/plans/API接口契约.md`](../project/docs/plans/API接口契约.md)：前后端接口契约。
+6. [`../project/docs/plans/任务看板与开发路线.md`](../project/docs/plans/任务看板与开发路线.md)：当前开发任务、负责人、依赖和验收标准。
 
 ## 2. 文档目录
 
 | 文件 | 用途 | 主要维护人 |
 |---|---|---|
 | `AGENTS.md` | 编程 Agent 项目级指令 | 项目负责人 |
-| `project/docs/设计方案.md` | 产品需求与总体设计 | 项目负责人 |
-| `project/docs/api.md` | API 请求、响应、权限与错误契约 | 项目负责人，前端/测试评审 |
-| `project/docs/task-board.md` | 任务分解、开发路线与进度 | 项目负责人 |
-| `project/docs/development-rules.md` | Rust、Vue、数据库、Git 和代码质量规范 | 项目负责人 |
-| `project/docs/architecture.md` | 系统分层、依赖方向和核心数据流 | 项目负责人/后端 |
-| `project/docs/database.md` | 数据实体、关系、约束和迁移约定 | 后端负责人 |
-| `project/docs/deployment.md` | 本地开发、环境变量、构建与部署 | 后端负责人，前端协作 |
-| `project/docs/testing.md` | 测试策略、用例和质量门槛 | 测试员，开发者协作 |
-| `project/docs/demo-script.md` | 演示流程、测试账号准备和答辩提示 | PPT/文档/汇报负责人 |
-| `project/docs/codearts-evidence.md` | 华为云码道开发证据留存规范 | 全体成员，文档负责人汇总 |
-| `project/docs/open-decisions.md` | 待确认的技术与业务决策 | 项目负责人组织确认 |
+| `project/docs/文档清单.md` | 全仓库文档索引 | 项目负责人 |
+| `project/docs/plans/` | **权威文档体系**（设计/契约/规范/任务/测试/部署/演示，共 21 份，见 `plans/文档体系总览.md`） | 项目负责人 |
+| `project/docs/frontlog/` | 前端过程工作日志（历史归档，非权威） | 前端 |
+| `readme/` | 本目录：文档入口与协作指南 | 项目负责人 |
+| `codedao_proof/` | 码道开发过程证据（比赛材料，勿动） | 文档负责人 |
+| `.codeartsdoer/specs/` | AI 开发过程规格证据（比赛材料，勿动） | 全体成员 |
 
 ## 3. 文档冲突时的处理顺序
 
-- 产品范围冲突：以最新批准的《设计方案》为准。
-- API 字段、路径或状态冲突：以最新批准的 `api.md` 为准，但代码实现不一致时必须发起变更，不可私自偏离。
-- 代码风格和协作冲突：以 `development-rules.md` 为准。
-- 具体工作范围、负责人和优先级：以任务看板为准。
-- 新的技术决定：记录在 `open-decisions.md`，确认后同步修改受影响文档。
+- 产品范围冲突：以最新批准的《总体设计方案》为准。
+- API 字段、路径或状态冲突：以最新批准的《API 接口契约》为准，但代码实现不一致时必须发起变更，不可私自偏离。
+- 代码风格和协作冲突：以《开发规范》为准。
+- 具体工作范围、负责人和优先级：以任务看板与开发路线为准。
+- 新的技术决定：记录在《待确认事项与决策记录》，确认后同步修改受影响文档。
 
 任何文档变更都应通过 Git 提交和 PR 审核。不得只在聊天中改变约定而不更新仓库文档。
 

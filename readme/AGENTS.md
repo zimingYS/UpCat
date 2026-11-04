@@ -5,11 +5,12 @@
 ## 1. 开始任务前必须阅读
 
 1. `README.md`
-2. `project/docs/设计方案.md`
-3. `project/docs/development-rules.md`
-4. `project/docs/api.md`
-5. `project/docs/task-board.md`
-6. 与当前任务相关的 `project/docs/architecture.md`、`project/docs/database.md`、`project/docs/testing.md` 和 `project/docs/open-decisions.md`
+2. `project/docs/plans/文档体系总览.md`（权威文档体系导航）
+3. `project/docs/plans/总体设计方案.md`（产品、范围与技术总纲）
+4. `project/docs/plans/开发规范.md`
+5. `project/docs/plans/API接口契约.md`
+6. `project/docs/plans/任务看板与开发路线.md`
+7. 与当前任务相关的 `project/docs/plans/系统架构设计.md`、`project/docs/plans/数据库设计.md`、`project/docs/plans/测试计划与验收规范.md` 和 `project/docs/plans/待确认事项与决策记录.md`
 
 如果以上文件与当前代码不一致，先报告差异，不要擅自选择一个版本继续大规模修改。
 
@@ -33,7 +34,7 @@
 
 ## 4. 代码质量要求
 
-- 遵循 `project/docs/development-rules.md` 的命名、模块化、注释、错误处理和测试规范。
+- 遵循 `project/docs/plans/开发规范.md` 的命名、模块化、注释、错误处理和测试规范。
 - 不把大量无关逻辑堆在一个文件、函数、Handler 或 Vue 页面中。
 - 注释解释业务原因、非显然约束和复杂算法，不重复描述代码表面行为。
 - Rust 不得对可预期错误随意使用 `unwrap()`、`expect()` 或 `panic!()`。
@@ -44,7 +45,7 @@
 
 ## 5. API、数据库与安全
 
-- API 前缀为 `/api/v1`，路径、请求、响应、错误码以 `project/docs/api.md` 为准。
+- API 前缀为 `/api/v1`，路径、请求、响应、错误码以 `project/docs/plans/API接口契约.md` 为准。
 - API 变更前先更新契约，并通知前端和测试负责人。
 - 不将数据库实体直接作为所有公开 API 响应；使用请求/响应 DTO。
 - 不信任请求体或模型输出中的 `user_id`、角色、`school_id` 等身份字段；从服务端认证上下文获取身份和授权范围。

@@ -78,7 +78,7 @@ docker compose -f project/backend/database/compose.yaml -f deploy/compose.yaml u
 | 容器实测通过 | **已通过（2026-10-31，后端负责人，Docker 29.9.2）**：`compose up -d` 全栈 db/backend healthy、frontend up；后端直连/经 Nginx 反代/SPA 首页均 200；空卷启动迁移自动落地 7 张表；`BACKEND_PORT`/`FRONTEND_PORT` 端口覆盖实测通过；`cargo test --locked` 49 通过 |
 | 阻塞/未执行 | 镜像体积/缓存实测、端到端业务联调（课表/报修等业务未实现）、非 root/只读生产层生效验证、干净机器首次 clone、镜像仓库分发、多架构镜像 |
 
-> 未执行项不得报告为"已通过"。完整使用文档（新人配置、日常循环、故障排查）见 `../project/docs/deployment.md` V2.0。
+> 未执行项不得报告为"已通过"。完整使用文档（新人配置、日常循环、故障排查）见 `../project/docs/plans/环境配置与部署指南.md`。
 
 ## 待确认决策点（保持"待确认"，未擅自定稿）
 
@@ -93,7 +93,7 @@ C1 镜像命名/仓库；C2 对外端口；C4 前端静态托管方式；C5 是�
 ## 契约偏差提请（已处理）
 
 原提请：`deployment.md` §5/§9 与 `architecture.md` §3 关于"`compose.yaml` 为空占位、Dockerfile 尚未创建"的描述，以及 `.env.example` 中"尚未配置 proxy"等表述，已随本轮交付而过时。
-**处理结果（2026-10-31）**：`project/docs/deployment.md` 已由项目负责人修订至 V2.0，按实测结果重写（Docker 一键全栈、双 `.env` 配置、端口覆盖、日常开发循环、故障排查、逐项验证记录）；`architecture.md` §3 的同步修订待项目负责人确认后处理。
+**处理结果（2026-10-31）**：部署使用文档已由项目负责人按实测结果重写（后并入 plans/环境配置与部署指南.md），按实测结果重写（Docker 一键全栈、双 `.env` 配置、端口覆盖、日常开发循环、故障排查、逐项验证记录）；架构文档的同步修订已随 plans 体系落地。
 
 ## 本轮不做
 

@@ -18,4 +18,4 @@ npm run dev
 npm run build
 ```
 
-接口契约见 `project/docs/api.md`；开发规范见 `project/docs/development-rules.md`。
+接口契约见 `project/docs/plans/API接口契约.md`；开发规范见 `project/docs/plans/开发规范.md`。

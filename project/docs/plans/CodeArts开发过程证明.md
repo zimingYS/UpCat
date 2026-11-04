@@ -2,7 +2,7 @@
 
 > **定位**：开发过程证据材料，证明项目通过 CodeArts 真实开发。
 > **受众**：评审者。
-> **来源**：`docs/codearts-evidence.md`（全量整合）+ `docs/设计方案.md` 第 11.3 节。
+> **来源**：`docs/codearts-evidence.md`（全量整合）+ `docs/设计方案.md` 第 11.3 节（源文档已于 2026-11-04 并入 plans 体系）。
 
 ---
 

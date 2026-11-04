@@ -36,4 +36,4 @@ cargo run --bin seed_demo
 
 - 种子数据仅用于开发/演示，明确标识演示用途；生产环境不得使用演示账号。
 - 种子不通过 migrations 落库，仅经独立脚本装载。
-- 首次部署后应按部署说明修改初始口令（见 `project/docs/deployment.md`）。
+- 首次部署后应按部署说明修改初始口令（见 `project/docs/plans/环境配置与部署指南.md`）。

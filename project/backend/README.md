@@ -8,7 +8,7 @@
 
 - `lib.rs` 声明 `api`/`application`/`domain`/`infrastructure`/`worker`/`config`/`error`/`state`。
 - 配置加载与 fail-fast：`src/config.rs`（`DATABASE_URL` 必填，缺失时非 0 退出）。
-- 统一响应包络与错误模型：`src/error.rs`（对齐 `project/docs/api.md` 1.2/1.3/1.4；含 401/403）。
+- 统一响应包络与错误模型：`src/error.rs`（对齐 `project/docs/plans/API接口契约.md` 1.2/1.3/1.4；含 401/403）。
 - 共享状态与惰性连接池：`src/state.rs`、`src/infrastructure/database.rs`（`sqlx::migrate!("./migrations")`）。
 - 路由与中间件：`src/api/router.rs`、`src/api/middleware.rs`（`/api/v1` 前缀、`x-request-id`、TraceLayer、CORS 白名单、请求体上限、统一 404）。
 - 健康检查：`GET /api/v1/health`（200）、`GET /api/v1/health/database`（不可用 503）。
@@ -87,4 +87,4 @@ B2 其余业务表（BE08–BE12）；课程/日程、报修、知识库/文档�
 - **沙箱未启动**：Docker daemon 在本环境不可用，`0001`→`0002` 迁移真实执行与认证端到端验证（登录/撤销/过期）**阻塞/未执行**；相关用例以 `#[ignore]` 标注。降级验证（无库）已执行，**不代表真实服务通过**。
 - 无数据库环境：`/health` 200、`/health/database` 503、`/auth/login` 503；未携带或形态非法令牌访问受保护路由 401。
 - 未接入任何模型服务；`AI_*` 仅预留。
-- 契约提示：`project/docs/deployment.md` §5 与 `architecture.md` §3 关于 compose「空占位」的现状描述在沙箱文件补齐后已过时，须单独提请更新契约并评审（本轮未改 `project/docs/`）。
+- 契约提示：`project/docs/plans/环境配置与部署指南.md` 与 `plans/系统架构设计.md` 关于 compose「空占位」的现状描述在沙箱文件补齐后已过时，须单独提请更新契约并评审（本轮未改 docs）。
