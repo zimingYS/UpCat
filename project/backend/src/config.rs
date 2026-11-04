@@ -62,6 +62,9 @@ pub struct AppConfig {
     pub chunk_max_chars: usize,
     pub chunk_overlap_chars: usize,
     pub chunk_min_chars: usize,
+    /// 启动时自动装载演示初始数据（默认 `APP_ENV != "production"` 即开启）。
+    /// 生产环境按《数据库设计》§11 不使用演示账号，需显式开启。
+    pub seed_demo_on_start: bool,
     /// 全局请求体上限（MB），须不小于单文件上限。
     pub max_request_body_mb: u64,
 }
@@ -124,6 +127,7 @@ impl fmt::Debug for AppConfig {
             .field("chunk_max_chars", &self.chunk_max_chars)
             .field("chunk_overlap_chars", &self.chunk_overlap_chars)
             .field("chunk_min_chars", &self.chunk_min_chars)
+            .field("seed_demo_on_start", &self.seed_demo_on_start)
             .field("max_request_body_mb", &self.max_request_body_mb)
             .finish()
     }
@@ -171,6 +175,10 @@ impl AppConfig {
             "示例：postgres://user:pass@localhost:5432/campuslife",
         )?;
 
+        let app_env = optional(&get, "APP_ENV", "development");
+        // 演示初始数据：默认随开发环境启动装载；生产环境默认关闭（可显式覆盖）。
+        let seed_demo_on_start = parse_bool(&get, "SEED_DEMO_ON_START", app_env != "production")?;
+
         let max_document_size_mb = parse_number(&get, "MAX_DOCUMENT_SIZE_MB", 20u64)?;
         let chunk_max_chars = parse_ranged(&get, "CHUNK_MAX_CHARS", 1000usize, 300, 2000)?;
         let chunk_overlap_chars = parse_ranged(
@@ -200,7 +208,7 @@ impl AppConfig {
         }
 
         Ok(Self {
-            app_env: optional(&get, "APP_ENV", "development"),
+            app_env,
             app_host: optional(&get, "APP_HOST", "127.0.0.1"),
             app_port: parse_number(&get, "APP_PORT", 8080u16)?,
             rust_log: optional(&get, "RUST_LOG", "info,tower_http=info"),
@@ -294,6 +302,7 @@ impl AppConfig {
             chunk_max_chars,
             chunk_overlap_chars,
             chunk_min_chars,
+            seed_demo_on_start,
             max_request_body_mb,
         })
     }
@@ -467,6 +476,35 @@ mod tests {
         assert_eq!(config.chunk_overlap_chars, 150);
         assert_eq!(config.chunk_min_chars, 50);
         assert_eq!(config.max_request_body_mb, 25);
+        // 演示初始数据：开发环境默认开启。
+        assert!(config.seed_demo_on_start);
+    }
+
+    #[test]
+    fn seed_demo_disabled_in_production() {
+        let config = load(&[("DATABASE_URL", FAKE_URL), ("APP_ENV", "production")]).unwrap();
+        assert_eq!(config.app_env, "production");
+        assert!(!config.seed_demo_on_start);
+    }
+
+    #[test]
+    fn seed_demo_flag_overrides_env_default() {
+        // 生产环境显式开启（比赛演示部署场景）。
+        let config = load(&[
+            ("DATABASE_URL", FAKE_URL),
+            ("APP_ENV", "production"),
+            ("SEED_DEMO_ON_START", "true"),
+        ])
+        .unwrap();
+        assert!(config.seed_demo_on_start);
+        // 开发环境显式关闭（对接共享库时避免重复装载）。
+        let config = load(&[
+            ("DATABASE_URL", FAKE_URL),
+            ("APP_ENV", "development"),
+            ("SEED_DEMO_ON_START", "false"),
+        ])
+        .unwrap();
+        assert!(!config.seed_demo_on_start);
     }
 
     #[test]

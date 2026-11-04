@@ -43,3 +43,7 @@ __screenshots__/
 # Vite
 *.timestamp-*-*.mjs
 project/backend/target
+
+# 数据库快照（含口令哈希/令牌指纹，仅内部传递，禁止提交）
+project/backend/test-data/snapshots/
+*.dump

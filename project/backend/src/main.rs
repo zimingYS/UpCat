@@ -7,6 +7,8 @@ use tracing_subscriber::EnvFilter;
 use backend::api::router::build_router;
 use backend::config::AppConfig;
 use backend::infrastructure::database;
+use backend::infrastructure::password::Argon2PasswordHasher;
+use backend::seed::seed_demo;
 use backend::state::AppState;
 use backend::worker::ingestion::IngestionWorker;
 
@@ -25,13 +27,16 @@ async fn main() -> ExitCode {
     let state = AppState::new(config);
 
     match state.db.as_ref() {
-        Some(pool) => match database::run_migrations(pool).await {
-            Ok(()) => tracing::info!("数据库迁移检查完成"),
-            Err(err) => {
-                // 迁移失败记录原因并继续启动，健康检查会如实反映数据库状态。
-                tracing::warn!(error = %err, "数据库迁移失败或数据库不可用，继续启动");
+        Some(pool) => {
+            match database::run_migrations(pool).await {
+                Ok(()) => tracing::info!("数据库迁移检查完成"),
+                Err(err) => {
+                    // 迁移失败记录原因并继续启动，健康检查会如实反映数据库状态。
+                    tracing::warn!(error = %err, "数据库迁移失败或数据库不可用，继续启动");
+                }
             }
-        },
+            maybe_seed_demo(&state, pool).await;
+        }
         None => tracing::warn!("未初始化数据库连接池，跳过迁移"),
     }
 
@@ -74,6 +79,27 @@ async fn main() -> ExitCode {
     }
 
     ExitCode::SUCCESS
+}
+
+/// 按 `SEED_DEMO_ON_START` 开关装载演示初始数据（幂等；失败仅告警不阻断启动）。
+async fn maybe_seed_demo(state: &AppState, pool: &sqlx::PgPool) {
+    if !state.config.seed_demo_on_start {
+        return;
+    }
+    let hasher = Argon2PasswordHasher::from_config(&state.config);
+    match seed_demo(pool, &hasher).await {
+        Ok(summary) => tracing::info!(
+            school = %summary.school_name,
+            courses = summary.courses,
+            categories = summary.categories,
+            ticket_no = %summary.ticket_no,
+            "演示初始数据装载完成（SEED_DEMO_ON_START=true，幂等）"
+        ),
+        Err(err) => tracing::warn!(
+            error = %err,
+            "演示初始数据装载失败（不影响启动；可手动执行 cargo run --bin seed_demo 重试）"
+        ),
+    }
 }
 
 /// 等待 `Ctrl+C` 或 `SIGTERM`，然后通知 Worker 停止领取。
