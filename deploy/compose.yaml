@@ -46,6 +46,10 @@ services:
     build:
       context: ../project/frontend
       dockerfile: ../../deploy/Dockerfile.frontend
+      args:
+        # Vite 构建期注入（.env.* 被 .dockerignore 排除，不随上下文进镜像）
+        VITE_WEB_TITLE: "校智通 · 校园规章与办事智能助手"
+        VITE_WEB_BASE_API: "/api/v1"
     image: campuslife-frontend:0.1.0
     container_name: campuslife-frontend
     restart: unless-stopped

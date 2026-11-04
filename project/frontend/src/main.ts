@@ -36,8 +36,11 @@ app.use(ElementPlus, { locale: zhCn });
 for (const [key, component] of Object.entries(ElementPlusIconsVue)) {
   app.component(key, component);
 }
-app.use(router);
+// pinia 必须先于 router 安装：vue-router 在 app.use(router) 时同步触发初始导航，
+// 路由 redirect/守卫里的 useUserStore() 需要已激活的 pinia，否则 prod 构建下
+// 直接抛 "Cannot read properties of undefined (reading '_s')" 中断 main.ts，应用永远无法挂载。
 app.use(pinia);
+app.use(router);
 app.use(I18n);
 app.use(GlobalComponents);
 app.use(GlobalDirectives);

@@ -14,12 +14,34 @@
 import axios, { type AxiosInstance, type AxiosRequestConfig, type InternalAxiosRequestConfig } from "axios";
 import { ElMessage } from "element-plus";
 import { getToken } from "@/utils/storage.ts";
-import { LOGIN_URL, REGISTER_URL } from "@/config/index.ts";
+import useUserStore from "@/stores/modules/user.ts";
+import { CACHE_PREFIX, LOGIN_URL, REGISTER_URL } from "@/config/index.ts";
 
 const service: AxiosInstance = axios.create({
   baseURL: import.meta.env.VITE_WEB_BASE_API || "/api/v1",
   timeout: 15000
 });
+
+/** 401 跳转去重：并发多个请求同时 401 时只触发一次整页跳转 */
+let redirectingToLogin = false;
+
+/**
+ * 登录态失效时清理本地登录态（pinia store + 持久化 localStorage 双清）。
+ * 不清 token 会形成死循环：路由守卫见 token 把 /login 弹回工作台 →
+ * 工作台接口 401 → 拦截器又跳 /login → 守卫再弹回 …… 无限重定向。
+ */
+const clearAuthState = (): void => {
+  try {
+    useUserStore().resetUser();
+  } catch {
+    // pinia 未激活时退化为仅清 localStorage
+  }
+  try {
+    window.localStorage.removeItem(CACHE_PREFIX + "user");
+  } catch {
+    // ignore
+  }
+};
 
 /** 请求拦截器：携带 token */
 service.interceptors.request.use(
@@ -61,10 +83,13 @@ service.interceptors.response.use(
       if (status === 0 || status === 502 || status === 503 || status === 504) {
         msg = message || "后端服务未启动或不可达，请确认 Rust 后端已运行";
       } else if (status === 401) {
-        // 登录态失效：仅当不在登录/注册页时才跳转，避免登录失败时打断表单。
+        // 登录态失效：先清本地登录态再跳转，避免「守卫弹回工作台 → 401 → 又跳登录」死循环。
+        // 仅当不在登录/注册页时才跳转，避免登录失败时打断表单。
         msg = message || "登录已过期，请重新登录";
+        clearAuthState();
         const path = window.location.pathname;
-        if (path !== LOGIN_URL && path !== REGISTER_URL) {
+        if (path !== LOGIN_URL && path !== REGISTER_URL && !redirectingToLogin) {
+          redirectingToLogin = true;
           window.location.href = `${LOGIN_URL}?redirect=${encodeURIComponent(path)}`;
         }
       } else {

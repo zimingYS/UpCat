@@ -39,7 +39,7 @@ export default defineConfig(({ mode }) => {
       proxy: {
         // 保留 /api/v1 前缀原样转发到后端（后端路由即 /api/v1/*）
         [env.VITE_WEB_BASE_API || '/api/v1']: {
-          target: env.VITE_SERVER || 'http://127.0.0.1:8080',
+          target: env.VITE_SERVER || 'http://localhost:8080',
           changeOrigin: true
         }
       }

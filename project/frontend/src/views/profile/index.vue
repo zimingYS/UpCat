@@ -3,12 +3,12 @@
     <!-- 用户信息卡片 -->
     <el-card shadow="never" class="profile-card" v-loading="loading">
       <div class="flex flex-items-center gap-24px flex-wrap-wrap">
-        <el-avatar :size="72" :src="profile.avatar">{{ profile.name?.charAt(0) }}</el-avatar>
+        <el-avatar :size="72">{{ profile.display_name?.charAt(0) }}</el-avatar>
         <div class="flex-1">
-          <h2 class="profile-name">{{ profile.name }}</h2>
+          <h2 class="profile-name">{{ profile.display_name }}</h2>
           <div class="flex flex-wrap-wrap gap-24px m-t-8px">
             <span class="profile-meta">学号：{{ profile.student_no }}</span>
-            <span class="profile-meta">{{ profile.school }}</span>
+            <span class="profile-meta">{{ schoolName }}</span>
             <span class="profile-meta">{{ profile.college }}</span>
             <span class="profile-meta">{{ profile.major }}</span>
             <span class="profile-meta">{{ profile.grade }}</span>
@@ -32,12 +32,6 @@
           >
             <el-form-item label="昵称" prop="nickname">
               <el-input v-model="form.nickname" placeholder="请输入昵称" />
-            </el-form-item>
-            <el-form-item label="手机" prop="phone">
-              <el-input v-model="form.phone" placeholder="请输入手机号" />
-            </el-form-item>
-            <el-form-item label="邮箱" prop="email">
-              <el-input v-model="form.email" placeholder="请输入邮箱" />
             </el-form-item>
             <el-form-item>
               <el-button type="primary" :loading="saving" @click="handleSave">保存</el-button>
@@ -122,6 +116,7 @@ import {
   type ChatSession,
   type FeedbackItem
 } from "@/api/profile/index.ts";
+import { getDashboardApi } from "@/api/home/index.ts";
 
 const loading = ref(false);
 const tabLoading = ref(false);
@@ -130,24 +125,23 @@ const activeTab = ref("info");
 
 const profile = reactive<UserProfile>({
   id: "",
-  avatar: "",
-  name: "",
+  username: "",
+  display_name: "",
   student_no: "",
-  school: "",
+  school_id: "",
+  campus_id: "",
   college: "",
   major: "",
   grade: "",
-  nickname: "",
-  phone: "",
-  email: ""
+  roles: []
 });
+/** 学校名不在 /me 响应中，由 /me/dashboard 的 profile.school_name 提供 */
+const schoolName = ref("");
 
-const form = reactive({ nickname: "", phone: "", email: "" });
+const form = reactive({ nickname: "" });
 const formRef = ref<FormInstance>();
 const rules: FormRules = {
-  nickname: [{ required: true, message: "请输入昵称", trigger: "blur" }],
-  phone: [{ pattern: /^1\d{10}$|^\d{3}\*+\d+$/, message: "请输入正确的手机号", trigger: "blur" }],
-  email: [{ type: "email", message: "请输入正确的邮箱", trigger: "blur" }]
+  nickname: [{ required: true, message: "请输入昵称", trigger: "blur" }]
 };
 
 const courses = ref<MyCourse[]>([]);
@@ -170,11 +164,10 @@ const feedbackRatingType = (r: string): "success" | "warning" | "danger" => {
 const loadProfile = async () => {
   loading.value = true;
   try {
-    const p = await getProfileApi();
+    const [p, d] = await Promise.all([getProfileApi(), getDashboardApi()]);
     Object.assign(profile, p);
-    form.nickname = p.nickname;
-    form.phone = p.phone;
-    form.email = p.email;
+    schoolName.value = d.profile?.school_name ?? "";
+    form.nickname = p.display_name;
   } catch (e: unknown) {
     ElMessage.error((e instanceof Error && e.message) || "加载资料失败");
   } finally {
@@ -202,10 +195,9 @@ const handleSave = async () => {
     if (!valid) return;
     saving.value = true;
     try {
-      await updateProfileApi({ nickname: form.nickname, phone: form.phone, email: form.email });
-      profile.nickname = form.nickname;
-      profile.phone = form.phone;
-      profile.email = form.email;
+      // 后端 PATCH /me 未实现（显式 404）；手机/邮箱字段后端无对应模型，暂不提交
+      await updateProfileApi({ display_name: form.nickname });
+      profile.display_name = form.nickname;
       ElMessage.success("保存成功");
     } catch (e: unknown) {
       ElMessage.error((e instanceof Error && e.message) || "保存失败");

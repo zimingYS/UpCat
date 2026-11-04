@@ -22,37 +22,25 @@
         <el-tab-pane :label="t('menu.schedule.today')" name="today">
           <div v-loading="loading" class="schedule-today">
             <div class="schedule-date">{{ todayLabel }}</div>
-            <el-empty v-if="!todayCourses.length && !todayEvents.length" :description="t('menu.schedule.empty')" />
-            <template v-else>
-              <div v-if="todayCourses.length" class="schedule-section">
-                <div class="schedule-section-title">{{ t("menu.schedule.courses") }}</div>
-                <div
-                  v-for="c in todayCourses"
-                  :key="c.id"
-                  class="course-card"
-                  :style="{ borderLeftColor: c.color || 'var(--el-color-primary)' }"
-                >
-                  <div class="course-card-header">
-                    <span class="course-title">{{ c.title }}</span>
-                    <el-tag size="small" effect="light">{{ periodText(c.start_period, c.end_period) }}</el-tag>
-                  </div>
-                  <div class="course-card-meta">
-                    <span><el-icon><Location /></el-icon>{{ c.location }}</span>
-                    <span><el-icon><User /></el-icon>{{ c.teacher }}</span>
-                  </div>
+            <el-empty v-if="!todayCourses.length" :description="t('menu.schedule.empty')" />
+            <div v-else class="schedule-section">
+              <div class="schedule-section-title">{{ t("menu.schedule.courses") }}</div>
+              <div
+                v-for="c in todayCourses"
+                :key="c.id"
+                class="course-card"
+                :style="{ borderLeftColor: 'var(--el-color-primary)' }"
+              >
+                <div class="course-card-header">
+                  <span class="course-title">{{ c.course_name }}</span>
+                  <el-tag size="small" effect="light">{{ periodText(c.start_section, c.end_section) }}</el-tag>
+                </div>
+                <div class="course-card-meta">
+                  <span><el-icon><Location /></el-icon>{{ c.classroom || "—" }}</span>
+                  <span><el-icon><User /></el-icon>{{ c.teacher || "—" }}</span>
                 </div>
               </div>
-              <div v-if="todayEvents.length" class="schedule-section">
-                <div class="schedule-section-title">{{ t("menu.schedule.events") }}</div>
-                <div v-for="e in todayEvents" :key="e.id" class="event-card">
-                  <div class="event-title">{{ e.title }}</div>
-                  <div class="event-meta">
-                    <span><el-icon><Clock /></el-icon>{{ formatTime(e.start_at) }} - {{ formatTime(e.end_at) }}</span>
-                    <span v-if="e.location"><el-icon><Location /></el-icon>{{ e.location }}</span>
-                  </div>
-                </div>
-              </div>
-            </template>
+            </div>
           </div>
         </el-tab-pane>
 
@@ -60,27 +48,27 @@
         <el-tab-pane :label="t('menu.schedule.week')" name="week">
           <div v-loading="loading" class="schedule-week">
             <div class="flex flex-items-center flex-justify-center gap-12px m-b-16px">
-              <el-button :icon="ArrowLeft" text :disabled="weekLoading" @click="changeWeek(-1)" />
-              <span class="week-label">{{ t("menu.schedule.weekNum", { n: weekData?.week ?? 1 }) }}</span>
-              <el-button :icon="ArrowRight" text :disabled="weekLoading" @click="changeWeek(1)" />
+              <el-button :icon="ArrowLeft" text :disabled="weekLoading" @click="changeWeek(-7)" />
+              <span class="week-label">{{ t("menu.schedule.weekNum", { n: weekData?.teaching_week ?? 1 }) }}</span>
+              <el-button :icon="ArrowRight" text :disabled="weekLoading" @click="changeWeek(7)" />
             </div>
-            <el-empty v-if="!weekCourses.length && !weekEvents.length" :description="t('menu.schedule.empty')" />
+            <el-empty v-if="!weekCourses.length" :description="t('menu.schedule.empty')" />
             <el-row v-else :gutter="12">
               <el-col v-for="d in 7" :key="d" :xs="24" :sm="12" :md="8" :lg="6" :xl="6">
                 <div class="week-day-col">
-                  <div class="week-day-header">{{ weekdayText(d - 1) }}</div>
+                  <div class="week-day-header">{{ weekdayText(d) }}</div>
                   <div class="week-day-body">
                     <div
-                      v-for="c in coursesByDay(d - 1)"
+                      v-for="c in coursesByDay(d)"
                       :key="c.id"
                       class="week-course-card"
-                      :style="{ borderLeftColor: c.color || 'var(--el-color-primary)' }"
+                      :style="{ borderLeftColor: 'var(--el-color-primary)' }"
                     >
-                      <div class="week-course-title">{{ c.title }}</div>
-                      <div class="week-course-period">{{ periodText(c.start_period, c.end_period) }}</div>
-                      <div class="week-course-meta">@{{ c.location }}</div>
+                      <div class="week-course-title">{{ c.course_name }}</div>
+                      <div class="week-course-period">{{ periodText(c.start_section, c.end_section) }}</div>
+                      <div class="week-course-meta">@{{ c.classroom || "—" }}</div>
                     </div>
-                    <div v-if="!coursesByDay(d - 1).length" class="week-day-empty">{{ t("menu.schedule.noCourse") }}</div>
+                    <div v-if="!coursesByDay(d).length" class="week-day-empty">{{ t("menu.schedule.noCourse") }}</div>
                   </div>
                 </div>
               </el-col>
@@ -96,13 +84,12 @@
 import { ref, computed, onMounted } from "vue";
 import { useI18n } from "vue-i18n";
 import { ElMessage } from "element-plus";
-import { Upload, Refresh, Location, User, Clock, ArrowLeft, ArrowRight } from "@element-plus/icons-vue";
+import { Upload, Refresh, Location, User, ArrowLeft, ArrowRight } from "@element-plus/icons-vue";
 import {
   getTodayScheduleApi,
   getWeekScheduleApi,
   importScheduleApi,
   type CourseItem,
-  type ScheduleEvent,
   type TodayScheduleResult,
   type WeekScheduleResult
 } from "@/api/schedule.ts";
@@ -114,12 +101,11 @@ const weekLoading = ref<boolean>(false);
 
 const todayData = ref<TodayScheduleResult | null>(null);
 const weekData = ref<WeekScheduleResult | null>(null);
-const currentWeek = ref<number>(1);
+/** 周视图当前周一日期（YYYY-MM-DD）；null 表示本周（由后端默认） */
+const weekStart = ref<string | null>(null);
 
 const todayCourses = computed<CourseItem[]>(() => todayData.value?.courses ?? []);
-const todayEvents = computed<ScheduleEvent[]>(() => todayData.value?.events ?? []);
 const weekCourses = computed<CourseItem[]>(() => weekData.value?.courses ?? []);
-const weekEvents = computed<ScheduleEvent[]>(() => weekData.value?.events ?? []);
 
 const todayLabel = computed<string>(() => {
   const d = todayData.value?.date;
@@ -132,21 +118,15 @@ const periodText = (start: number, end: number): string => {
   return start === end ? `第${start}节` : `第${start}-${end}节`;
 };
 
-/** 周几文本 */
+/** 周几文本（后端 weekday 1-7，1 为周一） */
 const weekdayText = (day: number): string => {
-  const names = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"];
+  const names = ["", "周一", "周二", "周三", "周四", "周五", "周六", "周日"];
   return names[day] ?? "";
-};
-
-/** 格式化时间 */
-const formatTime = (s: string): string => {
-  if (!s) return "";
-  return new Date(s).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" });
 };
 
 /** 按天筛选课程 */
 const coursesByDay = (day: number): CourseItem[] => {
-  return weekCourses.value.filter(c => c.weekday === day);
+  return weekCourses.value.filter((c) => c.weekday === day);
 };
 
 /** 加载今日 */
@@ -167,7 +147,9 @@ const loadWeek = async () => {
   weekLoading.value = true;
   loading.value = true;
   try {
-    weekData.value = await getWeekScheduleApi({ week: currentWeek.value });
+    weekData.value = await getWeekScheduleApi(
+      weekStart.value ? { week_start: weekStart.value! } : undefined
+    );
   } catch {
     ElMessage.error(t("menu.schedule.loadFail"));
     weekData.value = null;
@@ -177,9 +159,12 @@ const loadWeek = async () => {
   }
 };
 
-/** 切换周 */
-const changeWeek = (delta: number): void => {
-  currentWeek.value = Math.max(1, currentWeek.value + delta);
+/** 切换周（按周一日期前后偏移天数） */
+const changeWeek = (deltaDays: number): void => {
+  const base = weekData.value?.week_start ?? weekStart.value;
+  const d = base ? new Date(base) : new Date();
+  d.setDate(d.getDate() + deltaDays);
+  weekStart.value = d.toISOString().slice(0, 10);
   loadWeek();
 };
 
@@ -189,7 +174,7 @@ const loadData = (): void => {
   else loadWeek();
 };
 
-/** 导入课表 */
+/** 导入课表（后端 /schedule/import 未实现，调用将返回 404） */
 const handleImport = (file: File): boolean => {
   const reader = new FileReader();
   reader.onload = async () => {
@@ -244,28 +229,6 @@ onMounted(() => loadToday());
   font-size: 14px;
 }
 .course-card-meta {
-  display: flex;
-  gap: 16px;
-  font-size: 12px;
-  color: var(--el-text-color-secondary);
-  span {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-  }
-}
-.event-card {
-  padding: 10px 16px;
-  background: var(--el-fill-color-lighter);
-  border-radius: 6px;
-  margin-bottom: 8px;
-}
-.event-title {
-  font-weight: 600;
-  font-size: 13px;
-  margin-bottom: 4px;
-}
-.event-meta {
   display: flex;
   gap: 16px;
   font-size: 12px;

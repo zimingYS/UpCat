@@ -12,6 +12,14 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
 
+# 构建期环境变量：Vite 8 对 index.html 的 %VITE_*% 占位符做构建期替换，
+# 取值来源为进程环境 + .env 文件；.dockerignore 排除 .env.*，故经 ARG 显式注入。
+# 置于 npm ci 之后：依赖层缓存不受构建参数变化影响。
+ARG VITE_WEB_TITLE=校智通 · 校园规章与办事智能助手
+ARG VITE_WEB_BASE_API=/api/v1
+ENV VITE_WEB_TITLE=$VITE_WEB_TITLE
+ENV VITE_WEB_BASE_API=$VITE_WEB_BASE_API
+
 COPY . .
 RUN npm run build
 

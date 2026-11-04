@@ -33,8 +33,8 @@
           <div v-else>
             <div v-for="c in schedule" :key="c.id" class="home-schedule">
               <div class="flex-1 overflow-hidden">
-                <div class="home-schedule-name">{{ c.name }}</div>
-                <div class="home-schedule-meta">{{ c.periods }} · {{ c.classroom }} · {{ c.teacher }}</div>
+                <div class="home-schedule-name">{{ c.course_name }}</div>
+                <div class="home-schedule-meta">第{{ c.start_section }}-{{ c.end_section }}节 · {{ c.classroom || "—" }} · {{ c.teacher || "—" }}</div>
               </div>
               <el-tag size="small" type="info" effect="light">{{ c.start_time }}-{{ c.end_time }}</el-tag>
             </div>
@@ -116,15 +116,10 @@ import { ElMessage } from "element-plus";
 import { ChatDotRound, Calendar, Tools, OfficeBuilding } from "@element-plus/icons-vue";
 import useUserStore from "@/stores/modules/user.ts";
 import {
+  getDashboardApi,
   getWelcomeInfoApi,
-  getTodayScheduleApi,
-  getTodoCountApi,
-  getRepairOverviewApi,
-  getLatestNoticesApi,
   type ScheduleCourse,
-  type TodoCount,
-  type RepairOverview,
-  type NoticeItem,
+  type DashboardData,
   type WelcomeInfo
 } from "@/api/home/index.ts";
 
@@ -134,32 +129,29 @@ const router = useRouter();
 const loading = ref(false);
 const welcome = reactive<WelcomeInfo>({ date: "", semester: "", week: "" });
 const schedule = ref<ScheduleCourse[]>([]);
-const todoCount = reactive<TodoCount>({ checklist_pending: 0, ticket_pending_confirm: 0 });
-const repair = reactive<RepairOverview>({ pending: 0, processing: 0, wait_confirm: 0 });
-const notices = ref<NoticeItem[]>([]);
+const todoCount = reactive({ checklist_pending: 0, ticket_pending_confirm: 0 });
+const repair = reactive({ pending: 0, processing: 0, wait_confirm: 0 });
+/** 公告模块未实现，后端 recent_announcements 固定为空数组，保持空状态展示 */
+const notices = ref<Array<{ id: string; title: string; published_at: string }>>([]);
 
 const quickEntries = [
   { key: "ai", label: "AI顾问", icon: ChatDotRound, action: () => router.push("/hall") },
   { key: "schedule", label: "查课表", icon: Calendar, action: () => router.push("/profile") },
-  { key: "repair", label: "我要报修", icon: Tools, action: () => router.push("/hall") },
+  { key: "repair", label: "我要报修", icon: Tools, action: () => router.push("/repair") },
   { key: "hall", label: "办事大厅", icon: OfficeBuilding, action: () => router.push("/hall") }
 ];
 
 const loadData = async () => {
   loading.value = true;
   try {
-    const [w, s, t, r, n] = await Promise.all([
-      getWelcomeInfoApi(),
-      getTodayScheduleApi(),
-      getTodoCountApi(),
-      getRepairOverviewApi(),
-      getLatestNoticesApi()
-    ]);
+    const [w, d] = await Promise.all([getWelcomeInfoApi(), getDashboardApi()]);
     Object.assign(welcome, w);
-    schedule.value = s;
-    Object.assign(todoCount, t);
-    Object.assign(repair, r);
-    notices.value = n;
+    schedule.value = d.today_schedule ?? [];
+    todoCount.checklist_pending = d.todo_summary?.incomplete_checklist_items ?? 0;
+    todoCount.ticket_pending_confirm = d.repair_summary?.pending_confirmation ?? 0;
+    repair.pending = d.repair_summary?.submitted ?? 0;
+    repair.processing = d.repair_summary?.processing ?? 0;
+    repair.wait_confirm = d.repair_summary?.pending_confirmation ?? 0;
   } catch (e: unknown) {
     ElMessage.error((e instanceof Error && e.message) || "加载首页数据失败");
   } finally {

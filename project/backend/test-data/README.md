@@ -7,9 +7,9 @@
 
 | 用户名 | 角色 | 授权范围 | 说明 |
 |---|---|---|---|
-| `demo_student` | `student` | `self` | 演示学生，绑定演示大学，学号 `2024DEMO001` |
-| `demo_service_admin` | `service_admin` | `global` | 演示校园服务管理员 |
-| `demo_knowledge_admin` | `knowledge_admin` | `global` | 演示知识库管理员 |
+| `demostudent` | `student` | `self` | 演示学生，绑定演示大学，学号 `2024DEMO001` |
+| `demoserviceadmin` | `service_admin` | `global` | 演示校园服务管理员 |
+| `demoknowledgeadmin` | `knowledge_admin` | `global` | 演示知识库管理员 |
 
 - **初始密码（三个账号相同）**：`Demo@2026`
 - 口令以 Argon2id 哈希落库（复用 `Argon2PasswordHasher::from_config`，参数与注册/登录完全一致），**不存明文**。

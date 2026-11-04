@@ -58,7 +58,9 @@
         <el-card shadow="never">
           <el-table :data="ticketList" stripe border :loading="listLoading">
             <el-table-column prop="ticket_no" label="工单号" width="160" />
-            <el-table-column prop="category_name" label="分类" width="120" />
+            <el-table-column label="分类" width="120">
+              <template #default="{ row }">{{ categoryNameOf(row.category_id) }}</template>
+            </el-table-column>
             <el-table-column label="位置" min-width="180" show-overflow-tooltip>
               <template #default="{ row }">{{ row.building }} {{ row.room }} {{ row.location_detail }}</template>
             </el-table-column>
@@ -95,7 +97,7 @@
     <el-dialog v-model="detailVisible" title="工单详情" width="640px">
       <el-descriptions v-if="currentTicket" :column="2" border>
         <el-descriptions-item label="工单号">{{ currentTicket.ticket_no }}</el-descriptions-item>
-        <el-descriptions-item label="分类">{{ currentTicket.category_name }}</el-descriptions-item>
+        <el-descriptions-item label="分类">{{ categoryNameOf(currentTicket.category_id) }}</el-descriptions-item>
         <el-descriptions-item label="楼栋">{{ currentTicket.building }}</el-descriptions-item>
         <el-descriptions-item label="房间">{{ currentTicket.room }}</el-descriptions-item>
         <el-descriptions-item label="位置详情" :span="2">{{ currentTicket.location_detail }}</el-descriptions-item>
@@ -108,9 +110,9 @@
 
       <el-divider content-position="left">流转历史</el-divider>
       <el-timeline v-if="events.length">
-        <el-timeline-item v-for="e in events" :key="e.id" :timestamp="e.created_at" :type="e.to_status === 'completed' ? 'success' : 'primary'">
-          <div class="font-600">{{ statusMap[e.to_status as RepairStatus]?.label || e.to_status }}</div>
-          <div class="text-12px text-[--el-text-color-secondary]">{{ e.operator }} · {{ e.remark || "—" }}</div>
+        <el-timeline-item v-for="e in events" :key="e.id" :timestamp="e.created_at" :type="e.new_status === 'completed' ? 'success' : 'primary'">
+          <div class="font-600">{{ statusMap[e.new_status as RepairStatus]?.label || e.new_status }}</div>
+          <div class="text-12px text-[--el-text-color-secondary]">{{ e.operator_id }} · {{ e.remark || "—" }}</div>
         </el-timeline-item>
       </el-timeline>
       <el-empty v-else description="暂无流转记录" />
@@ -164,11 +166,15 @@ const loadCategories = async () => {
   if (categories.value.length) return;
   try {
     const res = await repairApi.categories();
-    categories.value = res as unknown as RepairCategory[];
+    categories.value = res.items || [];
   } catch {
     ElMessage.warning("报修分类加载失败，请检查后端服务");
   }
 };
+
+/** 后端列表/详情均只返回 category_id，分类名由已加载分类列表解析 */
+const categoryNameOf = (categoryId: string) =>
+  categories.value.find((c) => c.id === categoryId)?.name || "—";
 
 const handleSubmit = async () => {
   if (!formRef.value) return;
@@ -224,7 +230,7 @@ const openDetail = async (row: RepairTicket) => {
   events.value = [];
   try {
     const res = await repairApi.events(row.id);
-    events.value = res as unknown as RepairEvent[];
+    events.value = res.items || [];
   } catch {
     ElMessage.warning("流转历史加载失败");
   }

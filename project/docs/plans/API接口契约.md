@@ -216,7 +216,7 @@
 
 ```json
 {
-  "username": "demo_student",
+  "username": "demostudent",
   "password": "用户输入的密码",
   "code_key": "uuid",
   "security_code": "A2B3"
@@ -239,7 +239,7 @@
     "expires_at": "2026-10-30T14:00:00Z",
     "user": {
       "id": "uuid",
-      "username": "demo_student",
+      "username": "demostudent",
       "display_name": "演示学生",
       "roles": ["student"],
       "school_id": "uuid",
@@ -269,7 +269,7 @@
 ```json
 {
   "id": "uuid",
-  "username": "demo_student",
+  "username": "demostudent",
   "display_name": "演示学生",
   "student_no": "可选演示学号",
   "school_id": "uuid",
@@ -326,7 +326,7 @@
 
 ```json
 {
-  "username": "demo_student",
+  "username": "demostudent",
   "password": "用户输入的密码",
   "code_key": "uuid",
   "security_code": "A2B3"
@@ -344,7 +344,7 @@
 {
   "code": 201,
   "message": "注册成功",
-  "data": { "id": "uuid", "username": "demo_student" },
+  "data": { "id": "uuid", "username": "demostudent" },
   "request_id": "req_8f0f1e91-43c7-4d1b-9e89-2aa18d9a9b11"
 }
 ```
