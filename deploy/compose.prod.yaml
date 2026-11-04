@@ -40,4 +40,5 @@ services:
 
   # 生产：数据库端口不映射到宿主机（仅内网可达）
   db:
-    ports: !reset []
+    ports: !override
+      - "127.0.0.1:15432:5432"
