@@ -1,17 +1,19 @@
 //! 路由装配与公共中间件。
 
 use axum::Router;
-use axum::extract::Extension;
-use axum::http::{HeaderValue, Method, header};
-use axum::routing::{get, patch, post};
+use axum::extract::{Extension, Request};
+use axum::http::{HeaderValue, Method, StatusCode, header};
+use axum::middleware::Next;
+use axum::response::{IntoResponse, Response};
+use axum::routing::{delete, get, patch, post};
 use tower_http::cors::{AllowOrigin, CorsLayer};
 use tower_http::limit::RequestBodyLimitLayer;
 use tower_http::trace::TraceLayer;
 
 use crate::api::auth_middleware::auth_guard;
 use crate::api::middleware::request_id;
-use crate::api::{auth, dashboard, health, repair, schedule};
-use crate::error::{ApiError, AppError, RequestId};
+use crate::api::{auth, dashboard, health, knowledge, repair, schedule};
+use crate::error::{ApiError, AppError, ErrorCode, RequestId};
 use crate::state::AppState;
 
 /// 装配应用路由：`/api/v1` 前缀 + 统一 404 + request_id/日志/CORS/请求体限制。
@@ -20,7 +22,7 @@ use crate::state::AppState;
 /// （`route_layer`），避免误伤公开路由；未显式标公开的接口默认受保护。
 pub fn build_router(state: AppState) -> Router {
     let cors = build_cors(&state.config.cors_allowed_origins);
-    let body_limit = (state.config.max_document_size_mb as usize).saturating_mul(1024 * 1024);
+    let body_limit = (state.config.max_request_body_mb as usize).saturating_mul(1024 * 1024);
 
     let protected = Router::new()
         .route("/me", get(auth::me))
@@ -40,6 +42,11 @@ pub fn build_router(state: AppState) -> Router {
         .route("/auth/register", post(auth::register))
         // 本轮未实现的 PATCH /me 显式返回 404（不受鉴权层影响）。
         .route("/me", patch(auth::me_patch_not_implemented))
+        // 知识库文档不提供删除（KI-D19）：显式返回 404，避免被鉴权层拦成 401。
+        .route(
+            "/admin/documents/{document_id}",
+            delete(knowledge::delete_not_implemented),
+        )
         // 报修不提供允许客户端任意设置 status 的通用 PATCH（api.md §5.3 禁止项）：
         // 置于公开层以稳定返回 404，避免被鉴权层拦截成 401。
         .route("/repairs/{ticket_id}", patch(repair::patch_not_implemented))
@@ -125,11 +132,46 @@ pub fn build_router(state: AppState) -> Router {
             dashboard::validate_dashboard_query,
         ));
 
+    // 知识库路由：先校验路径/查询参数（非法 → 400，不触发数据库访问），再走统一鉴权。
+    let document_routes = Router::new()
+        .route(
+            "/admin/documents",
+            get(knowledge::list_documents).post(knowledge::upload_document),
+        )
+        .route(
+            "/admin/documents/{document_id}",
+            get(knowledge::get_document),
+        )
+        .route(
+            "/admin/documents/{document_id}/chunks",
+            get(knowledge::list_document_chunks),
+        )
+        .route(
+            "/admin/documents/{document_id}/reprocess",
+            post(knowledge::reprocess_document),
+        )
+        .route(
+            "/admin/documents/{document_id}/publish",
+            post(knowledge::publish_document),
+        )
+        .route(
+            "/admin/documents/{document_id}/archive",
+            post(knowledge::archive_document),
+        )
+        .route_layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            auth_guard,
+        ))
+        .route_layer(axum::middleware::from_fn(
+            knowledge::validate_document_request,
+        ));
+
     let api: Router<AppState> = public
         .merge(protected)
         .merge(schedule_routes)
         .merge(repair_routes)
-        .merge(dashboard_routes);
+        .merge(dashboard_routes)
+        .merge(document_routes);
 
     Router::new()
         .nest("/api/v1", api)
@@ -138,7 +180,26 @@ pub fn build_router(state: AppState) -> Router {
         .layer(TraceLayer::new_for_http())
         .layer(cors)
         .layer(RequestBodyLimitLayer::new(body_limit))
+        .layer(axum::middleware::from_fn(map_payload_too_large))
         .with_state(state)
+}
+
+/// 将 tower-http 请求体上限产生的裸 413 改写为统一错误包络。
+async fn map_payload_too_large(request: Request, next: Next) -> Response {
+    let request_id = request
+        .headers()
+        .get("x-request-id")
+        .and_then(|value| value.to_str().ok())
+        .map(|value| RequestId::parse_or_generate(Some(value)))
+        .unwrap_or_else(RequestId::generate);
+
+    let response = next.run(request).await;
+    if response.status() == StatusCode::PAYLOAD_TOO_LARGE {
+        return AppError::coded(ErrorCode::FileTooLarge, "文件超过大小上限")
+            .into_api(request_id)
+            .into_response();
+    }
+    response
 }
 
 fn build_cors(origins: &[String]) -> CorsLayer {

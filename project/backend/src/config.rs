@@ -35,6 +35,35 @@ pub struct AppConfig {
     pub captcha_ttl_seconds: u64,
     /// 图形验证码长度（字符数）。
     pub captcha_length: usize,
+    // ---- B6 知识库 / AI Provider ----
+    /// 模型供应商标识（仅诊断用，不进入业务分支）。
+    pub ai_provider: String,
+    /// 模型服务基础地址（空表示未配置，不发起外部请求）。
+    pub ai_base_url: String,
+    /// 模型服务密钥（仅内存；`Debug` 输出 `<redacted>`）。
+    pub ai_api_key: String,
+    /// Chat 模型名（本轮能力预留）。
+    pub ai_chat_model: String,
+    /// Embedding 模型名（入库必填）。
+    pub ai_embedding_model: String,
+    /// Embedding 维度（须与迁移 `vector(1024)` 一致）。
+    pub ai_embedding_dimensions: u32,
+    pub ai_connect_timeout_seconds: u64,
+    pub ai_request_timeout_seconds: u64,
+    pub ai_max_retries: u32,
+    pub ai_embedding_batch_size: usize,
+    /// 是否随 API 启动进程内入库 Worker。
+    pub ingestion_worker_enabled: bool,
+    pub ingestion_worker_concurrency: usize,
+    pub ingestion_poll_interval_ms: u64,
+    pub ingestion_max_attempts: i32,
+    pub ingestion_stale_seconds: u64,
+    pub ingestion_heartbeat_seconds: u64,
+    pub chunk_max_chars: usize,
+    pub chunk_overlap_chars: usize,
+    pub chunk_min_chars: usize,
+    /// 全局请求体上限（MB），须不小于单文件上限。
+    pub max_request_body_mb: u64,
 }
 
 impl fmt::Debug for AppConfig {
@@ -61,6 +90,41 @@ impl fmt::Debug for AppConfig {
             .field("captcha_enabled", &self.captcha_enabled)
             .field("captcha_ttl_seconds", &self.captcha_ttl_seconds)
             .field("captcha_length", &self.captcha_length)
+            .field("ai_provider", &self.ai_provider)
+            .field("ai_base_url", &self.ai_base_url)
+            .field("ai_api_key", &"<redacted>")
+            .field("ai_chat_model", &self.ai_chat_model)
+            .field("ai_embedding_model", &self.ai_embedding_model)
+            .field("ai_embedding_dimensions", &self.ai_embedding_dimensions)
+            .field(
+                "ai_connect_timeout_seconds",
+                &self.ai_connect_timeout_seconds,
+            )
+            .field(
+                "ai_request_timeout_seconds",
+                &self.ai_request_timeout_seconds,
+            )
+            .field("ai_max_retries", &self.ai_max_retries)
+            .field("ai_embedding_batch_size", &self.ai_embedding_batch_size)
+            .field("ingestion_worker_enabled", &self.ingestion_worker_enabled)
+            .field(
+                "ingestion_worker_concurrency",
+                &self.ingestion_worker_concurrency,
+            )
+            .field(
+                "ingestion_poll_interval_ms",
+                &self.ingestion_poll_interval_ms,
+            )
+            .field("ingestion_max_attempts", &self.ingestion_max_attempts)
+            .field("ingestion_stale_seconds", &self.ingestion_stale_seconds)
+            .field(
+                "ingestion_heartbeat_seconds",
+                &self.ingestion_heartbeat_seconds,
+            )
+            .field("chunk_max_chars", &self.chunk_max_chars)
+            .field("chunk_overlap_chars", &self.chunk_overlap_chars)
+            .field("chunk_min_chars", &self.chunk_min_chars)
+            .field("max_request_body_mb", &self.max_request_body_mb)
             .finish()
     }
 }
@@ -107,6 +171,34 @@ impl AppConfig {
             "示例：postgres://user:pass@localhost:5432/campuslife",
         )?;
 
+        let max_document_size_mb = parse_number(&get, "MAX_DOCUMENT_SIZE_MB", 20u64)?;
+        let chunk_max_chars = parse_ranged(&get, "CHUNK_MAX_CHARS", 1000usize, 300, 2000)?;
+        let chunk_overlap_chars = parse_ranged(
+            &get,
+            "CHUNK_OVERLAP_CHARS",
+            150usize,
+            0,
+            chunk_max_chars / 2,
+        )?;
+        let chunk_min_chars = parse_bounded(&get, "CHUNK_MIN_CHARS", 50usize, 1)?;
+        let max_request_body_mb =
+            parse_number(&get, "MAX_REQUEST_BODY_MB", max_document_size_mb + 5)?;
+        if max_request_body_mb < max_document_size_mb {
+            return Err(ConfigError::InvalidValue {
+                name: "MAX_REQUEST_BODY_MB".to_string(),
+                reason: format!("不得小于 MAX_DOCUMENT_SIZE_MB（{max_document_size_mb}）"),
+            });
+        }
+        let ingestion_stale_seconds = parse_bounded(&get, "INGESTION_STALE_SECONDS", 900u64, 120)?;
+        let ingestion_heartbeat_seconds =
+            parse_bounded(&get, "INGESTION_HEARTBEAT_SECONDS", 30u64, 5)?;
+        if ingestion_heartbeat_seconds.saturating_mul(3) > ingestion_stale_seconds {
+            return Err(ConfigError::InvalidValue {
+                name: "INGESTION_HEARTBEAT_SECONDS".to_string(),
+                reason: " heartbeat 间隔必须小于 stale 阈值的三分之一".to_string(),
+            });
+        }
+
         Ok(Self {
             app_env: optional(&get, "APP_ENV", "development"),
             app_host: optional(&get, "APP_HOST", "127.0.0.1"),
@@ -120,7 +212,7 @@ impl AppConfig {
                 5u64,
             )?,
             storage_root: optional(&get, "STORAGE_ROOT", "./storage"),
-            max_document_size_mb: parse_number(&get, "MAX_DOCUMENT_SIZE_MB", 20u64)?,
+            max_document_size_mb,
             max_image_size_mb: parse_number(&get, "MAX_IMAGE_SIZE_MB", 5u64)?,
             cors_allowed_origins: parse_list(&get, "CORS_ALLOWED_ORIGINS"),
             auth_token_ttl_seconds: parse_bounded(
@@ -161,6 +253,48 @@ impl AppConfig {
                 MIN_CAPTCHA_LENGTH,
                 MAX_CAPTCHA_LENGTH,
             )?,
+            ai_provider: optional(&get, "AI_PROVIDER", "openai_compatible"),
+            ai_base_url: optional(&get, "AI_BASE_URL", ""),
+            ai_api_key: optional(&get, "AI_API_KEY", ""),
+            ai_chat_model: optional(&get, "AI_CHAT_MODEL", ""),
+            ai_embedding_model: optional(&get, "AI_EMBEDDING_MODEL", ""),
+            ai_embedding_dimensions: parse_ranged(
+                &get,
+                "AI_EMBEDDING_DIMENSIONS",
+                1024u32,
+                1,
+                4096,
+            )?,
+            ai_connect_timeout_seconds: parse_bounded(&get, "AI_CONNECT_TIMEOUT_SECONDS", 5u64, 1)?,
+            ai_request_timeout_seconds: parse_bounded(
+                &get,
+                "AI_REQUEST_TIMEOUT_SECONDS",
+                30u64,
+                5,
+            )?,
+            ai_max_retries: parse_ranged(&get, "AI_MAX_RETRIES", 2u32, 0, 5)?,
+            ai_embedding_batch_size: parse_ranged(&get, "AI_EMBEDDING_BATCH_SIZE", 16usize, 1, 64)?,
+            ingestion_worker_enabled: parse_bool(&get, "INGESTION_WORKER_ENABLED", true)?,
+            ingestion_worker_concurrency: parse_ranged(
+                &get,
+                "INGESTION_WORKER_CONCURRENCY",
+                1usize,
+                1,
+                2,
+            )?,
+            ingestion_poll_interval_ms: parse_bounded(
+                &get,
+                "INGESTION_POLL_INTERVAL_MS",
+                2000u64,
+                500,
+            )?,
+            ingestion_max_attempts: parse_ranged(&get, "INGESTION_MAX_ATTEMPTS", 3i32, 1, 10)?,
+            ingestion_stale_seconds,
+            ingestion_heartbeat_seconds,
+            chunk_max_chars,
+            chunk_overlap_chars,
+            chunk_min_chars,
+            max_request_body_mb,
         })
     }
 }
@@ -314,6 +448,25 @@ mod tests {
         assert!(config.captcha_enabled);
         assert_eq!(config.captcha_ttl_seconds, 300);
         assert_eq!(config.captcha_length, 4);
+        // B6 知识库 / AI Provider 默认值。
+        assert_eq!(config.ai_provider, "openai_compatible");
+        assert!(config.ai_base_url.is_empty());
+        assert!(config.ai_api_key.is_empty());
+        assert_eq!(config.ai_embedding_dimensions, 1024);
+        assert_eq!(config.ai_connect_timeout_seconds, 5);
+        assert_eq!(config.ai_request_timeout_seconds, 30);
+        assert_eq!(config.ai_max_retries, 2);
+        assert_eq!(config.ai_embedding_batch_size, 16);
+        assert!(config.ingestion_worker_enabled);
+        assert_eq!(config.ingestion_worker_concurrency, 1);
+        assert_eq!(config.ingestion_poll_interval_ms, 2000);
+        assert_eq!(config.ingestion_max_attempts, 3);
+        assert_eq!(config.ingestion_stale_seconds, 900);
+        assert_eq!(config.ingestion_heartbeat_seconds, 30);
+        assert_eq!(config.chunk_max_chars, 1000);
+        assert_eq!(config.chunk_overlap_chars, 150);
+        assert_eq!(config.chunk_min_chars, 50);
+        assert_eq!(config.max_request_body_mb, 25);
     }
 
     #[test]
@@ -426,6 +579,62 @@ mod tests {
         let err = load(&[("DATABASE_URL", FAKE_URL), ("CAPTCHA_ENABLED", "yes")]).unwrap_err();
         match err {
             ConfigError::InvalidValue { name, .. } => assert_eq!(name, "CAPTCHA_ENABLED"),
+            other => panic!("unexpected error: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn ai_api_key_is_redacted_in_debug() {
+        let config = load(&[("DATABASE_URL", FAKE_URL), ("AI_API_KEY", "sk-live-secret")]).unwrap();
+        let rendered = format!("{config:?}");
+        assert!(!rendered.contains("sk-live-secret"));
+        assert!(rendered.contains("ai_api_key"));
+        assert!(rendered.contains("<redacted>"));
+    }
+
+    #[test]
+    fn ai_config_missing_does_not_fail_startup() {
+        let config = load(&[("DATABASE_URL", FAKE_URL)]).unwrap();
+        assert!(config.ai_base_url.is_empty());
+        assert!(config.ai_api_key.is_empty());
+        assert!(config.ai_embedding_model.is_empty());
+    }
+
+    #[test]
+    fn ingestion_ranges_are_enforced() {
+        let err = load(&[
+            ("DATABASE_URL", FAKE_URL),
+            ("INGESTION_WORKER_CONCURRENCY", "3"),
+        ])
+        .unwrap_err();
+        match err {
+            ConfigError::InvalidValue { name, .. } => {
+                assert_eq!(name, "INGESTION_WORKER_CONCURRENCY")
+            }
+            other => panic!("unexpected error: {other:?}"),
+        }
+
+        let err = load(&[
+            ("DATABASE_URL", FAKE_URL),
+            ("INGESTION_HEARTBEAT_SECONDS", "400"),
+        ])
+        .unwrap_err();
+        match err {
+            ConfigError::InvalidValue { name, .. } => {
+                assert_eq!(name, "INGESTION_HEARTBEAT_SECONDS")
+            }
+            other => panic!("unexpected error: {other:?}"),
+        }
+
+        let err = load(&[("DATABASE_URL", FAKE_URL), ("MAX_REQUEST_BODY_MB", "10")]).unwrap_err();
+        match err {
+            ConfigError::InvalidValue { name, .. } => assert_eq!(name, "MAX_REQUEST_BODY_MB"),
+            other => panic!("unexpected error: {other:?}"),
+        }
+
+        let err = load(&[("DATABASE_URL", FAKE_URL), ("CHUNK_MAX_CHARS", "100")]).unwrap_err();
+        match err {
+            ConfigError::InvalidValue { name, .. } => assert_eq!(name, "CHUNK_MAX_CHARS"),
             other => panic!("unexpected error: {other:?}"),
         }
     }

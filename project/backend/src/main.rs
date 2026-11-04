@@ -8,6 +8,7 @@ use backend::api::router::build_router;
 use backend::config::AppConfig;
 use backend::infrastructure::database;
 use backend::state::AppState;
+use backend::worker::ingestion::IngestionWorker;
 
 #[tokio::main]
 async fn main() -> ExitCode {
@@ -51,12 +52,54 @@ async fn main() -> ExitCode {
         "CampusLife 后端已启动"
     );
 
-    if let Err(err) = axum::serve(listener, app).await {
+    let (shutdown_tx, shutdown_rx) = tokio::sync::watch::channel(false);
+    if state.config.ingestion_worker_enabled {
+        let worker = IngestionWorker::new(
+            state.ingestion.clone(),
+            state.config.ingestion_worker_concurrency,
+            state.config.ingestion_poll_interval_ms,
+            state.config.ingestion_stale_seconds,
+        );
+        tokio::spawn(worker.run(shutdown_rx));
+    } else {
+        tracing::info!("入库 Worker 已禁用（INGESTION_WORKER_ENABLED=false）");
+    }
+
+    if let Err(err) = axum::serve(listener, app)
+        .with_graceful_shutdown(shutdown_signal(shutdown_tx))
+        .await
+    {
         eprintln!("服务运行失败：{err}");
         return ExitCode::from(1);
     }
 
     ExitCode::SUCCESS
+}
+
+/// 等待 `Ctrl+C` 或 `SIGTERM`，然后通知 Worker 停止领取。
+async fn shutdown_signal(shutdown_tx: tokio::sync::watch::Sender<bool>) {
+    let ctrl_c = async {
+        let _ = tokio::signal::ctrl_c().await;
+    };
+
+    #[cfg(unix)]
+    let terminate = async {
+        if let Ok(mut signal) =
+            tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
+        {
+            signal.recv().await;
+        }
+    };
+    #[cfg(not(unix))]
+    let terminate = std::future::pending::<()>();
+
+    tokio::select! {
+        _ = ctrl_c => {},
+        _ = terminate => {},
+    }
+
+    let _ = shutdown_tx.send(true);
+    tracing::info!("收到停机信号，正在优雅退出");
 }
 
 fn init_tracing(rust_log: &str) {

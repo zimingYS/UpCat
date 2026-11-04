@@ -4,6 +4,7 @@ pub mod auth;
 pub mod auth_middleware;
 pub mod dashboard;
 pub mod health;
+pub mod knowledge;
 pub mod middleware;
 pub mod repair;
 pub mod router;

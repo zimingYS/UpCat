@@ -37,6 +37,12 @@ pub enum ErrorCode {
     ScheduleSemesterNotFound,
     ScheduleSectionTimeNotConfigured,
     ScheduleInvalidSemesterRange,
+    // ---- B6 知识库领域码 ----
+    DocumentDuplicate,
+    IngestionJobBusy,
+    DocumentParseFailed,
+    ModelNotConfigured,
+    EmbeddingDimensionMismatch,
 }
 
 impl ErrorCode {
@@ -62,6 +68,11 @@ impl ErrorCode {
             ErrorCode::ScheduleSemesterNotFound => "SCHEDULE_SEMESTER_NOT_FOUND",
             ErrorCode::ScheduleSectionTimeNotConfigured => "SCHEDULE_SECTION_TIME_NOT_CONFIGURED",
             ErrorCode::ScheduleInvalidSemesterRange => "SCHEDULE_INVALID_SEMESTER_RANGE",
+            ErrorCode::DocumentDuplicate => "DOCUMENT_DUPLICATE",
+            ErrorCode::IngestionJobBusy => "INGESTION_JOB_BUSY",
+            ErrorCode::DocumentParseFailed => "DOCUMENT_PARSE_FAILED",
+            ErrorCode::ModelNotConfigured => "MODEL_NOT_CONFIGURED",
+            ErrorCode::EmbeddingDimensionMismatch => "EMBEDDING_DIMENSION_MISMATCH",
         }
     }
 
@@ -74,16 +85,22 @@ impl ErrorCode {
             ErrorCode::NotFound | ErrorCode::ScheduleSemesterNotFound => StatusCode::NOT_FOUND,
             ErrorCode::Conflict
             | ErrorCode::InvalidStateTransition
-            | ErrorCode::AuthUsernameTaken => StatusCode::CONFLICT,
+            | ErrorCode::AuthUsernameTaken
+            | ErrorCode::DocumentDuplicate
+            | ErrorCode::IngestionJobBusy => StatusCode::CONFLICT,
             ErrorCode::FileTooLarge => StatusCode::PAYLOAD_TOO_LARGE,
             ErrorCode::UnsupportedFileType => StatusCode::UNSUPPORTED_MEDIA_TYPE,
             ErrorCode::BusinessRuleViolation
             | ErrorCode::ScheduleSectionTimeNotConfigured
-            | ErrorCode::ScheduleInvalidSemesterRange => StatusCode::UNPROCESSABLE_ENTITY,
+            | ErrorCode::ScheduleInvalidSemesterRange
+            | ErrorCode::DocumentParseFailed
+            | ErrorCode::EmbeddingDimensionMismatch => StatusCode::UNPROCESSABLE_ENTITY,
             ErrorCode::RateLimited => StatusCode::TOO_MANY_REQUESTS,
             ErrorCode::InternalError => StatusCode::INTERNAL_SERVER_ERROR,
             ErrorCode::ModelProviderError => StatusCode::BAD_GATEWAY,
-            ErrorCode::ServiceUnavailable => StatusCode::SERVICE_UNAVAILABLE,
+            ErrorCode::ServiceUnavailable | ErrorCode::ModelNotConfigured => {
+                StatusCode::SERVICE_UNAVAILABLE
+            }
             ErrorCode::UpstreamTimeout => StatusCode::GATEWAY_TIMEOUT,
         }
     }
@@ -137,6 +154,11 @@ impl<T> ApiResponse<T> {
     /// 201 创建成功。
     pub fn created(data: T, request_id: &RequestId, message: impl Into<String>) -> Self {
         Self::with_code(StatusCode::CREATED, data, request_id, message)
+    }
+
+    /// 202 已受理（异步任务）。
+    pub fn accepted(data: T, request_id: &RequestId, message: impl Into<String>) -> Self {
+        Self::with_code(StatusCode::ACCEPTED, data, request_id, message)
     }
 
     fn with_code(
@@ -496,6 +518,44 @@ mod tests {
             ApiResponse::created(serde_json::json!({ "id": "x" }), &request_id, "注册成功");
         let value = serde_json::to_value(&response).unwrap();
         assert_eq!(value["code"], 201);
+    }
+
+    #[test]
+    fn accepted_envelope_uses_202() {
+        let request_id = RequestId::generate();
+        let response = ApiResponse::accepted(
+            serde_json::json!({ "status": "queued" }),
+            &request_id,
+            "已受理",
+        );
+        let value = serde_json::to_value(&response).unwrap();
+        assert_eq!(value["code"], 202);
+        assert!(value.get("error_code").is_none());
+    }
+
+    #[test]
+    fn knowledge_domain_codes_map_to_expected_status() {
+        assert_eq!(
+            ErrorCode::DocumentDuplicate.status_code(),
+            StatusCode::CONFLICT
+        );
+        assert_eq!(
+            ErrorCode::IngestionJobBusy.status_code(),
+            StatusCode::CONFLICT
+        );
+        assert_eq!(
+            ErrorCode::DocumentParseFailed.status_code(),
+            StatusCode::UNPROCESSABLE_ENTITY
+        );
+        assert_eq!(
+            ErrorCode::EmbeddingDimensionMismatch.status_code(),
+            StatusCode::UNPROCESSABLE_ENTITY
+        );
+        assert_eq!(
+            ErrorCode::ModelNotConfigured.status_code(),
+            StatusCode::SERVICE_UNAVAILABLE
+        );
+        assert_eq!(ErrorCode::DocumentDuplicate.as_str(), "DOCUMENT_DUPLICATE");
     }
 
     #[test]
