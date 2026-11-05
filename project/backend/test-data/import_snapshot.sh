@@ -7,7 +7,7 @@
 # 警告：
 #   - 会删除并重建当前数据库的全部对象与数据（幂等重放，不含只属于快照之后的数据）；
 #   - 导入前建议先停止后端容器（docker compose stop backend），否则活动连接会导致 DROP 失败；
-#   - 快照含口令哈希与令牌指纹，仅限团队内部传递，禁止提交 git。
+#   - 快照含口令哈希与令牌指纹，仅限团队内部传递；私有仓库内可提交 test-data/snapshots/*.dump。
 #
 # 环境变量覆盖：同 export_snapshot.sh（CAMPUSLIFE_DB_CONTAINER / POSTGRES_USER / POSTGRES_DB）。
 

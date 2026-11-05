@@ -9,7 +9,8 @@
 #   CAMPUSLIFE_DB_CONTAINER  数据库容器名（默认 campuslife-db）
 #   POSTGRES_USER / POSTGRES_DB  与 database/.env 对应（默认 campuslife / campuslife）
 #
-# 纪律：快照含口令哈希与令牌指纹，仅限团队内部传递；snapshots/ 已被 .gitignore 忽略，禁止提交。
+# 纪律：快照含口令哈希与令牌指纹，仅限团队内部传递；本仓库为私有仓库，
+#       test-data/snapshots/*.dump 允许提交（其它位置的 .dump 仍被 .gitignore 忽略）。
 
 set -euo pipefail
 cd "$(dirname "$0")"
