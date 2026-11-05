@@ -135,6 +135,7 @@ impl AuthService {
         &self,
         username: &str,
         password: &str,
+        display_name: Option<&str>,
         code_key: Option<&str>,
         security_code: Option<&str>,
     ) -> Result<RegisterResult, AppError> {
@@ -181,6 +182,7 @@ impl AuthService {
                 id,
                 username: username.to_string(),
                 password_hash,
+                display_name: display_name.map(|s| s.trim().to_string()).filter(|s| !s.is_empty()),
             })
             .await
             .map_err(map_repo_error)?;
@@ -341,6 +343,7 @@ fn map_repo_error(err: RepoError) -> AppError {
         RepoError::Unavailable => AppError::service_unavailable("数据库不可用"),
         // 用户名唯一约束冲突（注册竞态）。
         RepoError::Conflict => AppError::coded(ErrorCode::AuthUsernameTaken, "用户名已被占用"),
+        RepoError::NotFound => AppError::not_found("资源不存在"),
         RepoError::Database(detail) => {
             tracing::error!(error = %detail, "database query failed");
             AppError::internal("服务内部错误")

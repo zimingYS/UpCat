@@ -248,6 +248,7 @@ fn map_repo_error(err: RepoError) -> AppError {
         RepoError::Unavailable => AppError::service_unavailable("数据库不可用"),
         // 课表读取不期望出现唯一冲突。
         RepoError::Conflict => AppError::internal("服务内部错误"),
+        RepoError::NotFound => AppError::not_found("资源不存在"),
         RepoError::Database(detail) => {
             tracing::error!(error = %detail, "database query failed");
             AppError::internal("服务内部错误")

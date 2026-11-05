@@ -3,65 +3,65 @@
     <el-card shadow="never">
       <el-tabs v-model="activeTab">
         <!-- 入库任务 -->
-        <el-tab-pane label="入库任务" name="task">
+        <el-tab-pane :label="$t('views.admin.knowledge.tab.tasks')" name="task">
           <el-table :data="taskList" stripe border>
-            <el-table-column prop="docName" label="文档名" min-width="200" show-overflow-tooltip />
-            <el-table-column prop="status" label="状态" width="100">
+            <el-table-column prop="docName" :label="$t('views.admin.knowledge.table.docName')" min-width="200" show-overflow-tooltip />
+            <el-table-column prop="status" :label="$t('views.admin.knowledge.table.status')" width="100">
               <template #default="{ row }">
                 <el-tag :type="taskStatusType(row.status)">{{ row.status }}</el-tag>
               </template>
             </el-table-column>
-            <el-table-column label="进度" width="180">
+            <el-table-column :label="$t('views.admin.knowledge.table.progress')" width="180">
               <template #default="{ row }">
                 <el-progress :percentage="row.progress" :status="row.status === '失败' ? 'exception' : row.status === '已完成' ? 'success' : ''" />
               </template>
             </el-table-column>
-            <el-table-column prop="error" label="错误信息" min-width="200" show-overflow-tooltip />
-            <el-table-column label="操作" width="100" fixed="right">
+            <el-table-column prop="error" :label="$t('views.admin.knowledge.table.error')" min-width="200" show-overflow-tooltip />
+            <el-table-column :label="$t('views.admin.knowledge.table.operation')" width="100" fixed="right">
               <template #default="{ row }">
-                <el-button v-if="row.status === '失败'" link type="primary" @click="handleRetry(row)">重试</el-button>
+                <el-button v-if="row.status === '失败'" link type="primary" @click="handleRetry(row)">{{ $t('views.admin.knowledge.btn.retry') }}</el-button>
               </template>
             </el-table-column>
           </el-table>
         </el-tab-pane>
 
         <!-- 检索测试 -->
-        <el-tab-pane label="检索测试" name="search">
+        <el-tab-pane :label="$t('views.admin.knowledge.tab.search')" name="search">
           <div class="flex gap-12px m-b-16px">
             <el-input
               v-model="searchQuery"
-              placeholder="请输入检索问题"
+              :placeholder="$t('views.admin.knowledge.placeholder.searchQuestion')"
               :prefix-icon="Search"
               clearable
               class="w-400px"
               @keyup.enter="handleSearch"
             />
-            <el-button type="primary" @click="handleSearch">检索</el-button>
+            <el-button type="primary" @click="handleSearch">{{ $t('views.admin.knowledge.btn.search') }}</el-button>
           </div>
-          <el-empty v-if="searchResults.length === 0" description="暂无检索结果" />
+          <el-empty v-if="searchResults.length === 0" :description="$t('views.admin.knowledge.label.noResult')" />
           <el-table v-else :data="searchResults" stripe border>
-            <el-table-column prop="content" label="片段内容" min-width="320" show-overflow-tooltip />
-            <el-table-column prop="source" label="来源文档" width="180" show-overflow-tooltip />
-            <el-table-column prop="score" label="相似度分数" width="120">
+            <el-table-column prop="content" :label="$t('views.admin.knowledge.table.content')" min-width="320" show-overflow-tooltip />
+            <el-table-column prop="source" :label="$t('views.admin.knowledge.table.source')" width="180" show-overflow-tooltip />
+            <el-table-column prop="score" :label="$t('views.admin.knowledge.table.score')" width="120">
               <template #default="{ row }">
                 <span class="font-600 text-[--el-color-primary]">{{ row.score.toFixed(3) }}</span>
               </template>
             </el-table-column>
-            <el-table-column prop="page" label="页码" width="80" />
+            <el-table-column prop="page" :label="$t('views.admin.knowledge.table.page')" width="80" />
           </el-table>
         </el-tab-pane>
 
         <!-- 知识片段 -->
-        <el-tab-pane label="知识片段" name="chunk">
+        <el-tab-pane :label="$t('views.admin.knowledge.tab.chunks')" name="chunk">
           <div class="flex flex-justify-end m-b-16px">
-            <el-input v-model="chunkKey" placeholder="搜索片段" :prefix-icon="Search" clearable class="w-240px" @keyup.enter="loadChunks" />
+            <el-input v-model="chunkKey" :placeholder="$t('views.admin.knowledge.placeholder.searchChunk')" :prefix-icon="Search" clearable class="w-240px" @keyup.enter="loadChunks" />
           </div>
           <el-table :data="chunkList" stripe border>
-            <el-table-column prop="docName" label="文档名" width="180" show-overflow-tooltip />
-            <el-table-column prop="titlePath" label="标题路径" min-width="180" show-overflow-tooltip />
-            <el-table-column prop="clauseNo" label="条款号" width="100" />
-            <el-table-column prop="page" label="页码" width="80" />
-            <el-table-column prop="summary" label="内容摘要" min-width="280" show-overflow-tooltip />
+            <el-table-column prop="docName" :label="$t('views.admin.knowledge.table.docName')" width="180" show-overflow-tooltip />
+            <el-table-column prop="titlePath" :label="$t('views.admin.knowledge.table.titlePath')" min-width="180" show-overflow-tooltip />
+            <el-table-column prop="clauseNo" :label="$t('views.admin.knowledge.table.clauseNo')" width="100" />
+            <el-table-column prop="page" :label="$t('views.admin.knowledge.table.page')" width="80" />
+            <el-table-column prop="summary" :label="$t('views.admin.knowledge.table.summary')" min-width="280" show-overflow-tooltip />
           </el-table>
           <div class="flex flex-justify-end m-t-16px">
             <el-pagination
@@ -80,8 +80,11 @@
 
 <script setup lang="ts">
 import { ref, reactive, onMounted } from "vue";
+import { useI18n } from "vue-i18n";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { Search } from "@element-plus/icons-vue";
+
+const { t } = useI18n();
 
 interface KnowledgeRow {
   id: number | string;
@@ -109,12 +112,12 @@ const taskStatusType = (s: string) => {
 };
 
 const handleRetry = async (row: KnowledgeRow) => {
-  await ElMessageBox.confirm(`确认重新入库《${row.docName}》？`, "提示", { type: "warning" });
+  await ElMessageBox.confirm(t('views.admin.knowledge.msg.confirmRetry', { name: row.docName }), t('common.msg.confirmTitle'), { type: "warning" });
   // TODO: api.knowledge.retryTask(row.id)
   row.status = "处理中";
   row.progress = 0;
   row.error = "";
-  ElMessage.success("已重新提交入库任务");
+  ElMessage.success(t('views.admin.knowledge.msg.retrySuccess'));
 };
 
 // 检索测试
@@ -123,7 +126,7 @@ const searchResults = ref<Record<string, unknown>[]>([]);
 
 const handleSearch = () => {
   if (!searchQuery.value) {
-    ElMessage.warning("请输入检索问题");
+    ElMessage.warning(t('views.admin.knowledge.msg.reqQuestion'));
     return;
   }
   // TODO: api.knowledge.search({ query: searchQuery.value, topK: 5 })

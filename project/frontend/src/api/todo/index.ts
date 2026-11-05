@@ -1,6 +1,6 @@
 /**
  * 待办日程 API —— 待办管理与统计
- * 对接 Rust 后端 /api/v1/todos/*（dev 环境由 mock 拦截，生产走同源代理）
+ * 对接 Rust 后端 /api/v1/todos/*
  */
 import { request } from "@/utils/request.ts";
 

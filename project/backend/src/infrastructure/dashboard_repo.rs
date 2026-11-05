@@ -48,6 +48,15 @@ impl SchoolRepo for SqlxSchoolRepo {
             .map_err(map_db_error)?;
         Ok(row.map(|(name,)| name))
     }
+
+    async fn list_all(&self) -> RepoResult<Vec<(Uuid, String)>> {
+        let pool = pool_or_unavailable(&self.pool)?;
+        let rows = sqlx::query_as::<_, (Uuid, String)>("SELECT id, name FROM schools ORDER BY created_at")
+            .fetch_all(pool)
+            .await
+            .map_err(map_db_error)?;
+        Ok(rows)
+    }
 }
 
 #[derive(Clone)]

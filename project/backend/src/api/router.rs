@@ -12,7 +12,10 @@ use tower_http::trace::TraceLayer;
 
 use crate::api::auth_middleware::auth_guard;
 use crate::api::middleware::request_id;
-use crate::api::{auth, dashboard, health, knowledge, repair, schedule};
+use crate::api::{
+    auth, dashboard, dictionary, hall, health, knowledge, mine, notice, notification, profile,
+    repair, regulation, schedule, school, todo, user_manage,
+};
 use crate::error::{ApiError, AppError, ErrorCode, RequestId};
 use crate::state::AppState;
 
@@ -27,6 +30,7 @@ pub fn build_router(state: AppState) -> Router {
     let protected = Router::new()
         .route("/me", get(auth::me))
         .route("/auth/logout", post(auth::logout))
+        .route("/schools", get(school::list_schools))
         .route_layer(axum::middleware::from_fn_with_state(
             state.clone(),
             auth_guard,
@@ -124,6 +128,7 @@ pub fn build_router(state: AppState) -> Router {
     // 首页聚合路由：先校验查询参数（非法 → 400，不触发数据库访问），再走统一鉴权。
     let dashboard_routes = Router::new()
         .route("/me/dashboard", get(dashboard::dashboard))
+        .route("/admin/dashboard", get(dashboard::admin_dashboard))
         .route_layer(axum::middleware::from_fn_with_state(
             state.clone(),
             auth_guard,
@@ -166,12 +171,97 @@ pub fn build_router(state: AppState) -> Router {
             knowledge::validate_document_request,
         ));
 
+    // 通知路由：受保护（需鉴权）；按 user_id 隔离在 application 层完成。
+    let notification_routes = Router::new()
+        .route("/notifications", get(notification::list_notifications))
+        .route(
+            "/notifications/{id}/read",
+            post(notification::mark_notification_read),
+        )
+        .route_layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            auth_guard,
+        ));
+
+    // 办事大厅路由：受保护（需鉴权）；按学校隔离在 application 层完成。
+    let hall_routes = Router::new()
+        .route("/hall/categories", get(hall::list_categories))
+        .route("/hall/items", get(hall::list_items))
+        .route_layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            auth_guard,
+        ));
+
+    // 个人历史路由：受保护（需鉴权）；按 user_id 隔离在 application 层完成。
+    let profile_routes = Router::new()
+        .route("/profile/chats", get(profile::list_chats))
+        .route("/profile/feedbacks", get(profile::list_feedbacks))
+        .route_layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            auth_guard,
+        ));
+
+    // 制度文件路由：只读，受统一鉴权保护。
+    // 静态段 /regulations/categories 优先于动态段 /regulations/{id}（axum 自动优先静态）。
+    let regulation_routes = Router::new()
+        .route("/regulations", get(regulation::list_regulations))
+        .route(
+            "/regulations/categories",
+            get(regulation::regulation_categories),
+        )
+        .route("/regulations/{id}", get(regulation::get_regulation))
+        .route_layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            auth_guard,
+        ));
+
+    // 我的申请路由：受保护（需鉴权）；按 applicant_id = actor.user_id 隔离。
+    let mine_routes = Router::new()
+        .route("/applications", get(mine::list_applications))
+        .route("/applications/{id}", get(mine::get_application))
+        .route_layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            auth_guard,
+        ));
+
+    // 通知公告路由：受保护（需鉴权）；按 school_id 隔离。
+    // 静态段 /notices/publishers 优先于动态段 /notices/{id}（axum 自动优先静态）。
+    let notice_routes = Router::new()
+        .route("/notices", get(notice::list_notices))
+        .route("/notices/publishers", get(notice::list_publishers))
+        .route("/notices/{id}", get(notice::get_notice))
+        .route("/notices/{id}/read", post(notice::mark_notice_read))
+        .route_layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            auth_guard,
+        ));
+
+    // 待办路由：受保护（需鉴权）；按 user_id 隔离。
+    let todo_routes = Router::new()
+        .route("/todos/stats", get(todo::todo_stats))
+        .route("/todos", get(todo::list_todos).post(todo::create_todo))
+        .route("/todos/{id}/complete", axum::routing::put(todo::complete_todo))
+        .route("/todos/{id}", delete(todo::delete_todo))
+        .route_layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            auth_guard,
+        ));
+
     let api: Router<AppState> = public
         .merge(protected)
         .merge(schedule_routes)
         .merge(repair_routes)
         .merge(dashboard_routes)
-        .merge(document_routes);
+        .merge(document_routes)
+        .merge(regulation_routes)
+        .merge(mine_routes)
+        .merge(notice_routes)
+        .merge(dict_routes(state.clone()))
+        .merge(notification_routes)
+        .merge(hall_routes)
+        .merge(profile_routes)
+        .merge(todo_routes)
+        .merge(user_manage_routes(state.clone()));
 
     Router::new()
         .nest("/api/v1", api)
@@ -181,6 +271,56 @@ pub fn build_router(state: AppState) -> Router {
         .layer(cors)
         .layer(RequestBodyLimitLayer::new(body_limit))
         .layer(axum::middleware::from_fn(map_payload_too_large))
+        .with_state(state)
+}
+
+/// 用户管理路由：仅 system_admin（权限在 application 层校验）。
+fn user_manage_routes(state: AppState) -> Router<AppState> {
+    Router::new()
+        .route(
+            "/admin/users",
+            get(user_manage::list_users).post(user_manage::create_user),
+        )
+        .route(
+            "/admin/users/{id}",
+            axum::routing::put(user_manage::update_user).delete(user_manage::delete_user),
+        )
+        .route(
+            "/admin/users/{id}/toggle-status",
+            patch(user_manage::toggle_user_status),
+        )
+        .route_layer(axum::middleware::from_fn_with_state(
+            state,
+            auth_guard,
+        ))
+}
+
+/// 字典路由：只读对已登录开放，写操作仅 system_admin（权限在 application 层校验）。
+#[allow(clippy::needless_pass_by_value)]
+fn dict_routes(state: AppState) -> Router<AppState> {
+    Router::new()
+        .route("/dictionaries", get(dictionary::list_dicts))
+        .route("/dictionaries/{code}", get(dictionary::get_dict))
+        .route(
+            "/admin/dictionaries/categories",
+            get(dictionary::admin_list_categories).post(dictionary::create_category),
+        )
+        .route(
+            "/admin/dictionaries/categories/{code}/items",
+            get(dictionary::admin_list_items),
+        )
+        .route(
+            "/admin/dictionaries/items",
+            post(dictionary::create_item),
+        )
+        .route(
+            "/admin/dictionaries/items/{id}",
+            axum::routing::put(dictionary::update_item).delete(dictionary::delete_item),
+        )
+        .route_layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            auth_guard,
+        ))
         .with_state(state)
 }
 

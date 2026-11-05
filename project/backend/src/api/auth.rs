@@ -53,6 +53,9 @@ pub struct CaptchaData {
 pub struct RegisterRequest {
     pub username: String,
     pub password: String,
+    /// 真实姓名（可选，设置后作为昵称显示）。
+    #[serde(default)]
+    pub display_name: Option<String>,
     /// 图形验证码标识（`CAPTCHA_ENABLED=true` 时必填）。
     #[serde(default)]
     pub code_key: Option<String>,
@@ -155,6 +158,7 @@ pub async fn register(
         .register(
             &username,
             &payload.password,
+            payload.display_name.as_deref(),
             payload.code_key.as_deref(),
             payload.security_code.as_deref(),
         )

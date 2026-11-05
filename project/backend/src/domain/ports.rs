@@ -64,6 +64,8 @@ pub enum RepoError {
     Unavailable,
     /// 唯一约束冲突（如用户名已存在）。
     Conflict,
+    /// 资源不存在。
+    NotFound,
     Database(String),
 }
 
@@ -124,6 +126,11 @@ pub trait RepairCategoryRepo: Send + Sync {
         school_id: Uuid,
         campus_id: Option<Uuid>,
     ) -> RepoResult<Vec<RepairCategory>>;
+    /// 管理员按管理范围查询：`None` = 全局（所有启用分类），`Some(ids)` = 指定学校集合。
+    async fn list_by_schools(
+        &self,
+        school_ids: Option<&[Uuid]>,
+    ) -> RepoResult<Vec<RepairCategory>>;
     /// 取"范围内且启用"的分类；不存在返回 `None`（不泄露资源存在性）。
     async fn find_available(
         &self,
@@ -170,6 +177,8 @@ pub trait RepairEventRepo: Send + Sync {
 pub trait SchoolRepo: Send + Sync {
     /// 取学校名；不存在返回 `None`（不泄露资源存在性）。
     async fn find_name(&self, school_id: Uuid) -> RepoResult<Option<String>>;
+    /// 列出全部学校（id + name）。
+    async fn list_all(&self) -> RepoResult<Vec<(Uuid, String)>>;
 }
 
 /// 本人报修状态计数只读仓储。

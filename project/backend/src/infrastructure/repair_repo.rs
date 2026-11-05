@@ -126,6 +126,38 @@ impl RepairCategoryRepo for SqlxRepairCategoryRepo {
             .collect())
     }
 
+    async fn list_by_schools(
+        &self,
+        school_ids: Option<&[Uuid]>,
+    ) -> RepoResult<Vec<RepairCategory>> {
+        let pool = pool_or_unavailable(&self.pool)?;
+        let rows =
+            sqlx::query_as::<_, (Uuid, Uuid, Option<Uuid>, String, Option<String>, bool, i32)>(
+                "SELECT id, school_id, campus_id, name, code, enabled, sort_order \
+             FROM repair_categories \
+             WHERE enabled = true AND ($1::uuid[] IS NULL OR school_id = ANY($1)) \
+             ORDER BY sort_order, name",
+            )
+            .bind(school_ids)
+            .fetch_all(pool)
+            .await
+            .map_err(map_db_error)?;
+        Ok(rows
+            .into_iter()
+            .map(
+                |(id, school_id, campus_id, name, code, enabled, sort_order)| RepairCategory {
+                    id,
+                    school_id,
+                    campus_id,
+                    name,
+                    code,
+                    enabled,
+                    sort_order,
+                },
+            )
+            .collect())
+    }
+
     async fn find_available(
         &self,
         category_id: Uuid,

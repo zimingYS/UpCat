@@ -3,7 +3,7 @@
     <el-card shadow="never">
       <div class="flex flex-items-center flex-justify-center h-200px">
         <el-icon class="m-r-8px" :size="20"><Loading /></el-icon>
-        <span class="text-14px text-[--el-text-color-regular]">正在进入管理端工作台...</span>
+        <span class="text-14px text-[--el-text-color-regular]">{{ $t('views.adminIndex.loading') }}</span>
       </div>
     </el-card>
   </div>

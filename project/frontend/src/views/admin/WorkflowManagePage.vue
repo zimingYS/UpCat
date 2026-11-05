@@ -2,37 +2,35 @@
   <div class="p-16px">
     <el-card shadow="never" class="m-b-16px">
       <div class="flex flex-items-center gap-12px flex-wrap-wrap">
-        <el-button type="primary" :icon="Plus" @click="openEdit(null)">新增事项模板</el-button>
-        <el-input v-model="searchKey" placeholder="事项名称" :prefix-icon="Search" clearable class="w-220px" @keyup.enter="handleSearch" />
-        <el-select v-model="statusFilter" placeholder="状态筛选" clearable class="w-140px" @change="handleSearch">
-          <el-option label="草稿" value="draft" />
-          <el-option label="已发布" value="published" />
-          <el-option label="已撤回" value="withdrawn" />
+        <el-button type="primary" :icon="Plus" @click="openEdit(null)">{{ $t('views.admin.workflow.add') }}</el-button>
+        <el-input v-model="searchKey" :placeholder="$t('views.admin.workflow.searchPlaceholder')" :prefix-icon="Search" clearable class="w-220px" @keyup.enter="handleSearch" />
+        <el-select v-model="statusFilter" :placeholder="$t('views.admin.workflow.statusFilter')" clearable class="w-140px" @change="handleSearch">
+          <el-option v-for="opt in WORKFLOW_STATUS_OPTIONS" :key="opt.value" :label="opt.label" :value="opt.value" />
         </el-select>
-        <el-button :icon="Refresh" @click="handleSearch">刷新</el-button>
+        <el-button :icon="Refresh" @click="handleSearch">{{ $t('common.btn.refresh') }}</el-button>
       </div>
     </el-card>
 
     <el-card shadow="never">
       <el-table :data="workflowList" stripe border>
-        <el-table-column prop="name" label="事项名称" min-width="180" show-overflow-tooltip />
-        <el-table-column prop="code" label="事项代码" width="140" />
-        <el-table-column prop="department" label="办理部门" width="120" />
-        <el-table-column prop="cycle" label="办理周期" width="100" />
-        <el-table-column label="材料数" width="80">
+        <el-table-column prop="name" :label="$t('views.admin.workflow.table.name')" min-width="180" show-overflow-tooltip />
+        <el-table-column prop="code" :label="$t('views.admin.workflow.table.code')" width="140" />
+        <el-table-column prop="department" :label="$t('views.admin.workflow.table.department')" width="120" />
+        <el-table-column prop="cycle" :label="$t('views.admin.workflow.table.cycle')" width="100" />
+        <el-table-column :label="$t('views.admin.workflow.table.materialCount')" width="80">
           <template #default="{ row }">{{ row.materials.length }}</template>
         </el-table-column>
-        <el-table-column label="状态" width="100">
+        <el-table-column :label="$t('views.admin.workflow.table.status')" width="100">
           <template #default="{ row }">
             <el-tag :type="statusType(row.status)">{{ statusLabel(row.status) }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="240" fixed="right">
+        <el-table-column :label="$t('views.admin.workflow.table.operation')" width="240" fixed="right">
           <template #default="{ row }">
-            <el-button link type="primary" @click="openEdit(row)">编辑</el-button>
-            <el-button v-if="row.status === 'draft'" link type="success" @click="handlePublish(row)">发布</el-button>
-            <el-button v-if="row.status === 'published'" link type="warning" @click="handleWithdraw(row)">撤回</el-button>
-            <el-button link type="danger" @click="handleDelete(row)">删除</el-button>
+            <el-button link type="primary" @click="openEdit(row)">{{ $t('common.btn.edit') }}</el-button>
+            <el-button v-if="row.status === WORKFLOW_STATUS_KEY.DRAFT" link type="success" @click="handlePublish(row)">{{ $t('common.btn.publish') }}</el-button>
+            <el-button v-if="row.status === WORKFLOW_STATUS_KEY.PUBLISHED" link type="warning" @click="handleWithdraw(row)">{{ $t('common.btn.withdraw') }}</el-button>
+            <el-button link type="danger" @click="handleDelete(row)">{{ $t('common.btn.delete') }}</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -49,31 +47,31 @@
       </div>
     </el-card>
 
-    <el-dialog v-model="editVisible" :title="editForm.id ? '编辑事项模板' : '新增事项模板'" width="720px">
+    <el-dialog v-model="editVisible" :title="editForm.id ? $t('views.admin.workflow.dialog.edit') : $t('views.admin.workflow.dialog.add')" width="720px">
       <el-form ref="editFormRef" :model="editForm" :rules="editRules" label-width="100px">
-        <el-form-item label="事项名称" prop="name">
-          <el-input v-model="editForm.name" placeholder="如：请假申请" />
+        <el-form-item :label="$t('views.admin.workflow.form.name')" prop="name">
+          <el-input v-model="editForm.name" :placeholder="$t('views.admin.workflow.placeholder.name')" />
         </el-form-item>
-        <el-form-item label="事项代码" prop="code">
+        <el-form-item :label="$t('views.admin.workflow.form.code')" prop="code">
           <el-input v-model="editForm.code" placeholder="如：leave" />
         </el-form-item>
-        <el-form-item label="办理部门" prop="department">
-          <el-input v-model="editForm.department" placeholder="如：教务处" />
+        <el-form-item :label="$t('views.admin.workflow.form.department')" prop="department">
+          <el-input v-model="editForm.department" :placeholder="$t('views.admin.workflow.placeholder.department')" />
         </el-form-item>
-        <el-form-item label="办理周期" prop="cycle">
-          <el-input v-model="editForm.cycle" placeholder="如：3个工作日" />
+        <el-form-item :label="$t('views.admin.workflow.form.cycle')" prop="cycle">
+          <el-input v-model="editForm.cycle" :placeholder="$t('views.admin.workflow.placeholder.cycle')" />
         </el-form-item>
-        <el-form-item label="办理流程" prop="process">
-          <el-input v-model="editForm.process" type="textarea" :rows="4" placeholder="每行一个步骤" />
+        <el-form-item :label="$t('views.admin.workflow.form.process')" prop="process">
+          <el-input v-model="editForm.process" type="textarea" :rows="4" :placeholder="$t('views.admin.workflow.placeholder.process')" />
         </el-form-item>
-        <el-form-item label="所需材料" prop="materials">
-          <el-input v-model="materialsText" type="textarea" :rows="4" placeholder="每行一个材料名称" />
+        <el-form-item :label="$t('views.admin.workflow.form.materials')" prop="materials">
+          <el-input v-model="materialsText" type="textarea" :rows="4" :placeholder="$t('views.admin.workflow.placeholder.materials')" />
         </el-form-item>
       </el-form>
       <template #footer>
-        <el-button @click="editVisible = false">取消</el-button>
-        <el-button type="primary" @click="handleSubmit">保存草稿</el-button>
-        <el-button type="success" @click="handleSubmit(true)">保存并发布</el-button>
+        <el-button @click="editVisible = false">{{ $t('common.btn.cancel') }}</el-button>
+        <el-button type="primary" @click="handleSubmit">{{ $t('common.btn.saveDraft') }}</el-button>
+        <el-button type="success" @click="handleSubmit(true)">{{ $t('common.btn.savePublish') }}</el-button>
       </template>
     </el-dialog>
   </div>
@@ -84,6 +82,10 @@ import { ref, reactive, computed, onMounted } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import type { FormInstance } from "element-plus";
 import { Plus, Search, Refresh } from "@element-plus/icons-vue";
+import { WORKFLOW_STATUS_DICT, WORKFLOW_STATUS_KEY, WORKFLOW_STATUS_OPTIONS, type WorkflowStatus } from "@/dict/workflow-status.ts";
+import { useI18n } from "vue-i18n";
+
+const { t } = useI18n();
 
 interface WorkflowRow {
   id: string; name: string; code: string; department: string; cycle: string;
@@ -102,30 +104,30 @@ const workflowList = ref<WorkflowRow[]>([
   { id: "w5", name: "毕业证明补办", code: "grad-cert", department: "教务处", cycle: "5个工作日", process: "1.提交申请\n2.审核学籍\n3.补发证明", materials: ["身份证", "申请表"], status: "withdrawn" }
 ]);
 
-const statusLabel = (s: string) => ({ draft: "草稿", published: "已发布", withdrawn: "已撤回" }[s] || s);
-const statusType = (s: string) => ({ draft: "info", published: "success", withdrawn: "warning" }[s] || "info");
+const statusLabel = (s: string) => WORKFLOW_STATUS_DICT[s as WorkflowStatus]?.label ?? s;
+const statusType = (s: string) => WORKFLOW_STATUS_DICT[s as WorkflowStatus]?.tagType ?? "info";
 
 const handleSearch = () => { page.current = 1; loadList(); };
 const loadList = () => { page.total = workflowList.value.length; };
 
 const editVisible = ref(false);
 const editFormRef = ref<FormInstance>();
-const editForm = reactive<WorkflowRow>({ id: "", name: "", code: "", department: "", cycle: "", process: "", materials: [], status: "draft" });
+const editForm = reactive<WorkflowRow>({ id: "", name: "", code: "", department: "", cycle: "", process: "", materials: [], status: WORKFLOW_STATUS_KEY.DRAFT });
 const materialsText = computed({
   get: () => editForm.materials.join("\n"),
   set: (v: string) => { editForm.materials = v.split("\n").filter(Boolean); }
 });
 const editRules = {
-  name: [{ required: true, message: "请输入事项名称", trigger: "blur" }],
-  code: [{ required: true, message: "请输入事项代码", trigger: "blur" }],
-  department: [{ required: true, message: "请输入办理部门", trigger: "blur" }]
+  name: [{ required: true, message: t('views.admin.workflow.msg.reqName'), trigger: "blur" }],
+  code: [{ required: true, message: t('views.admin.workflow.msg.reqCode'), trigger: "blur" }],
+  department: [{ required: true, message: t('views.admin.workflow.msg.reqDepartment'), trigger: "blur" }]
 };
 
 const openEdit = (row: WorkflowRow | null) => {
   if (row) {
     Object.assign(editForm, JSON.parse(JSON.stringify(row)));
   } else {
-    Object.assign(editForm, { id: "", name: "", code: "", department: "", cycle: "", process: "", materials: [], status: "draft" });
+    Object.assign(editForm, { id: "", name: "", code: "", department: "", cycle: "", process: "", materials: [], status: WORKFLOW_STATUS_KEY.DRAFT });
   }
   editVisible.value = true;
 };
@@ -133,34 +135,34 @@ const openEdit = (row: WorkflowRow | null) => {
 const handleSubmit = async (publish = false) => {
   if (!editFormRef.value) return;
   await editFormRef.value.validate();
-  const status = publish ? "published" : "draft";
+  const status = publish ? WORKFLOW_STATUS_KEY.PUBLISHED : WORKFLOW_STATUS_KEY.DRAFT;
   if (editForm.id) {
     const idx = workflowList.value.findIndex(w => w.id === editForm.id);
     if (idx > -1) workflowList.value[idx] = { ...editForm, status };
-    ElMessage.success("编辑成功");
+    ElMessage.success(t('views.admin.workflow.msg.editSuccess'));
   } else {
     workflowList.value.unshift({ ...editForm, id: "w" + Date.now(), status });
-    ElMessage.success("新增成功");
+    ElMessage.success(t('views.admin.workflow.msg.addSuccess'));
   }
   editVisible.value = false;
 };
 
 const handlePublish = async (row: WorkflowRow) => {
-  await ElMessageBox.confirm(`确认发布事项《${row.name}》？`, "发布确认", { type: "warning" });
-  row.status = "published";
-  ElMessage.success("发布成功");
+  await ElMessageBox.confirm(t('views.admin.workflow.msg.confirmPublish', { name: row.name }), t('views.admin.workflow.msg.publishConfirm'), { type: "warning" });
+  row.status = WORKFLOW_STATUS_KEY.PUBLISHED;
+  ElMessage.success(t('views.admin.workflow.msg.publishSuccess'));
 };
 
 const handleWithdraw = async (row: WorkflowRow) => {
-  await ElMessageBox.confirm(`确认撤回事项《${row.name}》？`, "撤回确认", { type: "warning" });
-  row.status = "withdrawn";
-  ElMessage.success("撤回成功");
+  await ElMessageBox.confirm(t('views.admin.workflow.msg.confirmWithdraw', { name: row.name }), t('views.admin.workflow.msg.withdrawConfirm'), { type: "warning" });
+  row.status = WORKFLOW_STATUS_KEY.WITHDRAWN;
+  ElMessage.success(t('views.admin.workflow.msg.withdrawSuccess'));
 };
 
 const handleDelete = async (row: WorkflowRow) => {
-  await ElMessageBox.confirm(`确认删除事项《${row.name}》？`, "危险操作", { type: "error" });
+  await ElMessageBox.confirm(t('views.admin.workflow.msg.confirmDelete', { name: row.name }), t('common.msg.dangerTitle'), { type: "error" });
   workflowList.value = workflowList.value.filter(w => w.id !== row.id);
-  ElMessage.success("删除成功");
+  ElMessage.success(t('common.msg.deleteSuccess'));
 };
 
 onMounted(() => { loadList(); });

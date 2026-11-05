@@ -154,6 +154,118 @@ fn to_dashboard_dto(view: DashboardView) -> DashboardDataDto {
     }
 }
 
+// ============================================================
+// 管理员工作台：`GET /api/v1/admin/dashboard`
+// ============================================================
+
+#[derive(Debug, Serialize)]
+pub struct AdminStatCardDto {
+    pub doc_total: i64,
+    pub chunk_count: i64,
+    pub pending_review: i64,
+    pub qa_count: i64,
+    pub pending_repair: i64,
+    pub processing_repair: i64,
+}
+
+#[derive(Debug, Serialize)]
+pub struct AdminRecentDocDto {
+    pub id: String,
+    pub title: String,
+    pub publish_status: String,
+    pub created_at: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct AdminRecentRepairDto {
+    pub id: String,
+    pub ticket_no: String,
+    pub status: String,
+    pub created_at: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct AdminDashboardDto {
+    pub stats: AdminStatCardDto,
+    pub recent_documents: Vec<AdminRecentDocDto>,
+    pub recent_repairs: Vec<AdminRecentRepairDto>,
+}
+
+/// `GET /api/v1/admin/dashboard`
+pub async fn admin_dashboard(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    context: AuthContext,
+) -> Result<Json<ApiResponse<AdminDashboardDto>>, ApiError> {
+    if !context.user.is_admin() {
+        return Err(AppError::forbidden("仅管理员可访问").into_api(request_id));
+    }
+    let pool = state
+        .db
+        .as_ref()
+        .ok_or_else(|| AppError::service_unavailable("数据库不可用").into_api(request_id.clone()))?;
+
+    let stats: (i64, i64, i64, i64, i64, i64) = sqlx::query_as(
+        "SELECT \
+            (SELECT count(*) FROM documents), \
+            (SELECT count(*) FROM document_chunks WHERE superseded_at IS NULL), \
+            (SELECT count(*) FROM documents WHERE publish_status = 'pending_review'), \
+            (SELECT COALESCE(sum(message_count), 0)::bigint FROM chat_sessions), \
+            (SELECT count(*) FROM repair_tickets WHERE status = 'submitted'), \
+            (SELECT count(*) FROM repair_tickets WHERE status = 'processing')",
+    )
+    .fetch_one(pool)
+    .await
+    .map_err(|e| AppError::service_unavailable(&e.to_string()).into_api(request_id.clone()))?;
+
+    let recent_docs = sqlx::query_as::<_, (uuid::Uuid, String, String, chrono::DateTime<chrono::Utc>)>(
+        "SELECT id, title, publish_status, created_at FROM documents ORDER BY created_at DESC LIMIT 5",
+    )
+    .fetch_all(pool)
+    .await
+    .map_err(|e| AppError::service_unavailable(&e.to_string()).into_api(request_id.clone()))?;
+
+    let recent_repairs = sqlx::query_as::<_, (uuid::Uuid, String, String, chrono::DateTime<chrono::Utc>)>(
+        "SELECT id, ticket_no, status, created_at FROM repair_tickets ORDER BY created_at DESC LIMIT 5",
+    )
+    .fetch_all(pool)
+    .await
+    .map_err(|e| AppError::service_unavailable(&e.to_string()).into_api(request_id.clone()))?;
+
+    Ok(Json(ApiResponse::ok(
+        AdminDashboardDto {
+            stats: AdminStatCardDto {
+                doc_total: stats.0,
+                chunk_count: stats.1,
+                pending_review: stats.2,
+                qa_count: stats.3,
+                pending_repair: stats.4,
+                processing_repair: stats.5,
+            },
+            recent_documents: recent_docs
+                .into_iter()
+                .map(|(id, title, publish_status, created_at)| AdminRecentDocDto {
+                    id: id.to_string(),
+                    title,
+                    publish_status,
+                    created_at: created_at.to_rfc3339(),
+                })
+                .collect(),
+            recent_repairs: recent_repairs
+                .into_iter()
+                .map(|(id, ticket_no, status, created_at)| AdminRecentRepairDto {
+                    id: id.to_string(),
+                    ticket_no,
+                    status,
+                    created_at: created_at.to_rfc3339(),
+                })
+                .collect(),
+        },
+        &request_id,
+        "请求成功",
+    )))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

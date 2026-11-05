@@ -82,11 +82,12 @@ impl AccountRepo for SqlxAccountRepo {
         let mut tx = pool.begin().await.map_err(map_db_error)?;
 
         let inserted = sqlx::query(
-            "INSERT INTO users (id, username, password_hash, status) VALUES ($1, $2, $3, 'active')",
+            "INSERT INTO users (id, username, password_hash, display_name, status) VALUES ($1, $2, $3, $4, 'active')",
         )
         .bind(account.id)
         .bind(&account.username)
         .bind(&account.password_hash)
+        .bind(account.display_name.as_deref())
         .execute(&mut *tx)
         .await;
         match inserted {
@@ -106,6 +107,38 @@ impl AccountRepo for SqlxAccountRepo {
         .execute(&mut *tx)
         .await
         .map_err(map_db_error)?;
+
+        // 自动绑定默认学校（取第一条 school 记录）并分配学号 992626XX。
+        let school_id: Option<Uuid> = sqlx::query_scalar(
+            "SELECT id FROM schools ORDER BY created_at LIMIT 1",
+        )
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(map_db_error)?;
+
+        if let Some(sid) = school_id {
+            // 查已有 992626 开头学号的最大序号，+1 分配新学号。
+            let next_no: String = sqlx::query_scalar(
+                "SELECT COALESCE(
+                    (SELECT '992626' || LPAD((MAX(CAST(SUBSTRING(student_no, 7) AS integer)) + 1)::text, 2, '0')
+                     FROM student_profiles WHERE student_no LIKE '992626%'),
+                    '99262601'
+                )",
+            )
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(map_db_error)?;
+
+            sqlx::query(
+                "INSERT INTO student_profiles (user_id, student_no, school_id) VALUES ($1, $2, $3)",
+            )
+            .bind(account.id)
+            .bind(&next_no)
+            .bind(sid)
+            .execute(&mut *tx)
+            .await
+            .map_err(map_db_error)?;
+        }
 
         tx.commit().await.map_err(map_db_error)?;
         Ok(())
@@ -224,17 +257,21 @@ impl IdentityRepo for SqlxIdentityRepo {
             Option<String>,
             Option<String>,
             Option<String>,
+            Option<String>,
         )>(
-            "SELECT student_no, school_id, college, major, grade FROM student_profiles WHERE user_id = $1",
+            "SELECT sp.student_no, sp.school_id, sp.college, sp.major, sp.grade, u.display_name \
+             FROM student_profiles sp \
+             JOIN users u ON u.id = sp.user_id \
+             WHERE sp.user_id = $1",
         )
         .bind(user_id)
         .fetch_optional(pool)
         .await
         .map_err(map_db_error)?;
         Ok(
-            row.map(|(student_no, school_id, college, major, grade)| Profile {
+            row.map(|(student_no, school_id, college, major, grade, display_name)| Profile {
                 student_no,
-                display_name: None,
+                display_name,
                 school_id,
                 campus_id: None,
                 college,

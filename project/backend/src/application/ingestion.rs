@@ -219,6 +219,7 @@ fn repo_failure(err: RepoError) -> IngestionFailure {
             IngestionFailure::new("STORAGE_UNAVAILABLE", "数据库暂不可用，稍后重试", true)
         }
         RepoError::Conflict => IngestionFailure::new("INTERNAL_ERROR", "入库任务数据冲突", false),
+        RepoError::NotFound => IngestionFailure::new("NOT_FOUND", "资源不存在", false),
         RepoError::Database(detail) => {
             tracing::error!(error = %detail, "ingestion database error");
             IngestionFailure::new("INTERNAL_ERROR", "服务内部错误", true)
@@ -269,6 +270,7 @@ fn map_repo_error(err: RepoError) -> AppError {
     match err {
         RepoError::Unavailable => AppError::service_unavailable("数据库不可用"),
         RepoError::Conflict => AppError::coded(crate::error::ErrorCode::Conflict, "数据冲突"),
+        RepoError::NotFound => AppError::not_found("资源不存在"),
         RepoError::Database(detail) => {
             tracing::error!(error = %detail, "database query failed");
             AppError::internal("服务内部错误")

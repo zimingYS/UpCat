@@ -7,7 +7,7 @@
         <div class="flex-1">
           <h2 class="profile-name">{{ profile.display_name }}</h2>
           <div class="flex flex-wrap-wrap gap-24px m-t-8px">
-            <span class="profile-meta">学号：{{ profile.student_no }}</span>
+            <span class="profile-meta">{{ $t('views.profile.label.studentNo') }}{{ profile.student_no }}</span>
             <span class="profile-meta">{{ schoolName }}</span>
             <span class="profile-meta">{{ profile.college }}</span>
             <span class="profile-meta">{{ profile.major }}</span>
@@ -21,7 +21,7 @@
     <el-card shadow="never" class="profile-card m-t-16px">
       <el-tabs v-model="activeTab" @tab-change="loadTabData">
         <!-- 基本资料 -->
-        <el-tab-pane label="基本资料" name="info">
+        <el-tab-pane :label="$t('views.profile.tab.basic')" name="info">
           <el-form
             ref="formRef"
             :model="form"
@@ -30,68 +30,68 @@
             class="m-t-8px"
             style="max-width: 480px"
           >
-            <el-form-item label="昵称" prop="nickname">
-              <el-input v-model="form.nickname" placeholder="请输入昵称" />
+            <el-form-item :label="$t('views.profile.form.nickname')" prop="nickname">
+              <el-input v-model="form.nickname" :placeholder="$t('views.profile.placeholder.nickname')" />
             </el-form-item>
             <el-form-item>
-              <el-button type="primary" :loading="saving" @click="handleSave">保存</el-button>
+              <el-button type="primary" :loading="saving" @click="handleSave">{{ $t('common.btn.save') }}</el-button>
             </el-form-item>
           </el-form>
         </el-tab-pane>
 
         <!-- 我的课程 -->
-        <el-tab-pane label="我的课程" name="course">
+        <el-tab-pane :label="$t('views.profile.tab.courses')" name="course">
           <el-table :data="courses" v-loading="tabLoading" stripe style="width: 100%">
-            <el-table-column type="index" label="序号" width="70" />
-            <el-table-column prop="name" label="课程名称" min-width="160" />
-            <el-table-column prop="teacher" label="任课教师" width="120" />
-            <el-table-column prop="credit" label="学分" width="80" />
-            <el-table-column prop="classroom" label="上课地点" width="120" />
-            <el-table-column prop="schedule" label="上课时间" min-width="180" />
-            <template #empty><el-empty description="暂无课程" /></template>
+            <el-table-column type="index" :label="$t('views.profile.table.course.index')" width="70" />
+            <el-table-column prop="name" :label="$t('views.profile.table.course.name')" min-width="160" />
+            <el-table-column prop="teacher" :label="$t('views.profile.table.course.teacher')" width="120" />
+            <el-table-column prop="credit" :label="$t('views.profile.table.course.credit')" width="80" />
+            <el-table-column prop="classroom" :label="$t('views.profile.table.course.location')" width="120" />
+            <el-table-column prop="schedule" :label="$t('views.profile.table.course.time')" min-width="180" />
+            <template #empty><el-empty :description="$t('views.profile.empty.noCourse')" /></template>
           </el-table>
         </el-tab-pane>
 
         <!-- 我的工单 -->
-        <el-tab-pane label="我的工单" name="ticket">
+        <el-tab-pane :label="$t('views.profile.tab.tickets')" name="ticket">
           <el-table :data="tickets" v-loading="tabLoading" stripe style="width: 100%">
-            <el-table-column prop="id" label="工单号" width="160" />
-            <el-table-column prop="title" label="标题" min-width="160" show-overflow-tooltip />
-            <el-table-column prop="type" label="类型" width="120" />
-            <el-table-column label="状态" width="100">
+            <el-table-column prop="id" :label="$t('views.profile.table.ticket.ticketNo')" width="160" />
+            <el-table-column prop="title" :label="$t('views.profile.table.ticket.title')" min-width="160" show-overflow-tooltip />
+            <el-table-column prop="type" :label="$t('views.profile.table.ticket.type')" width="120" />
+            <el-table-column :label="$t('views.profile.table.ticket.status')" width="100">
               <template #default="{ row }">
                 <el-tag :type="ticketStatusType(row.status)" effect="light">{{ row.status }}</el-tag>
               </template>
             </el-table-column>
-            <el-table-column prop="created_at" label="创建时间" width="170" />
-            <template #empty><el-empty description="暂无工单" /></template>
+            <el-table-column prop="created_at" :label="$t('views.profile.table.ticket.createdAt')" width="170" />
+            <template #empty><el-empty :description="$t('views.profile.empty.noTicket')" /></template>
           </el-table>
         </el-tab-pane>
 
         <!-- 对话历史 -->
-        <el-tab-pane label="对话历史" name="chat">
+        <el-tab-pane :label="$t('views.profile.tab.chats')" name="chat">
           <el-table :data="chats" v-loading="tabLoading" stripe style="width: 100%">
-            <el-table-column type="index" label="序号" width="70" />
-            <el-table-column prop="title" label="会话主题" min-width="200" show-overflow-tooltip />
-            <el-table-column prop="message_count" label="消息数" width="100" />
-            <el-table-column prop="last_time" label="最近时间" width="170" />
-            <template #empty><el-empty description="暂无对话记录" /></template>
+            <el-table-column type="index" :label="$t('views.profile.table.chat.index')" width="70" />
+            <el-table-column prop="title" :label="$t('views.profile.table.chat.topic')" min-width="200" show-overflow-tooltip />
+            <el-table-column prop="message_count" :label="$t('views.profile.table.chat.msgCount')" width="100" />
+            <el-table-column prop="last_time" :label="$t('views.profile.table.chat.lastTime')" width="170" />
+            <template #empty><el-empty :description="$t('views.profile.empty.noChat')" /></template>
           </el-table>
         </el-tab-pane>
 
         <!-- 反馈记录 -->
-        <el-tab-pane label="反馈记录" name="feedback">
+        <el-tab-pane :label="$t('views.profile.tab.feedback')" name="feedback">
           <el-table :data="feedbacks" v-loading="tabLoading" stripe style="width: 100%">
-            <el-table-column type="index" label="序号" width="70" />
-            <el-table-column prop="question" label="问题" min-width="200" show-overflow-tooltip />
-            <el-table-column label="评分" width="100">
+            <el-table-column type="index" :label="$t('views.profile.table.feedback.index')" width="70" />
+            <el-table-column prop="question" :label="$t('views.profile.table.feedback.question')" min-width="200" show-overflow-tooltip />
+            <el-table-column :label="$t('views.profile.table.feedback.rating')" width="100">
               <template #default="{ row }">
                 <el-tag :type="feedbackRatingType(row.rating)" effect="light">{{ row.rating }}</el-tag>
               </template>
             </el-table-column>
-            <el-table-column prop="remark" label="备注" min-width="160" show-overflow-tooltip />
-            <el-table-column prop="time" label="时间" width="170" />
-            <template #empty><el-empty description="暂无反馈记录" /></template>
+            <el-table-column prop="remark" :label="$t('views.profile.table.feedback.remark')" min-width="160" show-overflow-tooltip />
+            <el-table-column prop="time" :label="$t('views.profile.table.feedback.time')" width="170" />
+            <template #empty><el-empty :description="$t('views.profile.empty.noFeedback')" /></template>
           </el-table>
         </el-tab-pane>
       </el-tabs>
@@ -101,6 +101,7 @@
 
 <script setup lang="ts">
 import { ref, reactive, onMounted } from "vue";
+import { useI18n } from "vue-i18n";
 import type { FormInstance, FormRules } from "element-plus";
 import { ElMessage } from "element-plus";
 import {
@@ -118,6 +119,7 @@ import {
 } from "@/api/profile/index.ts";
 import { getDashboardApi } from "@/api/home/index.ts";
 
+const { t } = useI18n();
 const loading = ref(false);
 const tabLoading = ref(false);
 const saving = ref(false);
@@ -141,7 +143,7 @@ const schoolName = ref("");
 const form = reactive({ nickname: "" });
 const formRef = ref<FormInstance>();
 const rules: FormRules = {
-  nickname: [{ required: true, message: "请输入昵称", trigger: "blur" }]
+  nickname: [{ required: true, message: t('views.profile.msg.reqNickname'), trigger: "blur" }]
 };
 
 const courses = ref<MyCourse[]>([]);
@@ -169,7 +171,7 @@ const loadProfile = async () => {
     schoolName.value = d.profile?.school_name ?? "";
     form.nickname = p.display_name;
   } catch (e: unknown) {
-    ElMessage.error((e instanceof Error && e.message) || "加载资料失败");
+    ElMessage.error((e instanceof Error && e.message) || t('views.profile.msg.loadFail'));
   } finally {
     loading.value = false;
   }
@@ -183,7 +185,7 @@ const loadTabData = async () => {
     if (activeTab.value === "chat" && !chats.value.length) chats.value = await getChatHistoryApi();
     if (activeTab.value === "feedback" && !feedbacks.value.length) feedbacks.value = await getFeedbackListApi();
   } catch (e: unknown) {
-    ElMessage.error((e instanceof Error && e.message) || "加载数据失败");
+    ElMessage.error((e instanceof Error && e.message) || t('views.profile.msg.loadDataFail'));
   } finally {
     tabLoading.value = false;
   }
@@ -198,9 +200,9 @@ const handleSave = async () => {
       // 后端 PATCH /me 未实现（显式 404）；手机/邮箱字段后端无对应模型，暂不提交
       await updateProfileApi({ display_name: form.nickname });
       profile.display_name = form.nickname;
-      ElMessage.success("保存成功");
+      ElMessage.success(t('views.profile.msg.saveSuccess'));
     } catch (e: unknown) {
-      ElMessage.error((e instanceof Error && e.message) || "保存失败");
+      ElMessage.error((e instanceof Error && e.message) || t('views.profile.msg.saveFail'));
     } finally {
       saving.value = false;
     }

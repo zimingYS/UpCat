@@ -31,6 +31,8 @@ services:
       # 开发环境启动即装载演示初始数据（幂等；prod 覆盖层 APP_ENV=production 时默认关闭，
       # 比赛演示部署需在 prod 环境或本行显式置 true，见 环境配置与部署指南.md §8）
       SEED_DEMO_ON_START: "true"
+
+
     ports:
       - "${BACKEND_PORT:-8080}:8080"
     depends_on:

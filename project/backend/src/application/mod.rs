@@ -4,7 +4,16 @@
 
 pub mod auth;
 pub mod dashboard;
+pub mod dictionary;
+pub mod hall;
 pub mod ingestion;
 pub mod knowledge;
+pub mod mine;
+pub mod notice;
+pub mod notification;
+pub mod profile;
 pub mod repair;
+pub mod regulation;
 pub mod schedule;
+pub mod todo;
+pub mod user_manage;

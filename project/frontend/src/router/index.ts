@@ -2,6 +2,7 @@ import { createRouter, createWebHistory } from 'vue-router'
 import { getToken } from '@/utils/storage.ts'
 import useUserStore from '@/stores/modules/user.ts'
 import { LOGIN_URL, HOME_URL, REGISTER_URL, ROUTER_WHITE_LIST } from '@/config/index.ts'
+import { USER_ROLE_KEY } from '@/dict/user-role.ts'
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -122,61 +123,67 @@ const router = createRouter({
           path: 'documents',
           name: 'admin-documents',
           component: () => import('@/views/admin/DocumentManagePage.vue'),
-          meta: { title: 'menu.admin.documents', requireAdmin: true, roles: ['knowledge_admin', 'system_admin'] }
+          meta: { title: 'menu.admin.documents', requireAdmin: true, roles: [USER_ROLE_KEY.KNOWLEDGE_ADMIN, USER_ROLE_KEY.SYSTEM_ADMIN] }
         },
         {
           path: 'knowledge',
           name: 'admin-knowledge',
           component: () => import('@/views/admin/KnowledgeBasePage.vue'),
-          meta: { title: 'menu.admin.knowledge', requireAdmin: true, roles: ['knowledge_admin', 'system_admin'] }
+          meta: { title: 'menu.admin.knowledge', requireAdmin: true, roles: [USER_ROLE_KEY.KNOWLEDGE_ADMIN, USER_ROLE_KEY.SYSTEM_ADMIN] }
         },
         {
           path: 'repairs',
           name: 'admin-repairs',
           component: () => import('@/views/admin/RepairManagePage.vue'),
-          meta: { title: 'menu.admin.repairs', requireAdmin: true, roles: ['service_admin', 'system_admin'] }
+          meta: { title: 'menu.admin.repairs', requireAdmin: true, roles: [USER_ROLE_KEY.SERVICE_ADMIN, USER_ROLE_KEY.SYSTEM_ADMIN] }
         },
         {
           path: 'courses',
           name: 'admin-courses',
           component: () => import('@/views/admin/CourseManagePage.vue'),
-          meta: { title: 'menu.admin.courses', requireAdmin: true, roles: ['service_admin', 'system_admin'] }
+          meta: { title: 'menu.admin.courses', requireAdmin: true, roles: [USER_ROLE_KEY.SERVICE_ADMIN, USER_ROLE_KEY.SYSTEM_ADMIN] }
         },
         {
           path: 'announcements',
           name: 'admin-announcements',
           component: () => import('@/views/admin/AnnouncementManagePage.vue'),
-          meta: { title: 'menu.admin.announcements', requireAdmin: true, roles: ['service_admin', 'system_admin'] }
+          meta: { title: 'menu.admin.announcements', requireAdmin: true, roles: [USER_ROLE_KEY.SERVICE_ADMIN, USER_ROLE_KEY.SYSTEM_ADMIN] }
         },
         {
           path: 'agent',
           name: 'admin-agent',
           component: () => import('@/views/admin/AgentManagePage.vue'),
-          meta: { title: 'menu.admin.agent', requireAdmin: true, roles: ['knowledge_admin', 'system_admin'] }
+          meta: { title: 'menu.admin.agent', requireAdmin: true, roles: [USER_ROLE_KEY.KNOWLEDGE_ADMIN, USER_ROLE_KEY.SYSTEM_ADMIN] }
         },
         {
           path: 'evaluation',
           name: 'admin-evaluation',
           component: () => import('@/views/admin/EvaluationPage.vue'),
-          meta: { title: 'menu.admin.evaluation', requireAdmin: true, roles: ['knowledge_admin', 'system_admin'] }
+          meta: { title: 'menu.admin.evaluation', requireAdmin: true, roles: [USER_ROLE_KEY.KNOWLEDGE_ADMIN, USER_ROLE_KEY.SYSTEM_ADMIN] }
         },
         {
           path: 'users',
           name: 'admin-users',
           component: () => import('@/views/admin/UserManagePage.vue'),
-          meta: { title: 'menu.admin.users', requireAdmin: true, roles: ['system_admin'] }
+          meta: { title: 'menu.admin.users', requireAdmin: true, roles: [USER_ROLE_KEY.SYSTEM_ADMIN] }
+        },
+        {
+          path: 'dictionaries',
+          name: 'admin-dictionaries',
+          component: () => import('@/views/admin/DictionaryManagePage.vue'),
+          meta: { title: 'menu.admin.dictionaries', requireAdmin: true, roles: [USER_ROLE_KEY.SYSTEM_ADMIN] }
         },
         {
           path: 'semesters',
           name: 'admin-semesters',
           component: () => import('@/views/admin/SemesterManagePage.vue'),
-          meta: { title: 'menu.admin.semesters', requireAdmin: true, roles: ['service_admin', 'system_admin'] }
+          meta: { title: 'menu.admin.semesters', requireAdmin: true, roles: [USER_ROLE_KEY.SERVICE_ADMIN, USER_ROLE_KEY.SYSTEM_ADMIN] }
         },
         {
           path: 'workflows',
           name: 'admin-workflows',
           component: () => import('@/views/admin/WorkflowManagePage.vue'),
-          meta: { title: 'menu.admin.workflows', requireAdmin: true, roles: ['knowledge_admin', 'system_admin'] }
+          meta: { title: 'menu.admin.workflows', requireAdmin: true, roles: [USER_ROLE_KEY.KNOWLEDGE_ADMIN, USER_ROLE_KEY.SYSTEM_ADMIN] }
         }
       ]
     },

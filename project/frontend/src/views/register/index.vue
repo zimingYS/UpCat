@@ -50,6 +50,14 @@
               v-model="registerForm.loginName"
             />
           </el-form-item>
+          <el-form-item prop="displayName">
+            <el-input
+              type="text"
+              :placeholder="$t('menu.register.form.displayNamePlaceholder')"
+              :suffix-icon="User"
+              v-model="registerForm.displayName"
+            />
+          </el-form-item>
           <el-form-item prop="password">
             <el-input
               type="password"
@@ -135,6 +143,7 @@ const loading = ref(false);
 
 interface IRegisterUser {
   loginName: string;
+  displayName: string;
   password: string;
   confirmPassword: string;
   securityCode: string;
@@ -144,6 +153,7 @@ interface IRegisterUser {
 
 const registerForm = reactive<IRegisterUser>({
   loginName: "",
+  displayName: "",
   password: "",
   confirmPassword: "",
   securityCode: "",
@@ -215,11 +225,11 @@ onMounted(() => {
 const handleRegister = () => {
   if (!registerFormRef.value) return;
   (registerFormRef.value as any).validate(async (valid: any, fields: any) => {
-    const { loginName, password, securityCode, codeKey } = registerForm;
+    const { loginName, displayName, password, securityCode, codeKey } = registerForm;
     if (valid) {
       try {
         loading.value = true;
-        await registerApi({ username: loginName, password, code_key: codeKey, security_code: securityCode });
+        await registerApi({ username: loginName, password, display_name: displayName || undefined, code_key: codeKey, security_code: securityCode });
         notifyMsgSuccess(t("msg.registerSuccess"));
         await router.replace(LOGIN_URL);
       } catch (error) {

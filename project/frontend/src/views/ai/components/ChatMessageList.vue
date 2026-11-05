@@ -12,12 +12,12 @@
 
         <!-- 引用来源 -->
         <el-collapse v-if="msg.sources && msg.sources.length" class="ai-source-collapse">
-          <el-collapse-item :title="`引用来源 (${msg.sources.length})`" name="source">
+          <el-collapse-item :title="$t('views.ai.msg.sources', { count: msg.sources.length })" name="source">
             <div v-for="(src, idx) in msg.sources" :key="idx" class="ai-source-item">
               <div class="ai-source-head">
                 <el-tag size="small" type="info">{{ src.doc_name }}</el-tag>
                 <span class="ai-source-clause">{{ src.clause }}</span>
-                <span class="ai-source-page">第 {{ src.page }} 页</span>
+                <span class="ai-source-page">{{ $t('views.ai.msg.page', { page: src.page }) }}</span>
               </div>
               <div class="ai-source-snippet">{{ src.snippet }}</div>
             </div>
@@ -40,14 +40,14 @@
             </div>
           </div>
           <div class="flex gap-8px m-t-12px">
-            <el-button type="primary" size="small" @click="emit('confirmAction', msg, true)">确认</el-button>
-            <el-button size="small" @click="emit('confirmAction', msg, false)">取消</el-button>
+            <el-button type="primary" size="small" @click="emit('confirmAction', msg, true)">{{ $t('common.btn.confirm') }}</el-button>
+            <el-button size="small" @click="emit('confirmAction', msg, false)">{{ $t('common.btn.cancel') }}</el-button>
           </div>
         </el-card>
 
         <!-- 反馈入口 -->
         <div v-if="!pendingSet.has(msg.id)" class="ai-feedback">
-          <el-tooltip content="点赞" placement="top">
+          <el-tooltip :content="$t('views.ai.msg.like')" placement="top">
             <el-icon
               class="ai-feedback-icon"
               :class="{ 'is-active': msg.feedback === 'like' }"
@@ -56,7 +56,7 @@
               <component :is="msg.feedback === 'like' ? StarFilled : Star" />
             </el-icon>
           </el-tooltip>
-          <el-tooltip content="点踩" placement="top">
+          <el-tooltip :content="$t('views.ai.msg.dislike')" placement="top">
             <el-icon
               class="ai-feedback-icon"
               :class="{ 'is-active': msg.feedback === 'dislike' }"
@@ -76,12 +76,12 @@
           <span class="ai-thinking-dot"></span>
           <span class="ai-thinking-dot"></span>
           <span class="ai-thinking-dot"></span>
-          AI 正在思考...
+          {{ $t('views.ai.msg.thinking') }}
         </div>
       </div>
     </div>
 
-    <el-empty v-if="!messages.length && !loading" description="开始和 AI 办事顾问对话吧" :image-size="100" />
+    <el-empty v-if="!messages.length && !loading" :description="$t('views.ai.msg.welcome')" :image-size="100" />
   </div>
 </template>
 

@@ -115,13 +115,13 @@ const todayLabel = computed<string>(() => {
 
 /** 节次文本 */
 const periodText = (start: number, end: number): string => {
-  return start === end ? `第${start}节` : `第${start}-${end}节`;
+  return start === end ? t('views.schedule.label.section', { n: start }) : t('views.schedule.label.sectionRange', { start, end });
 };
 
 /** 周几文本（后端 weekday 1-7，1 为周一） */
 const weekdayText = (day: number): string => {
-  const names = ["", "周一", "周二", "周三", "周四", "周五", "周六", "周日"];
-  return names[day] ?? "";
+  const keys = ["", "mon", "tue", "wed", "thu", "fri", "sat", "sun"];
+  return keys[day] ? t(`views.schedule.weekday.${keys[day]}`) : "";
 };
 
 /** 按天筛选课程 */

@@ -9,30 +9,30 @@
           accept=".csv,.xlsx,.xls"
           :on-change="handleImport"
         >
-          <el-button type="primary" :icon="Upload">导入课程</el-button>
+          <el-button type="primary" :icon="Upload">{{ $t('views.admin.course.import') }}</el-button>
         </el-upload>
-        <el-button type="success" :icon="Plus" @click="openEdit(null)">新增课程</el-button>
-        <el-select v-model="termFilter" placeholder="学期筛选" clearable class="w-160px" @change="handleSearch">
+        <el-button type="success" :icon="Plus" @click="openEdit(null)">{{ $t('views.admin.course.add') }}</el-button>
+        <el-select v-model="termFilter" :placeholder="$t('views.admin.course.termFilter')" clearable class="w-160px" @change="handleSearch">
           <el-option v-for="t in termList" :key="t" :label="t" :value="t" />
         </el-select>
-        <el-input v-model="searchKey" placeholder="课程代码/课程名" :prefix-icon="Search" clearable class="w-220px" @keyup.enter="handleSearch" />
-        <el-button :icon="Refresh" @click="handleSearch">刷新</el-button>
+        <el-input v-model="searchKey" :placeholder="$t('views.admin.course.searchPlaceholder')" :prefix-icon="Search" clearable class="w-220px" @keyup.enter="handleSearch" />
+        <el-button :icon="Refresh" @click="handleSearch">{{ $t('common.btn.refresh') }}</el-button>
       </div>
     </el-card>
 
     <!-- 课程列表 -->
     <el-card shadow="never">
       <el-table :data="courseList" stripe border>
-        <el-table-column prop="code" label="课程代码" width="120" />
-        <el-table-column prop="name" label="课程名" min-width="180" show-overflow-tooltip />
-        <el-table-column prop="teacher" label="教师" width="100" />
-        <el-table-column prop="term" label="学期" width="160" />
-        <el-table-column prop="studentCount" label="学生数" width="90" />
-        <el-table-column label="操作" width="180" fixed="right">
+        <el-table-column prop="code" :label="$t('views.admin.course.table.code')" width="120" />
+        <el-table-column prop="name" :label="$t('views.admin.course.table.name')" min-width="180" show-overflow-tooltip />
+        <el-table-column prop="teacher" :label="$t('views.admin.course.table.teacher')" width="100" />
+        <el-table-column prop="term" :label="$t('views.admin.course.table.term')" width="160" />
+        <el-table-column prop="studentCount" :label="$t('views.admin.course.table.studentCount')" width="90" />
+        <el-table-column :label="$t('common.table.operation')" width="180" fixed="right">
           <template #default="{ row }">
-            <el-button link type="primary" @click="openView(row)">查看</el-button>
-            <el-button link type="warning" @click="openEdit(row)">编辑</el-button>
-            <el-button link type="danger" @click="handleDelete(row)">删除</el-button>
+            <el-button link type="primary" @click="openView(row)">{{ $t('common.btn.view') }}</el-button>
+            <el-button link type="warning" @click="openEdit(row)">{{ $t('common.btn.edit') }}</el-button>
+            <el-button link type="danger" @click="handleDelete(row)">{{ $t('common.btn.delete') }}</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -50,82 +50,82 @@
     </el-card>
 
     <!-- 新增/编辑对话框 -->
-    <el-dialog v-model="editVisible" :title="editForm.id ? '编辑课程' : '新增课程'" width="640px">
+    <el-dialog v-model="editVisible" :title="editForm.id ? $t('views.admin.course.dialog.edit') : $t('views.admin.course.dialog.add')" width="640px">
       <el-form ref="editFormRef" :model="editForm" :rules="editRules" label-width="100px">
-        <el-form-item label="课程代码" prop="code">
-          <el-input v-model="editForm.code" placeholder="如：CS101" />
+        <el-form-item :label="$t('views.admin.course.form.code')" prop="code">
+          <el-input v-model="editForm.code" :placeholder="$t('views.admin.course.placeholder.code')" />
         </el-form-item>
-        <el-form-item label="课程名称" prop="name">
-          <el-input v-model="editForm.name" placeholder="请输入课程名称" />
+        <el-form-item :label="$t('views.admin.course.form.name')" prop="name">
+          <el-input v-model="editForm.name" :placeholder="$t('views.admin.course.placeholder.name')" />
         </el-form-item>
-        <el-form-item label="授课教师" prop="teacher">
-          <el-input v-model="editForm.teacher" placeholder="请输入教师姓名" />
+        <el-form-item :label="$t('views.admin.course.form.teacher')" prop="teacher">
+          <el-input v-model="editForm.teacher" :placeholder="$t('views.admin.course.placeholder.teacher')" />
         </el-form-item>
-        <el-form-item label="学期" prop="term">
-          <el-select v-model="editForm.term" placeholder="选择学期" class="w-100%">
+        <el-form-item :label="$t('views.admin.course.form.term')" prop="term">
+          <el-select v-model="editForm.term" :placeholder="$t('views.admin.course.placeholder.term')" class="w-100%">
             <el-option v-for="t in termList" :key="t" :label="t" :value="t" />
           </el-select>
         </el-form-item>
-        <el-form-item label="星期" prop="weekday">
-          <el-select v-model="editForm.weekday" placeholder="选择星期" class="w-100%">
+        <el-form-item :label="$t('views.admin.course.form.weekday')" prop="weekday">
+          <el-select v-model="editForm.weekday" :placeholder="$t('views.admin.course.placeholder.weekday')" class="w-100%">
             <el-option v-for="w in weekList" :key="w" :label="w" :value="w" />
           </el-select>
         </el-form-item>
-        <el-form-item label="节次范围" prop="section">
-          <el-input v-model="editForm.section" placeholder="如：1-2节" />
+        <el-form-item :label="$t('views.admin.course.form.sectionRange')" prop="section">
+          <el-input v-model="editForm.section" :placeholder="$t('views.admin.course.placeholder.section')" />
         </el-form-item>
-        <el-form-item label="周次范围" prop="weekRange">
-          <el-input v-model="editForm.weekRange" placeholder="如：1-16周" />
+        <el-form-item :label="$t('views.admin.course.form.weekRange')" prop="weekRange">
+          <el-input v-model="editForm.weekRange" :placeholder="$t('views.admin.course.placeholder.week')" />
         </el-form-item>
-        <el-form-item label="单双周" prop="weekType">
+        <el-form-item :label="$t('views.admin.course.form.weekType')" prop="weekType">
           <el-radio-group v-model="editForm.weekType">
-            <el-radio label="全">全周</el-radio>
-            <el-radio label="单">单周</el-radio>
-            <el-radio label="双">双周</el-radio>
+            <el-radio label="全">{{ $t('views.admin.course.radio.every') }}</el-radio>
+            <el-radio label="单">{{ $t('views.admin.course.radio.odd') }}</el-radio>
+            <el-radio label="双">{{ $t('views.admin.course.radio.even') }}</el-radio>
           </el-radio-group>
         </el-form-item>
-        <el-form-item label="教室" prop="classroom">
-          <el-input v-model="editForm.classroom" placeholder="如：教学楼A栋301" />
+        <el-form-item :label="$t('views.admin.course.form.classroom')" prop="classroom">
+          <el-input v-model="editForm.classroom" :placeholder="$t('views.admin.course.placeholder.classroom')" />
         </el-form-item>
       </el-form>
       <template #footer>
-        <el-button @click="editVisible = false">取消</el-button>
-        <el-button type="primary" @click="handleEditSubmit">保存</el-button>
+        <el-button @click="editVisible = false">{{ $t('common.btn.cancel') }}</el-button>
+        <el-button type="primary" @click="handleEditSubmit">{{ $t('common.btn.save') }}</el-button>
       </template>
     </el-dialog>
 
     <!-- 查看对话框 -->
-    <el-dialog v-model="viewVisible" title="课程详情" width="600px">
+    <el-dialog v-model="viewVisible" :title="$t('views.admin.course.dialog.detail')" width="600px">
       <el-descriptions v-if="currentCourse" :column="2" border>
-        <el-descriptions-item label="课程代码">{{ currentCourse.code }}</el-descriptions-item>
-        <el-descriptions-item label="课程名称">{{ currentCourse.name }}</el-descriptions-item>
-        <el-descriptions-item label="授课教师">{{ currentCourse.teacher }}</el-descriptions-item>
-        <el-descriptions-item label="学期">{{ currentCourse.term }}</el-descriptions-item>
-        <el-descriptions-item label="星期">{{ currentCourse.weekday }}</el-descriptions-item>
-        <el-descriptions-item label="节次">{{ currentCourse.section }}</el-descriptions-item>
-        <el-descriptions-item label="周次">{{ currentCourse.weekRange }}</el-descriptions-item>
-        <el-descriptions-item label="单双周">{{ currentCourse.weekType }}</el-descriptions-item>
-        <el-descriptions-item label="教室" :span="2">{{ currentCourse.classroom }}</el-descriptions-item>
-        <el-descriptions-item label="学生数">{{ currentCourse.studentCount }}</el-descriptions-item>
+        <el-descriptions-item :label="$t('views.admin.course.form.code')">{{ currentCourse.code }}</el-descriptions-item>
+        <el-descriptions-item :label="$t('views.admin.course.form.name')">{{ currentCourse.name }}</el-descriptions-item>
+        <el-descriptions-item :label="$t('views.admin.course.form.teacher')">{{ currentCourse.teacher }}</el-descriptions-item>
+        <el-descriptions-item :label="$t('views.admin.course.form.term')">{{ currentCourse.term }}</el-descriptions-item>
+        <el-descriptions-item :label="$t('views.admin.course.form.weekday')">{{ currentCourse.weekday }}</el-descriptions-item>
+        <el-descriptions-item :label="$t('views.admin.course.form.sectionRange')">{{ currentCourse.section }}</el-descriptions-item>
+        <el-descriptions-item :label="$t('views.admin.course.form.weekRange')">{{ currentCourse.weekRange }}</el-descriptions-item>
+        <el-descriptions-item :label="$t('views.admin.course.form.weekType')">{{ currentCourse.weekType }}</el-descriptions-item>
+        <el-descriptions-item :label="$t('views.admin.course.form.classroom')" :span="2">{{ currentCourse.classroom }}</el-descriptions-item>
+        <el-descriptions-item :label="$t('views.admin.course.form.studentCount')">{{ currentCourse.studentCount }}</el-descriptions-item>
       </el-descriptions>
       <template #footer>
-        <el-button @click="viewVisible = false">关闭</el-button>
+        <el-button @click="viewVisible = false">{{ $t('common.btn.close') }}</el-button>
       </template>
     </el-dialog>
 
     <!-- 导入结果对话框 -->
-    <el-dialog v-model="importResultVisible" title="导入结果" width="600px">
-      <el-result :icon="importResult.failCount === 0 ? 'success' : 'warning'" :title="`成功导入 ${importResult.successCount} 条，失败 ${importResult.failCount} 条`">
+    <el-dialog v-model="importResultVisible" :title="$t('views.admin.course.dialog.importResult')" width="600px">
+      <el-result :icon="importResult.failCount === 0 ? 'success' : 'warning'" :title="$t('views.admin.course.msg.importResult', { success: importResult.successCount, fail: importResult.failCount })">
         <template #sub-title>
-          <span v-if="importResult.failCount > 0" class="text-13px text-[--el-text-color-secondary]">以下为失败行详情</span>
+          <span v-if="importResult.failCount > 0" class="text-13px text-[--el-text-color-secondary]">{{ $t('views.admin.course.msg.importFailDetail') }}</span>
         </template>
       </el-result>
       <el-table v-if="importResult.errors.length > 0" :data="importResult.errors" stripe border class="m-t-16px">
-        <el-table-column prop="row" label="行号" width="80" />
-        <el-table-column prop="reason" label="失败原因" min-width="200" show-overflow-tooltip />
+        <el-table-column prop="row" :label="$t('views.admin.course.msg.table.row')" width="80" />
+        <el-table-column prop="reason" :label="$t('views.admin.course.msg.table.reason')" min-width="200" show-overflow-tooltip />
       </el-table>
       <template #footer>
-        <el-button type="primary" @click="importResultVisible = false">确定</el-button>
+        <el-button type="primary" @click="importResultVisible = false">{{ $t('common.btn.ok') }}</el-button>
       </template>
     </el-dialog>
   </div>
@@ -133,9 +133,12 @@
 
 <script setup lang="ts">
 import { ref, reactive, onMounted } from "vue";
+import { useI18n } from "vue-i18n";
 import { ElMessage, ElMessageBox } from "element-plus";
 import type { FormInstance } from "element-plus";
 import { Upload, Plus, Search, Refresh } from "@element-plus/icons-vue";
+
+const { t } = useI18n();
 
 interface CourseRow {
   id: number | null;
@@ -188,14 +191,14 @@ const editForm = reactive<CourseRow>({
   id: null, code: "", name: "", teacher: "", term: "", weekday: "", section: "", weekRange: "", weekType: "全", classroom: ""
 });
 const editRules = {
-  code: [{ required: true, message: "请输入课程代码", trigger: "blur" }],
-  name: [{ required: true, message: "请输入课程名称", trigger: "blur" }],
-  teacher: [{ required: true, message: "请输入教师姓名", trigger: "blur" }],
-  term: [{ required: true, message: "请选择学期", trigger: "change" }],
-  weekday: [{ required: true, message: "请选择星期", trigger: "change" }],
-  section: [{ required: true, message: "请输入节次范围", trigger: "blur" }],
-  weekRange: [{ required: true, message: "请输入周次范围", trigger: "blur" }],
-  classroom: [{ required: true, message: "请输入教室", trigger: "blur" }]
+  code: [{ required: true, message: t('views.admin.course.msg.reqCode'), trigger: "blur" }],
+  name: [{ required: true, message: t('views.admin.course.msg.reqName'), trigger: "blur" }],
+  teacher: [{ required: true, message: t('views.admin.course.msg.reqTeacher'), trigger: "blur" }],
+  term: [{ required: true, message: t('views.admin.course.msg.reqTerm'), trigger: "change" }],
+  weekday: [{ required: true, message: t('views.admin.course.msg.reqWeekday'), trigger: "change" }],
+  section: [{ required: true, message: t('views.admin.course.msg.reqSection'), trigger: "blur" }],
+  weekRange: [{ required: true, message: t('views.admin.course.msg.reqWeek'), trigger: "blur" }],
+  classroom: [{ required: true, message: t('views.admin.course.msg.reqClassroom'), trigger: "blur" }]
 };
 
 const openEdit = (row: CourseRow | null) => {
@@ -210,24 +213,24 @@ const openEdit = (row: CourseRow | null) => {
 const handleEditSubmit = async () => {
   if (!editFormRef.value) return;
   await editFormRef.value.validate();
-  await ElMessageBox.confirm("确认保存课程信息？", "提示", { type: "warning" });
+  await ElMessageBox.confirm(t('views.admin.course.msg.confirmSave'), t('common.msg.confirmTitle'), { type: "warning" });
   // TODO: editForm.id ? api.course.update(editForm) : api.course.create(editForm)
   if (editForm.id) {
     const idx = courseList.value.findIndex(i => i.id === editForm.id);
     if (idx > -1) Object.assign(courseList.value[idx]!, editForm);
-    ElMessage.success("编辑成功");
+    ElMessage.success(t('views.admin.course.msg.editSuccess'));
   } else {
     courseList.value.push({ ...editForm, id: Date.now(), studentCount: 0 });
-    ElMessage.success("新增成功");
+    ElMessage.success(t('views.admin.course.msg.addSuccess'));
   }
   editVisible.value = false;
 };
 
 const handleDelete = async (row: CourseRow) => {
-  await ElMessageBox.confirm(`确认删除课程《${row.name}》？`, "危险操作", { type: "error" });
+  await ElMessageBox.confirm(t('views.admin.course.msg.confirmDelete', { name: row.name }), t('common.msg.dangerTitle'), { type: "error" });
   // TODO: api.course.delete(row.id)
   courseList.value = courseList.value.filter(i => i.id !== row.id);
-  ElMessage.success("删除成功");
+  ElMessage.success(t('views.admin.course.msg.deleteSuccess'));
 };
 
 // 查看
@@ -243,7 +246,7 @@ const importResultVisible = ref(false);
 const importResult = reactive({ successCount: 0, failCount: 0, errors: [] as Array<{ row: number; reason: string }> });
 
 const handleImport = async (file: UploadFile) => {
-  await ElMessageBox.confirm(`确认导入文件《${file.name}》？`, "提示", { type: "warning" });
+  await ElMessageBox.confirm(t('views.admin.course.msg.confirmImport', { name: file.name }), t('common.msg.confirmTitle'), { type: "warning" });
   // TODO: api.course.import(file) 使用 FormData 上传 CSV/Excel
   // 模拟导入结果
   importResult.successCount = 38;
@@ -253,7 +256,7 @@ const handleImport = async (file: UploadFile) => {
     { row: 25, reason: "教师姓名为空" }
   ];
   importResultVisible.value = true;
-  ElMessage.success("导入完成");
+  ElMessage.success(t('views.admin.course.msg.importSuccess'));
   loadList();
 };
 

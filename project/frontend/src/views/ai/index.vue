@@ -18,7 +18,7 @@
           <template #header>
             <div class="flex flex-items-center flex-justify-between">
               <span class="ai-card-title">{{ activeTitle }}</span>
-              <el-button text type="danger" :icon="Delete" :disabled="!messages.length" @click="clearMessages">清空消息</el-button>
+              <el-button text type="danger" :icon="Delete" :disabled="!messages.length" @click="clearMessages">{{ $t('views.ai.btn.clear') }}</el-button>
             </div>
           </template>
 
@@ -38,11 +38,11 @@
     </el-row>
 
     <!-- 点踩原因对话框 -->
-    <el-dialog v-model="feedbackDialog.visible" title="反馈原因" width="420px">
-      <el-input v-model="feedbackDialog.reason" type="textarea" :rows="4" placeholder="请告诉我们哪里做得不好，我们会努力改进" />
+    <el-dialog v-model="feedbackDialog.visible" :title="$t('views.ai.dialog.feedback')" width="420px">
+      <el-input v-model="feedbackDialog.reason" type="textarea" :rows="4" :placeholder="$t('views.ai.placeholder.feedback')" />
       <template #footer>
-        <el-button @click="feedbackDialog.visible = false">取消</el-button>
-        <el-button type="primary" @click="handleFeedbackSubmit">提交</el-button>
+        <el-button @click="feedbackDialog.visible = false">{{ $t('common.btn.cancel') }}</el-button>
+        <el-button type="primary" @click="handleFeedbackSubmit">{{ $t('views.ai.btn.submit') }}</el-button>
       </template>
     </el-dialog>
   </div>

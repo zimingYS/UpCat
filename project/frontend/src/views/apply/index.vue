@@ -4,13 +4,13 @@
       <el-col :xs="24" :sm="24" :md="17" :lg="17" :xl="17">
         <!-- 提交成功页面 -->
         <el-card v-if="submitted" shadow="never">
-          <el-result icon="success" title="申请提交成功" :sub-title="`申请编号：${submitResult.apply_no}`">
+          <el-result icon="success" :title="$t('views.apply.result.success')" :sub-title="$t('views.apply.result.applyNo') + submitResult.apply_no">
             <template #extra>
               <div class="apply-success-extra">
-                <p>预计处理时间：{{ submitResult.estimate_finish_time }}</p>
+                <p>{{ $t('views.apply.result.estimatedTime') }}{{ submitResult.estimate_finish_time }}</p>
                 <div class="flex gap-12px flex-justify-center m-t-12px">
-                  <el-button type="primary" @click="handleViewProgress">查看进度</el-button>
-                  <el-button @click="handleReset">继续办理</el-button>
+                  <el-button type="primary" @click="handleViewProgress">{{ $t('views.apply.btn.viewProgress') }}</el-button>
+                  <el-button @click="handleReset">{{ $t('views.apply.btn.continue') }}</el-button>
                 </div>
               </div>
             </template>
@@ -21,8 +21,8 @@
           <!-- 面包屑 + 事项标题 -->
           <el-card shadow="never" class="m-b-16px">
             <el-breadcrumb separator=">" class="m-b-12px">
-              <el-breadcrumb-item>办事大厅</el-breadcrumb-item>
-              <el-breadcrumb-item>{{ applyItem?.title || "当前事项" }}</el-breadcrumb-item>
+              <el-breadcrumb-item>{{ $t('views.apply.breadcrumb.hall') }}</el-breadcrumb-item>
+              <el-breadcrumb-item>{{ applyItem?.title || $t('views.apply.breadcrumb.current') }}</el-breadcrumb-item>
             </el-breadcrumb>
             <div class="flex flex-items-center gap-12px">
               <el-icon class="text-24px" color="var(--el-color-primary)">
@@ -34,24 +34,24 @@
 
           <!-- 事项说明卡片 -->
           <el-card shadow="never" class="m-b-16px">
-            <template #header><span class="font-600">事项说明</span></template>
+            <template #header><span class="font-600">{{ $t('views.apply.card.instruction') }}</span></template>
             <el-tabs>
-              <el-tab-pane label="事项简介">
+              <el-tab-pane :label="$t('views.apply.tab.intro')">
                 <div class="apply-desc">{{ applyItem?.description }}</div>
               </el-tab-pane>
-              <el-tab-pane label="办理流程">
+              <el-tab-pane :label="$t('views.apply.tab.process')">
                 <el-steps :active="applyItem?.process.length || 0" finish-status="success" align-center>
                   <el-step v-for="(p, idx) in applyItem?.process" :key="idx" :title="p" />
                 </el-steps>
               </el-tab-pane>
-              <el-tab-pane label="所需材料">
+              <el-tab-pane :label="$t('views.apply.tab.materials')">
                 <ul class="apply-list">
                   <li v-for="(m, idx) in applyItem?.materials" :key="idx">
                     <el-icon color="var(--el-color-success)"><Check /></el-icon> {{ m }}
                   </li>
                 </ul>
               </el-tab-pane>
-              <el-tab-pane label="注意事项">
+              <el-tab-pane :label="$t('views.apply.tab.notice')">
                 <ul class="apply-list">
                   <li v-for="(n, idx) in applyItem?.notices" :key="idx">
                     <el-icon color="var(--el-color-warning)"><Warning /></el-icon> {{ n }}
@@ -63,27 +63,27 @@
 
           <!-- 办理表单 -->
           <el-card shadow="never">
-            <template #header><span class="font-600">办理表单</span></template>
+            <template #header><span class="font-600">{{ $t('views.apply.card.form') }}</span></template>
             <el-form ref="formRef" :model="formData" :rules="formRules" label-width="120px" class="apply-form">
               <el-form-item v-for="field in applyItem?.fields" :key="field.key" :label="field.label" :prop="field.key">
                 <el-input v-if="field.type === 'input'" v-model="formData[field.key]" :placeholder="field.placeholder" :maxlength="field.max_length" show-word-limit />
                 <el-input v-else-if="field.type === 'textarea'" v-model="formData[field.key]" type="textarea" :rows="4" :placeholder="field.placeholder" :maxlength="field.max_length" show-word-limit />
                 <el-input-number v-else-if="field.type === 'number'" v-model="formData[field.key]" :placeholder="field.placeholder" />
-                <el-date-picker v-else-if="field.type === 'date'" v-model="formData[field.key]" type="date" :placeholder="field.placeholder || '请选择日期'" value-format="YYYY-MM-DD" class="w-full" />
-                <el-date-picker v-else-if="field.type === 'daterange'" v-model="formData[field.key]" type="daterange" range-separator="至" start-placeholder="开始日期" end-placeholder="结束日期" value-format="YYYY-MM-DD" class="w-full" />
-                <el-select v-else-if="field.type === 'select'" v-model="formData[field.key]" :placeholder="field.placeholder || '请选择'" class="w-full">
+                <el-date-picker v-else-if="field.type === 'date'" v-model="formData[field.key]" type="date" :placeholder="field.placeholder || $t('views.apply.placeholder.date')" value-format="YYYY-MM-DD" class="w-full" />
+                <el-date-picker v-else-if="field.type === 'daterange'" v-model="formData[field.key]" type="daterange" :range-separator="$t('common.connector.to')" :start-placeholder="$t('views.apply.placeholder.start')" :end-placeholder="$t('views.apply.placeholder.end')" value-format="YYYY-MM-DD" class="w-full" />
+                <el-select v-else-if="field.type === 'select'" v-model="formData[field.key]" :placeholder="field.placeholder || $t('views.apply.placeholder.select')" class="w-full">
                   <el-option v-for="o in field.options" :key="o.value" :label="o.label" :value="o.value" />
                 </el-select>
                 <el-upload v-else-if="field.type === 'upload'" v-model:file-list="fileListMap[field.key]" :accept="field.accept" :multiple="field.multiple" :auto-upload="false" :limit="field.multiple ? 5 : 1">
-                  <el-button type="primary" plain :icon="Upload">选择文件</el-button>
+                  <el-button type="primary" plain :icon="Upload">{{ $t('views.apply.btn.selectFile') }}</el-button>
                   <template #tip>
-                    <div class="el-form-item__help text-12px">{{ field.placeholder || "支持上传文件" }}</div>
+                    <div class="el-form-item__help text-12px">{{ field.placeholder || $t('views.apply.placeholder.fileTip') }}</div>
                   </template>
                 </el-upload>
               </el-form-item>
               <el-form-item>
-                <el-button type="primary" :loading="submitting" @click="handleSubmit">提交申请</el-button>
-                <el-button @click="handleCancel">取消</el-button>
+                <el-button type="primary" :loading="submitting" @click="handleSubmit">{{ $t('views.apply.btn.submit') }}</el-button>
+                <el-button @click="handleCancel">{{ $t('common.btn.cancel') }}</el-button>
               </el-form-item>
             </el-form>
           </el-card>

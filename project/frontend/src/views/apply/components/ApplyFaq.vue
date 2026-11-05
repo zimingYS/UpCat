@@ -1,6 +1,6 @@
 <template>
   <el-card shadow="never">
-    <template #header><span class="font-600">常见问题</span></template>
+    <template #header><span class="font-600">{{ $t('views.apply.faq') }}</span></template>
     <el-collapse>
       <el-collapse-item v-for="f in items" :key="f.id" :title="f.question" :name="f.id">
         <div class="apply-faq-answer">{{ f.answer }}</div>

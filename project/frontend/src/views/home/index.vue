@@ -2,7 +2,7 @@
   <div class="p-16px">
     <!-- 欢迎横幅 -->
     <div class="home-welcome">
-      <h2 class="home-welcome-title">欢迎回来，{{ userStore.loginName || '同学' }}</h2>
+      <h2 class="home-welcome-title">{{ $t('views.home.welcome') }}{{ userStore.loginName || $t('views.home.student') }}</h2>
       <p class="home-welcome-sub">{{ welcome.date }} · {{ welcome.semester }} · {{ welcome.week }}</p>
     </div>
 
@@ -25,16 +25,16 @@
         <el-card class="home-card" shadow="never" v-loading="loading">
           <template #header>
             <div class="flex flex-items-center flex-justify-between">
-              <span class="home-card-title">今日课表</span>
-              <el-link type="primary" :underline="false" @click="router.push('/profile')">更多 →</el-link>
+              <span class="home-card-title">{{ $t('views.home.card.schedule') }}</span>
+              <el-link type="primary" :underline="false" @click="router.push('/profile')">{{ $t('common.btn.more') }}</el-link>
             </div>
           </template>
-          <el-empty v-if="!schedule.length" description="今日无课" :image-size="60" />
+          <el-empty v-if="!schedule.length" :description="$t('views.home.empty.noClass')" :image-size="60" />
           <div v-else>
             <div v-for="c in schedule" :key="c.id" class="home-schedule">
               <div class="flex-1 overflow-hidden">
                 <div class="home-schedule-name">{{ c.course_name }}</div>
-                <div class="home-schedule-meta">第{{ c.start_section }}-{{ c.end_section }}节 · {{ c.classroom || "—" }} · {{ c.teacher || "—" }}</div>
+                <div class="home-schedule-meta">{{ $t('views.home.label.section', { start: c.start_section, end: c.end_section }) }} · {{ c.classroom || "—" }} · {{ c.teacher || "—" }}</div>
               </div>
               <el-tag size="small" type="info" effect="light">{{ c.start_time }}-{{ c.end_time }}</el-tag>
             </div>
@@ -47,18 +47,18 @@
         <el-card class="home-card" shadow="never" v-loading="loading">
           <template #header>
             <div class="flex flex-items-center flex-justify-between">
-              <span class="home-card-title">我的待办</span>
-              <el-link type="primary" :underline="false" @click="router.push('/todo')">更多 →</el-link>
+              <span class="home-card-title">{{ $t('views.home.card.todo') }}</span>
+              <el-link type="primary" :underline="false" @click="router.push('/todo')">{{ $t('common.btn.more') }}</el-link>
             </div>
           </template>
           <div class="home-todo-stat">
             <div class="home-todo-stat-item">
               <span class="home-todo-stat-num">{{ todoCount.checklist_pending }}</span>
-              <span class="home-todo-stat-label">未完成清单</span>
+              <span class="home-todo-stat-label">{{ $t('views.home.todo.uncompleted') }}</span>
             </div>
             <div class="home-todo-stat-item">
               <span class="home-todo-stat-num">{{ todoCount.ticket_pending_confirm }}</span>
-              <span class="home-todo-stat-label">待确认工单</span>
+              <span class="home-todo-stat-label">{{ $t('views.home.todo.pendingConfirm') }}</span>
             </div>
           </div>
         </el-card>
@@ -67,19 +67,19 @@
       <!-- 报修概览 -->
       <el-col :xs="24" :md="12" :lg="8">
         <el-card class="home-card" shadow="never" v-loading="loading">
-          <template #header><span class="home-card-title">报修概览</span></template>
+          <template #header><span class="home-card-title">{{ $t('views.home.card.repair') }}</span></template>
           <div class="home-repair">
             <div class="home-repair-item">
               <span class="home-repair-num text-[--el-color-warning]">{{ repair.pending }}</span>
-              <span class="home-repair-label">待受理</span>
+              <span class="home-repair-label">{{ $t('views.home.repair.pending') }}</span>
             </div>
             <div class="home-repair-item">
               <span class="home-repair-num text-[--el-color-primary]">{{ repair.processing }}</span>
-              <span class="home-repair-label">处理中</span>
+              <span class="home-repair-label">{{ $t('views.home.repair.processing') }}</span>
             </div>
             <div class="home-repair-item">
               <span class="home-repair-num text-[--el-color-success]">{{ repair.wait_confirm }}</span>
-              <span class="home-repair-label">待确认</span>
+              <span class="home-repair-label">{{ $t('views.home.repair.pendingConfirm') }}</span>
             </div>
           </div>
         </el-card>
@@ -92,11 +92,11 @@
         <el-card class="home-card" shadow="never" v-loading="loading">
           <template #header>
             <div class="flex flex-items-center flex-justify-between">
-              <span class="home-card-title">校园通知</span>
-              <el-link type="primary" :underline="false">更多 →</el-link>
+              <span class="home-card-title">{{ $t('views.home.card.notice') }}</span>
+              <el-link type="primary" :underline="false">{{ $t('common.btn.more') }}</el-link>
             </div>
           </template>
-          <el-empty v-if="!notices.length" description="暂无通知" :image-size="60" />
+          <el-empty v-if="!notices.length" :description="$t('views.home.empty.noNotice')" :image-size="60" />
           <div v-else>
             <div v-for="n in notices" :key="n.id" class="home-notice">
               <span class="home-notice-title">{{ n.title }}</span>
@@ -111,6 +111,7 @@
 
 <script setup lang="ts">
 import { ref, reactive, onMounted } from "vue";
+import { useI18n } from "vue-i18n";
 import { useRouter } from "vue-router";
 import { ElMessage } from "element-plus";
 import { ChatDotRound, Calendar, Tools, OfficeBuilding } from "@element-plus/icons-vue";
@@ -123,6 +124,7 @@ import {
   type WelcomeInfo
 } from "@/api/home/index.ts";
 
+const { t } = useI18n();
 const userStore = useUserStore();
 const router = useRouter();
 
@@ -135,10 +137,10 @@ const repair = reactive({ pending: 0, processing: 0, wait_confirm: 0 });
 const notices = ref<Array<{ id: string; title: string; published_at: string }>>([]);
 
 const quickEntries = [
-  { key: "ai", label: "AI顾问", icon: ChatDotRound, action: () => router.push("/hall") },
-  { key: "schedule", label: "查课表", icon: Calendar, action: () => router.push("/profile") },
-  { key: "repair", label: "我要报修", icon: Tools, action: () => router.push("/repair") },
-  { key: "hall", label: "办事大厅", icon: OfficeBuilding, action: () => router.push("/hall") }
+  { key: "ai", label: t('views.home.quick.ai'), icon: ChatDotRound, action: () => router.push("/hall") },
+  { key: "schedule", label: t('views.home.quick.schedule'), icon: Calendar, action: () => router.push("/profile") },
+  { key: "repair", label: t('views.home.quick.repair'), icon: Tools, action: () => router.push("/repair") },
+  { key: "hall", label: t('views.home.quick.hall'), icon: OfficeBuilding, action: () => router.push("/hall") }
 ];
 
 const loadData = async () => {
@@ -153,7 +155,7 @@ const loadData = async () => {
     repair.processing = d.repair_summary?.processing ?? 0;
     repair.wait_confirm = d.repair_summary?.pending_confirmation ?? 0;
   } catch (e: unknown) {
-    ElMessage.error((e instanceof Error && e.message) || "加载首页数据失败");
+    ElMessage.error((e instanceof Error && e.message) || t('views.home.msg.loadFail'));
   } finally {
     loading.value = false;
   }

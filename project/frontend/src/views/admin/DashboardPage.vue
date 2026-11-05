@@ -21,18 +21,18 @@
         <el-card shadow="never" class="m-b-16px">
           <template #header>
             <div class="flex flex-items-center flex-justify-between">
-              <span class="text-15px font-600">最近文档处理任务</span>
-              <el-link type="primary" :underline="false" @click="goDocument">查看全部 →</el-link>
+              <span class="text-15px font-600">{{ $t('views.admin.dashboard.card.docTasks') }}</span>
+              <el-link type="primary" :underline="false" @click="goDocument">{{ $t('common.btn.viewAll') }}</el-link>
             </div>
           </template>
           <el-table :data="docTasks" size="small" stripe>
-            <el-table-column prop="name" label="文档名" min-width="180" show-overflow-tooltip />
-            <el-table-column prop="status" label="状态" width="100">
+            <el-table-column prop="name" :label="$t('views.admin.dashboard.table.docName')" min-width="180" show-overflow-tooltip />
+            <el-table-column prop="status" :label="$t('views.admin.dashboard.table.status')" width="100">
               <template #default="{ row }">
-                <el-tag size="small" :type="docStatusType(row.status)">{{ row.status }}</el-tag>
+                <el-tag size="small" :type="docStatusType(row.status)">{{ docStatusLabel(row.status) }}</el-tag>
               </template>
             </el-table-column>
-            <el-table-column prop="time" label="处理时间" width="160" />
+            <el-table-column prop="time" :label="$t('views.admin.dashboard.table.processTime')" width="160" />
           </el-table>
         </el-card>
       </el-col>
@@ -40,19 +40,19 @@
         <el-card shadow="never" class="m-b-16px">
           <template #header>
             <div class="flex flex-items-center flex-justify-between">
-              <span class="text-15px font-600">最近工单</span>
-              <el-link type="primary" :underline="false" @click="goRepair">查看全部 →</el-link>
+              <span class="text-15px font-600">{{ $t('views.admin.dashboard.card.recentRepairs') }}</span>
+              <el-link type="primary" :underline="false" @click="goRepair">{{ $t('common.btn.viewAll') }}</el-link>
             </div>
           </template>
           <el-table :data="recentRepairs" size="small" stripe>
-            <el-table-column prop="no" label="工单号" width="110" />
-            <el-table-column prop="category" label="类别" width="90" />
-            <el-table-column prop="status" label="状态" width="90">
+            <el-table-column prop="no" :label="$t('views.admin.dashboard.table.ticketNo')" width="110" />
+            <el-table-column prop="category" :label="$t('views.admin.dashboard.table.category')" width="90" />
+            <el-table-column prop="status" :label="$t('views.admin.dashboard.table.status')" width="90">
               <template #default="{ row }">
-                <el-tag size="small" :type="repairStatusType(row.status)">{{ row.status }}</el-tag>
+                <el-tag size="small" :type="repairStatusType(row.status)">{{ repairStatusLabel(row.status) }}</el-tag>
               </template>
             </el-table-column>
-            <el-table-column prop="time" label="提交时间" min-width="140" />
+            <el-table-column prop="time" :label="$t('views.admin.dashboard.table.createdAt')" min-width="140" />
           </el-table>
         </el-card>
       </el-col>
@@ -61,7 +61,7 @@
     <!-- 底部：AI 问答统计 -->
     <el-card shadow="never">
       <template #header>
-        <span class="text-15px font-600">AI 问答统计</span>
+        <span class="text-15px font-600">{{ $t('views.admin.dashboard.card.aiStats') }}</span>
       </template>
       <el-row :gutter="16">
         <el-col v-for="(item, idx) in aiStats" :key="idx" :xs="12" :sm="6">
@@ -72,7 +72,7 @@
         </el-col>
       </el-row>
       <div class="m-t-16px text-12px text-[--el-text-color-secondary]">
-        统计周期：近 7 天 · 更新时间：{{ updateTime }}
+        {{ $t('views.admin.dashboard.label.period') }}{{ updateTime }}
       </div>
     </el-card>
   </div>
@@ -80,65 +80,103 @@
 
 <script setup lang="ts">
 import { ref, onMounted } from "vue";
+import { useI18n } from "vue-i18n";
 import { useRouter } from "vue-router";
 import { Document, Files, DocumentChecked, ChatDotRound, Warning, Tools } from "@element-plus/icons-vue";
+import { adminDashboardApi } from "@/api/admin/dashboard.ts";
 
+const { t } = useI18n();
 const router = useRouter();
 
 const statCards = ref([
-  { label: "文档总数", value: 128, icon: Document, color: "#409EFF" },
-  { label: "知识片段数", value: 3680, icon: Files, color: "#67C23A" },
-  { label: "待审核文档", value: 6, icon: DocumentChecked, color: "#E6A23C" },
-  { label: "问答次数", value: 1520, icon: ChatDotRound, color: "#909399" },
-  { label: "待受理工单", value: 4, icon: Warning, color: "#F56C6C" },
-  { label: "处理中工单", value: 9, icon: Tools, color: "#9B59B6" }
+  { label: t('views.admin.dashboard.stats.docTotal'), value: 0, icon: Document, color: "#409EFF" },
+  { label: t('views.admin.dashboard.stats.chunkCount'), value: 0, icon: Files, color: "#67C23A" },
+  { label: t('views.admin.dashboard.stats.pendingReview'), value: 0, icon: DocumentChecked, color: "#E6A23C" },
+  { label: t('views.admin.dashboard.stats.qaCount'), value: 0, icon: ChatDotRound, color: "#909399" },
+  { label: t('views.admin.dashboard.stats.pendingRepair'), value: 0, icon: Warning, color: "#F56C6C" },
+  { label: t('views.admin.dashboard.stats.processingRepair'), value: 0, icon: Tools, color: "#9B59B6" }
 ]);
 
-const docTasks = ref([
-  { name: "2024年秋季学期校历.pdf", status: "处理中", time: "2024-09-10 14:23" },
-  { name: "学生手册（修订版）.docx", status: "已完成", time: "2024-09-10 11:08" },
-  { name: "实验室安全管理办法.pdf", status: "已完成", time: "2024-09-09 16:42" },
-  { name: "奖学金评定通知.docx", status: "失败", time: "2024-09-09 09:15" },
-  { name: "宿舍管理规程.pdf", status: "已完成", time: "2024-09-08 18:30" }
-]);
-
-const recentRepairs = ref([
-  { no: "WX20240910001", category: "水电", status: "待受理", time: "2024-09-10 08:12" },
-  { no: "WX20240910002", category: "网络", status: "处理中", time: "2024-09-10 09:35" },
-  { no: "WX20240909007", category: "家具", status: "已完成", time: "2024-09-09 15:20" },
-  { no: "WX20240908012", category: "门窗", status: "已派单", time: "2024-09-08 10:48" },
-  { no: "WX20240907003", category: "其他", status: "已驳回", time: "2024-09-07 14:05" }
-]);
+const docTasks = ref<{ name: string; status: string; time: string }[]>([]);
+const recentRepairs = ref<{ no: string; category: string; status: string; time: string }[]>([]);
 
 const aiStats = ref([
-  { label: "总问答次数", value: 1520 },
-  { label: "日均问答", value: 217 },
-  { label: "平均响应时长(ms)", value: 860 },
-  { label: "用户满意度", value: "92%" }
+  { label: t('views.admin.dashboard.aiStats.total'), value: 0 },
+  { label: t('views.admin.dashboard.aiStats.dailyAvg'), value: 0 },
+  { label: t('views.admin.dashboard.aiStats.avgResponse'), value: 0 },
+  { label: t('views.admin.dashboard.aiStats.satisfaction'), value: "—" }
 ]);
 
-const updateTime = ref("2024-09-10 15:00");
+const updateTime = ref("");
 
 const docStatusType = (s: string) => {
-  return s === "已完成" ? "success" : s === "处理中" ? "warning" : s === "失败" ? "danger" : "info";
+  const map: Record<string, string> = {
+    published: "success", succeeded: "success",
+    pending_review: "warning", processing: "warning",
+    archived: "info", failed: "danger",
+  };
+  return map[s] || "info";
 };
 
 const repairStatusType = (s: string) => {
-  const map: Record<string, any> = {
-    待受理: "warning",
-    处理中: "primary",
-    已派单: "info",
-    已完成: "success",
-    已驳回: "danger"
+  const map: Record<string, string> = {
+    submitted: "warning",
+    processing: "primary",
+    assigned: "info",
+    completed: "success",
+    rejected: "danger",
+    cancelled: "info",
+    pending_confirmation: "success",
   };
   return map[s] || "info";
+};
+
+const repairStatusLabel = (s: string) => {
+  const map: Record<string, string> = {
+    submitted: "待受理", processing: "处理中", assigned: "已派单",
+    completed: "已完成", rejected: "已驳回", cancelled: "已取消",
+    pending_confirmation: "待确认",
+  };
+  return map[s] || s;
+};
+
+const docStatusLabel = (s: string) => {
+  const map: Record<string, string> = {
+    published: "已发布", pending_review: "待审核", archived: "已归档",
+  };
+  return map[s] || s;
 };
 
 const goDocument = () => router.push("/admin/documents");
 const goRepair = () => router.push("/admin/repairs");
 
-onMounted(() => {
-  // TODO: 调用后端接口加载工作台统计数据
-  // api.dashboard.getStats().then(res => { statCards.value = res.statCards; ... });
+onMounted(async () => {
+  try {
+    const data = await adminDashboardApi.get();
+    statCards.value[0]!.value = data.stats.doc_total;
+    statCards.value[1]!.value = data.stats.chunk_count;
+    statCards.value[2]!.value = data.stats.pending_review;
+    statCards.value[3]!.value = data.stats.qa_count;
+    statCards.value[4]!.value = data.stats.pending_repair;
+    statCards.value[5]!.value = data.stats.processing_repair;
+
+    docTasks.value = data.recent_documents.map((d) => ({
+      name: d.title,
+      status: d.publish_status,
+      time: d.created_at.replace("T", " ").slice(0, 16),
+    }));
+
+    recentRepairs.value = data.recent_repairs.map((r) => ({
+      no: r.ticket_no,
+      category: "",
+      status: r.status,
+      time: r.created_at.replace("T", " ").slice(0, 16),
+    }));
+
+    aiStats.value[0]!.value = data.stats.qa_count;
+    updateTime.value = new Date().toLocaleString("zh-CN");
+  } catch {
+    // 加载失败保留默认 0 值
+  }
 });
 </script>

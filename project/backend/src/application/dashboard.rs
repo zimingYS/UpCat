@@ -99,6 +99,7 @@ fn map_repo_error(err: RepoError) -> AppError {
         RepoError::Unavailable => AppError::service_unavailable("数据库不可用"),
         // 只读聚合不期望唯一冲突，出现即视为内部异常（不泄露细节）。
         RepoError::Conflict => AppError::internal("服务内部错误"),
+        RepoError::NotFound => AppError::not_found("资源不存在"),
         RepoError::Database(detail) => {
             tracing::error!(error = %detail, "dashboard read failed");
             AppError::internal("服务内部错误")

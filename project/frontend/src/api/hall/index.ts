@@ -1,6 +1,6 @@
 /**
  * 办事大厅 API —— 可办事项浏览
- * 对接 Rust 后端 /api/v1/hall/*（dev 环境由 mock 拦截，生产走同源代理）
+ * 对接 Rust 后端 /api/v1/hall/*
  */
 import { request } from "@/utils/request.ts";
 

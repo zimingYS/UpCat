@@ -56,6 +56,14 @@ impl RepairService {
         &self,
         actor: &CurrentUser,
     ) -> Result<Vec<RepairCategory>, AppError> {
+        if is_repair_admin(actor) {
+            let school_ids = managed_school_ids(actor);
+            return self
+                .categories
+                .list_by_schools(school_ids.as_deref())
+                .await
+                .map_err(map_repo_error);
+        }
         let school_id = actor
             .school_id
             .ok_or_else(|| AppError::validation("当前用户未关联学校，无法查询报修分类"))?;
@@ -381,6 +389,7 @@ fn map_repo_error(err: RepoError) -> AppError {
         RepoError::Unavailable => AppError::service_unavailable("数据库不可用"),
         // 幂等键命中：同一请求已创建过工单（409，不产生重复工单，见 R14）。
         RepoError::Conflict => AppError::coded(ErrorCode::Conflict, "重复提交：该请求已创建过工单"),
+        RepoError::NotFound => AppError::not_found("资源不存在"),
         RepoError::Database(detail) => {
             tracing::error!(error = %detail, "database query failed");
             AppError::internal("服务内部错误")

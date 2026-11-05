@@ -1,6 +1,7 @@
 // 用户仓库
 import { defineStore } from "pinia";
 import { CACHE_PREFIX } from "@/config";
+import { ADMIN_ROLE_KEYS } from "@/dict/user-role.ts";
 
 interface UserState {
   token: string;
@@ -51,7 +52,7 @@ const userStore = defineStore("user", {
   },
   getters: {
     /** 是否管理员（任意 _admin 角色） */
-    isAdmin: (state) => state.roles.some(r => r.endsWith("_admin"))
+    isAdmin: (state) => state.roles.some(r => ADMIN_ROLE_KEYS.includes(r as typeof ADMIN_ROLE_KEYS[number]))
   }
 });
 

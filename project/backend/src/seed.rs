@@ -1,4 +1,4 @@
-//! 演示初始数据种子：演示学校/校区、三角色账号、课表与报修演示数据。
+//! 演示初始数据种子：演示学校/校区、四角色账号、课表与报修演示数据、全局字典。
 //!
 //! 两种触发方式（逻辑同一份，不复制）：
 //! 1. **启动时自动装载**：`SEED_DEMO_ON_START` 开关（默认 `APP_ENV != "production"` 即开启）；
@@ -19,12 +19,12 @@ use crate::infrastructure::password::Argon2PasswordHasher;
 /// 种子事务咨询锁键（`pg_advisory_xact_lock`，随事务释放）。
 const SEED_LOCK_KEY: &str = "campuslife_seed_demo";
 
-const DEMO_SCHOOL_NAME: &str = "演示大学";
-const DEMO_SCHOOL_CODE: &str = "DEMO";
+const DEMO_SCHOOL_NAME: &str = "科文学院";
+const DEMO_SCHOOL_CODE: &str = "KWXY";
 const DEMO_CAMPUS_NAME: &str = "主校区";
 const DEMO_CAMPUS_CODE: &str = "MAIN";
 const DEMO_STUDENT_NO: &str = "2024DEMO001";
-const DEMO_PASSWORD: &str = "Demo@2026";
+const DEMO_PASSWORD: &str = "abc123456";
 const DEMO_SEMESTER_NAME: &str = "2026-2027学年第一学期";
 const DEMO_TICKET_NO: &str = "REP-20261104-D001";
 
@@ -223,10 +223,12 @@ pub async fn seed_demo(pool: &PgPool, hasher: &Argon2PasswordHasher) -> Result<S
     let student_id = upsert_account(&mut tx, hasher, "demostudent").await?;
     let service_admin_id = upsert_account(&mut tx, hasher, "demoserviceadmin").await?;
     let knowledge_admin_id = upsert_account(&mut tx, hasher, "demoknowledgeadmin").await?;
+    let system_admin_id = upsert_account(&mut tx, hasher, "demosystemadmin").await?;
 
     assign_role(&mut tx, student_id, "student", "self").await?;
     assign_role(&mut tx, service_admin_id, "service_admin", "global").await?;
     assign_role(&mut tx, knowledge_admin_id, "knowledge_admin", "global").await?;
+    assign_role(&mut tx, system_admin_id, "system_admin", "global").await?;
 
     sqlx::query(
         "INSERT INTO student_profiles (user_id, student_no, school_id) VALUES ($1, $2, $3)
@@ -248,6 +250,9 @@ pub async fn seed_demo(pool: &PgPool, hasher: &Argon2PasswordHasher) -> Result<S
     // ---- 报修演示数据：分类 + 一条学生提交的工单（含创建事件）----
     seed_repair_categories(&mut tx, school_id).await?;
     seed_demo_ticket(&mut tx, school_id, student_id).await?;
+
+    // ---- 全局字典种子（规章分类、优先级、通知类型等）----
+    seed_dictionary(&mut tx).await?;
 
     tx.commit().await.context("提交数据库事务失败")?;
 
@@ -475,5 +480,82 @@ async fn assign_role(
     .await
     .with_context(|| format!("写入演示账号角色 {role} 失败"))?;
 
+    Ok(())
+}
+/// 全局字典种子：(分类 code, 分类 name, 项列表[(value, label, sort_order)])
+const DEMO_DICTIONARIES: &[(&str, &str, &[(&str, &str, i32)])] = &[
+    (
+        "regulation_category",
+        "规章分类",
+        &[
+            ("student_status", "学籍管理", 1),
+            ("exam", "考试管理", 2),
+            ("scholarship", "奖学金", 3),
+            ("dorm", "宿舍管理", 4),
+            ("leave", "请假休学", 5),
+            ("graduation", "毕业学位", 6),
+            ("other", "其他", 7),
+        ],
+    ),
+    (
+        "urgency_level",
+        "紧急程度",
+        &[
+            ("urgent", "紧急", 1),
+            ("normal", "普通", 2),
+            ("low", "低", 3),
+        ],
+    ),
+    (
+        "notification_type",
+        "通知类型",
+        &[
+            ("repair", "报修", 1),
+            ("workflow", "办事", 2),
+            ("announcement", "公告", 3),
+            ("schedule", "课表", 4),
+            ("system", "系统", 5),
+        ],
+    ),
+    (
+        "agent_tool_type",
+        "Agent 工具类型",
+        &[
+            ("readonly", "只读", 1),
+            ("write", "写入", 2),
+        ],
+    ),
+];
+
+/// 全局字典种子：分类与项均按 code/value 判重插入（幂等）。
+async fn seed_dictionary(tx: &mut sqlx::Transaction<'_, sqlx::Postgres>) -> Result<()> {
+    for (cat_code, cat_name, items) in DEMO_DICTIONARIES {
+        sqlx::query(
+            "INSERT INTO dict_categories (code, name, is_system, sort_order)
+             VALUES ($1, $2, true, 0)
+             ON CONFLICT (code) DO UPDATE SET name = EXCLUDED.name, updated_at = now()",
+        )
+        .bind(cat_code)
+        .bind(cat_name)
+        .execute(&mut **tx)
+        .await
+        .with_context(|| format!("写入字典分类 {cat_code} 失败"))?;
+
+        for (value, label, sort_order) in *items {
+            sqlx::query(
+                "INSERT INTO dict_items (category_code, value, label, sort_order)
+                 VALUES ($1, $2, $3, $4)
+                 ON CONFLICT (category_code, value) DO UPDATE
+                 SET label = EXCLUDED.label, sort_order = EXCLUDED.sort_order, updated_at = now()",
+            )
+            .bind(cat_code)
+            .bind(value)
+            .bind(label)
+            .bind(sort_order)
+            .execute(&mut **tx)
+            .await
+            .with_context(|| format!("写入字典项 {cat_code}.{value} 失败"))?;
+        }
+    }
     Ok(())
 }

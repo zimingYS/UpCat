@@ -2,43 +2,45 @@
   <div class="p-16px">
     <el-card shadow="never" class="m-b-16px">
       <div class="flex flex-items-center gap-12px flex-wrap-wrap">
-        <el-button type="primary" :icon="Plus" @click="openEdit(null)">新增用户</el-button>
-        <el-input v-model="searchKey" placeholder="用户名/显示名/学号" :prefix-icon="Search" clearable class="w-240px" @keyup.enter="handleSearch" />
-        <el-select v-model="roleFilter" placeholder="角色筛选" clearable class="w-160px" @change="handleSearch">
-          <el-option label="学生" value="student" />
-          <el-option label="服务管理员" value="service_admin" />
-          <el-option label="知识库管理员" value="knowledge_admin" />
-          <el-option label="系统管理员" value="system_admin" />
+        <el-button type="primary" :icon="Plus" @click="openEdit(null)">{{ $t('views.admin.user.add') }}</el-button>
+        <el-input v-model="searchKey" :placeholder="$t('views.admin.user.searchPlaceholder')" :prefix-icon="Search" clearable class="w-240px" @keyup.enter="handleSearch" />
+        <el-select v-model="roleFilter" :placeholder="$t('views.admin.user.roleFilter')" clearable class="w-160px" @change="handleSearch">
+          <el-option v-for="opt in USER_ROLE_OPTIONS" :key="opt.value" :label="opt.label" :value="opt.value" />
         </el-select>
-        <el-button :icon="Refresh" @click="handleSearch">刷新</el-button>
+        <el-button :icon="Refresh" @click="handleSearch">{{ $t('common.btn.refresh') }}</el-button>
       </div>
     </el-card>
 
     <el-card shadow="never">
-      <el-table :data="userList" stripe border>
-        <el-table-column prop="username" label="用户名" width="120" />
-        <el-table-column prop="display_name" label="显示名" width="100" />
-        <el-table-column label="学号" width="140">
+      <el-table :data="userList" stripe border v-loading="loading">
+        <el-table-column prop="username" :label="$t('views.admin.user.table.username')" width="120" />
+        <el-table-column :label="$t('views.admin.user.table.displayName')" width="100">
+          <template #default="{ row }">{{ row.display_name || row.username }}</template>
+        </el-table-column>
+        <el-table-column :label="$t('views.admin.user.table.studentNo')" width="140">
           <template #default="{ row }">{{ row.student_no || "—" }}</template>
         </el-table-column>
-        <el-table-column label="角色" width="220">
+        <el-table-column :label="$t('views.admin.user.table.role')" width="220">
           <template #default="{ row }">
             <el-tag v-for="r in row.roles" :key="r" class="m-r-4px" :type="roleTagType(r)">{{ roleLabel(r) }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="school" label="学校" width="120" />
-        <el-table-column prop="campus" label="校区" width="100" />
-        <el-table-column label="状态" width="80">
+        <el-table-column :label="$t('views.admin.user.table.school')" width="120">
+          <template #default="{ row }">{{ row.school_name || "—" }}</template>
+        </el-table-column>
+        <el-table-column :label="$t('views.admin.user.table.status')" width="80">
           <template #default="{ row }">
-            <el-tag :type="row.status === 'active' ? 'success' : 'danger'">{{ row.status === 'active' ? '正常' : '禁用' }}</el-tag>
+            <el-tag :type="USER_STATUS_DICT[row.status as UserStatus]?.tagType || 'info'">{{ USER_STATUS_DICT[row.status as UserStatus]?.label || row.status }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="created_at" label="创建时间" width="150" />
-        <el-table-column label="操作" width="200" fixed="right">
+        <el-table-column prop="created_at" :label="$t('views.admin.user.table.createdAt')" width="180">
+          <template #default="{ row }">{{ formatTime(row.created_at) }}</template>
+        </el-table-column>
+        <el-table-column :label="$t('views.admin.user.table.operation')" width="200" fixed="right">
           <template #default="{ row }">
-            <el-button link type="primary" @click="openEdit(row)">编辑</el-button>
-            <el-button link :type="row.status === 'active' ? 'danger' : 'success'" @click="toggleStatus(row)">{{ row.status === 'active' ? '禁用' : '启用' }}</el-button>
-            <el-button link type="danger" @click="handleDelete(row)">删除</el-button>
+            <el-button link type="primary" @click="openEdit(row)">{{ $t('common.btn.edit') }}</el-button>
+            <el-button link :type="row.status === USER_STATUS_KEY.ACTIVE ? 'danger' : 'success'" @click="toggleStatus(row)">{{ row.status === USER_STATUS_KEY.ACTIVE ? $t('common.btn.disable') : $t('common.btn.enable') }}</el-button>
+            <el-button link type="danger" @click="handleDelete(row)">{{ $t('common.btn.delete') }}</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -55,38 +57,34 @@
       </div>
     </el-card>
 
-    <el-dialog v-model="editVisible" :title="editForm.id ? '编辑用户' : '新增用户'" width="640px">
+    <el-dialog v-model="editVisible" :title="editForm.id ? $t('views.admin.user.dialog.edit') : $t('views.admin.user.dialog.add')" width="640px">
       <el-form ref="editFormRef" :model="editForm" :rules="editRules" label-width="100px">
-        <el-form-item label="用户名" prop="username">
-          <el-input v-model="editForm.username" :disabled="!!editForm.id" placeholder="登录用户名" />
+        <el-form-item :label="$t('views.admin.user.form.username')" prop="username">
+          <el-input v-model="editForm.username" :disabled="!!editForm.id" :placeholder="$t('views.admin.user.placeholder.username')" />
         </el-form-item>
-        <el-form-item label="显示名" prop="display_name">
-          <el-input v-model="editForm.display_name" placeholder="真实姓名" />
+        <el-form-item :label="$t('views.admin.user.form.displayName')" prop="display_name">
+          <el-input v-model="editForm.display_name" :placeholder="$t('views.admin.user.placeholder.displayName')" />
         </el-form-item>
-        <el-form-item label="学号" prop="student_no">
-          <el-input v-model="editForm.student_no" placeholder="仅学生需填写" />
+        <el-form-item :label="$t('views.admin.user.form.studentNo')" prop="student_no">
+          <el-input v-model="editForm.student_no" :placeholder="$t('views.admin.user.placeholder.studentNo')" />
         </el-form-item>
-        <el-form-item label="角色" prop="roles">
+        <el-form-item :label="$t('views.admin.user.form.role')" prop="roles">
           <el-checkbox-group v-model="editForm.roles">
-            <el-checkbox value="student">学生</el-checkbox>
-            <el-checkbox value="service_admin">服务管理员</el-checkbox>
-            <el-checkbox value="knowledge_admin">知识库管理员</el-checkbox>
-            <el-checkbox value="system_admin">系统管理员</el-checkbox>
+            <el-checkbox v-for="opt in USER_ROLE_OPTIONS" :key="opt.value" :value="opt.value">{{ opt.label }}</el-checkbox>
           </el-checkbox-group>
         </el-form-item>
-        <el-form-item label="学校" prop="school">
-          <el-input v-model="editForm.school" />
+        <el-form-item :label="$t('views.admin.user.form.school')" prop="school_id">
+          <el-select v-model="editForm.school_id" clearable :placeholder="$t('views.admin.user.placeholder.school')" class="w-100%">
+            <el-option v-for="s in schoolList" :key="s.id" :label="s.name" :value="s.id" />
+          </el-select>
         </el-form-item>
-        <el-form-item label="校区" prop="campus">
-          <el-input v-model="editForm.campus" />
-        </el-form-item>
-        <el-form-item label="密码" prop="password">
-          <el-input v-model="editForm.password" type="password" show-password :placeholder="editForm.id ? '留空则不修改' : '必填'" />
+        <el-form-item :label="$t('views.admin.user.form.password')" prop="password">
+          <el-input v-model="editForm.password" type="password" show-password :placeholder="editForm.id ? $t('views.admin.user.placeholder.passwordEdit') : $t('views.admin.user.placeholder.passwordAdd')" />
         </el-form-item>
       </el-form>
       <template #footer>
-        <el-button @click="editVisible = false">取消</el-button>
-        <el-button type="primary" @click="handleSubmit">确认</el-button>
+        <el-button @click="editVisible = false">{{ $t('common.btn.cancel') }}</el-button>
+        <el-button type="primary" :loading="submitting" @click="handleSubmit">{{ $t('common.btn.confirm') }}</el-button>
       </template>
     </el-dialog>
   </div>
@@ -97,55 +95,83 @@ import { ref, reactive, onMounted } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import type { FormInstance } from "element-plus";
 import { Plus, Search, Refresh } from "@element-plus/icons-vue";
+import { USER_ROLE_DICT, USER_ROLE_OPTIONS } from "@/dict/user-role.ts";
+import { USER_STATUS_DICT, USER_STATUS_KEY, type UserStatus } from "@/dict/user-status.ts";
+import { userManageApi, type UserItem } from "@/api/admin/users.ts";
+import { schoolApi, type SchoolItem } from "@/api/school.ts";
+import { useI18n } from "vue-i18n";
 
-interface UserRow {
-  id: string;
-  username: string;
-  display_name: string;
-  student_no: string;
-  roles: string[];
-  school: string;
-  campus: string;
-  status: string;
-  created_at: string;
-  password?: string;
-}
+const { t } = useI18n();
 
 const searchKey = ref("");
 const roleFilter = ref("");
 const page = reactive({ current: 1, size: 10, total: 0 });
+const loading = ref(false);
+const submitting = ref(false);
 
-const userList = ref<UserRow[]>([
-  { id: "u001", username: "student", display_name: "陈思远", student_no: "2026010001", roles: ["student"], school: "示例大学", campus: "主校区", status: "active", created_at: "2026-09-01 10:00" },
-  { id: "u002", username: "service", display_name: "李服务", student_no: "", roles: ["service_admin"], school: "示例大学", campus: "主校区", status: "active", created_at: "2026-09-01 10:05" },
-  { id: "u003", username: "knowledge", display_name: "王知识", student_no: "", roles: ["knowledge_admin"], school: "示例大学", campus: "主校区", status: "active", created_at: "2026-09-01 10:08" },
-  { id: "u004", username: "admin", display_name: "张系统", student_no: "", roles: ["system_admin"], school: "示例大学", campus: "主校区", status: "active", created_at: "2026-09-01 10:10" },
-  { id: "u005", username: "stu002", display_name: "林晓彤", student_no: "2026010002", roles: ["student"], school: "示例大学", campus: "分校区", status: "active", created_at: "2026-09-02 14:20" },
-  { id: "u006", username: "stu003", display_name: "赵宇轩", student_no: "2026010003", roles: ["student"], school: "示例大学", campus: "主校区", status: "disabled", created_at: "2026-09-03 09:15" }
-]);
+const userList = ref<UserItem[]>([]);
+const schoolList = ref<SchoolItem[]>([]);
 
-const roleLabel = (r: string) => ({ student: "学生", service_admin: "服务管理员", knowledge_admin: "知识库管理员", system_admin: "系统管理员" }[r] || r);
-const roleTagType = (r: string) => ({ student: "info", service_admin: "warning", knowledge_admin: "success", system_admin: "danger" }[r] || "info");
+const roleLabel = (r: string) => USER_ROLE_DICT[r as keyof typeof USER_ROLE_DICT]?.label ?? r;
+const roleTagType = (r: string) => USER_ROLE_DICT[r as keyof typeof USER_ROLE_DICT]?.tagType ?? "info";
+const formatTime = (iso: string) => {
+  if (!iso) return "—";
+  try { return new Date(iso).toLocaleString("zh-CN"); } catch { return iso; }
+};
 
 const handleSearch = () => { page.current = 1; loadList(); };
-const loadList = () => { page.total = userList.value.length; };
+const loadList = async () => {
+  loading.value = true;
+  try {
+    const res = await userManageApi.list({
+      search: searchKey.value || undefined,
+      role: roleFilter.value || undefined,
+      page: page.current,
+      page_size: page.size,
+    });
+    userList.value = res.items;
+    page.total = res.total;
+  } catch (e: any) {
+    ElMessage.error(e?.message || "加载失败");
+  } finally {
+    loading.value = false;
+  }
+};
 
 const editVisible = ref(false);
 const editFormRef = ref<FormInstance>();
-const editForm = reactive<UserRow>({
-  id: "", username: "", display_name: "", student_no: "", roles: [], school: "示例大学", campus: "主校区", status: "active", created_at: "", password: ""
+const editForm = reactive({
+  id: "",
+  username: "",
+  display_name: "",
+  student_no: "",
+  roles: [] as string[],
+  school_id: "",
+  status: USER_STATUS_KEY.ACTIVE as string,
+  password: "",
 });
 const editRules = {
-  username: [{ required: true, message: "请输入用户名", trigger: "blur" }],
-  display_name: [{ required: true, message: "请输入显示名", trigger: "blur" }],
-  roles: [{ required: true, type: "array" as const, min: 1, message: "请至少选择一个角色", trigger: "change" }]
+  username: [{ required: true, message: t('views.admin.user.msg.reqUsername'), trigger: "blur" }],
+  roles: [{ required: true, type: "array" as const, min: 1, message: t('views.admin.user.msg.reqRole'), trigger: "change" }],
 };
 
-const openEdit = (row: UserRow | null) => {
+const openEdit = (row: UserItem | null) => {
   if (row) {
-    Object.assign(editForm, { ...row, password: "" });
+    Object.assign(editForm, {
+      id: row.id,
+      username: row.username,
+      display_name: row.display_name || "",
+      student_no: row.student_no || "",
+      roles: [...row.roles],
+      school_id: row.school_id || "",
+      status: row.status,
+      password: "",
+    });
   } else {
-    Object.assign(editForm, { id: "", username: "", display_name: "", student_no: "", roles: ["student"], school: "示例大学", campus: "主校区", status: "active", created_at: "", password: "" });
+    Object.assign(editForm, {
+      id: "", username: "", display_name: "", student_no: "",
+      roles: ["student"], school_id: "", status: USER_STATUS_KEY.ACTIVE, password: "",
+    });
   }
   editVisible.value = true;
 };
@@ -153,34 +179,70 @@ const openEdit = (row: UserRow | null) => {
 const handleSubmit = async () => {
   if (!editFormRef.value) return;
   await editFormRef.value.validate();
-  if (editForm.id) {
-    await ElMessageBox.confirm(`确认编辑用户 ${editForm.username} 的信息？`, "编辑确认", { type: "warning" });
-    const idx = userList.value.findIndex(u => u.id === editForm.id);
-    if (idx > -1) {
-      const { password, ...rest } = editForm;
-      Object.assign(userList.value[idx]!, rest);
+  submitting.value = true;
+  try {
+    if (editForm.id) {
+      await ElMessageBox.confirm(t('views.admin.user.msg.confirmEdit', { username: editForm.username }), t('views.admin.user.msg.editConfirm'), { type: "warning" });
+      await userManageApi.update(editForm.id, {
+        display_name: editForm.display_name || undefined,
+        password: editForm.password || undefined,
+        roles: editForm.roles,
+        student_no: editForm.student_no || undefined,
+        school_id: editForm.school_id || undefined,
+      });
+      ElMessage.success(t('views.admin.user.msg.editSuccess'));
+    } else {
+      await ElMessageBox.confirm(t('views.admin.user.msg.confirmAdd', { username: editForm.username }), t('views.admin.user.msg.addConfirm'), { type: "warning" });
+      await userManageApi.create({
+        username: editForm.username,
+        display_name: editForm.display_name || undefined,
+        password: editForm.password,
+        roles: editForm.roles,
+        student_no: editForm.student_no || undefined,
+        school_id: editForm.school_id || undefined,
+      });
+      ElMessage.success(t('views.admin.user.msg.addSuccess'));
     }
-    ElMessage.success("编辑成功");
-  } else {
-    await ElMessageBox.confirm(`确认新增用户 ${editForm.username}？`, "新增确认", { type: "warning" });
-    userList.value.unshift({ ...editForm, id: "u" + Date.now(), created_at: new Date().toLocaleString(), status: "active" });
-    ElMessage.success("新增成功");
+    editVisible.value = false;
+    loadList();
+  } catch (e: any) {
+    if (e !== "cancel" && e !== "close") {
+      ElMessage.error(e?.message || "操作失败");
+    }
+  } finally {
+    submitting.value = false;
   }
-  editVisible.value = false;
 };
 
-const toggleStatus = async (row: UserRow) => {
-  const action = row.status === "active" ? "禁用" : "启用";
-  await ElMessageBox.confirm(`确认${action}账号 ${row.username}？`, "账号状态", { type: "warning" });
-  row.status = row.status === "active" ? "disabled" : "active";
-  ElMessage.success(`${action}成功`);
+const toggleStatus = async (row: UserItem) => {
+  const action = row.status === USER_STATUS_KEY.ACTIVE ? t('common.btn.disable') : t('common.btn.enable');
+  try {
+    await ElMessageBox.confirm(t('views.admin.user.msg.confirmToggle', { action, username: row.username }), t('views.admin.user.msg.accountStatus'), { type: "warning" });
+    await userManageApi.toggleStatus(row.id);
+    ElMessage.success(t('views.admin.user.msg.toggleSuccess', { action }));
+    loadList();
+  } catch (e: any) {
+    if (e !== "cancel" && e !== "close") {
+      ElMessage.error(e?.message || "操作失败");
+    }
+  }
 };
 
-const handleDelete = async (row: UserRow) => {
-  await ElMessageBox.confirm(`确认删除账号 ${row.username}（${row.display_name}）？此操作不可恢复，将记入审计日志。`, "危险操作", { type: "error" });
-  userList.value = userList.value.filter(u => u.id !== row.id);
-  ElMessage.success("删除成功");
+const handleDelete = async (row: UserItem) => {
+  try {
+    await ElMessageBox.confirm(t('views.admin.user.msg.confirmDelete', { username: row.username, displayName: row.display_name || row.username }), t('common.msg.dangerTitle'), { type: "error" });
+    await userManageApi.delete(row.id);
+    ElMessage.success(t('common.msg.deleteSuccess'));
+    loadList();
+  } catch (e: any) {
+    if (e !== "cancel" && e !== "close") {
+      ElMessage.error(e?.message || "删除失败");
+    }
+  }
 };
 
-onMounted(() => { loadList(); });
+onMounted(() => {
+  loadList();
+  schoolApi.list().then(res => { schoolList.value = res.items; }).catch(() => {});
+});
 </script>

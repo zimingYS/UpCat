@@ -1,6 +1,6 @@
 <template>
   <el-card shadow="never" class="m-b-16px">
-    <template #header><span class="font-600">办理进度</span></template>
+    <template #header><span class="font-600">{{ $t('views.apply.steps') }}</span></template>
     <el-timeline>
       <el-timeline-item
         v-for="node in nodes"

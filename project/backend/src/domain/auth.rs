@@ -48,6 +48,7 @@ pub struct NewAccount {
     pub id: Uuid,
     pub username: String,
     pub password_hash: String,
+    pub display_name: Option<String>,
 }
 
 #[cfg(test)]

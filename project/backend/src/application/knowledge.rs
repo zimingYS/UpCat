@@ -564,6 +564,7 @@ fn map_repo_error(err: RepoError) -> AppError {
     match err {
         RepoError::Unavailable => AppError::service_unavailable("数据库不可用"),
         RepoError::Conflict => AppError::coded(ErrorCode::Conflict, "数据冲突"),
+        RepoError::NotFound => AppError::not_found("资源不存在"),
         RepoError::Database(detail) => {
             tracing::error!(error = %detail, "database query failed");
             AppError::internal("服务内部错误")
@@ -575,6 +576,7 @@ fn repo_error_text(err: &RepoError) -> &str {
     match err {
         RepoError::Unavailable => "unavailable",
         RepoError::Conflict => "conflict",
+        RepoError::NotFound => "not_found",
         RepoError::Database(_) => "database",
     }
 }

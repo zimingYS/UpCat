@@ -3,88 +3,88 @@
     <el-card shadow="never">
       <el-tabs v-model="activeTab">
         <!-- 模型配置 -->
-        <el-tab-pane label="模型配置" name="model">
+        <el-tab-pane :label="$t('views.admin.agent.tab.model')" name="model">
           <el-form ref="modelFormRef" :model="modelForm" :rules="modelRules" label-width="120px" class="max-w-640px">
-            <el-form-item label="模型名称" prop="modelName">
-              <el-input v-model="modelForm.modelName" placeholder="如：gpt-4 / qwen-max" />
+            <el-form-item :label="$t('views.admin.agent.form.modelName')" prop="modelName">
+              <el-input v-model="modelForm.modelName" :placeholder="$t('views.admin.agent.placeholder.modelName')" />
             </el-form-item>
-            <el-form-item label="Provider" prop="provider">
-              <el-select v-model="modelForm.provider" placeholder="选择模型提供商" class="w-100%">
+            <el-form-item :label="$t('views.admin.agent.form.provider')" prop="provider">
+              <el-select v-model="modelForm.provider" :placeholder="$t('views.admin.agent.placeholder.provider')" class="w-100%">
                 <el-option label="OpenAI" value="openai" />
-                <el-option label="阿里通义" value="qwen" />
-                <el-option label="智谱AI" value="zhipu" />
-                <el-option label="本地部署" value="local" />
+                <el-option :label="$t('views.admin.agent.provider.aliyun')" value="qwen" />
+                <el-option :label="$t('views.admin.agent.provider.zhipu')" value="zhipu" />
+                <el-option :label="$t('views.admin.agent.provider.local')" value="local" />
               </el-select>
             </el-form-item>
-            <el-form-item label="API地址" prop="apiUrl">
+            <el-form-item :label="$t('views.admin.agent.form.apiUrl')" prop="apiUrl">
               <el-input v-model="modelForm.apiUrl" placeholder="https://api.example.com/v1" />
             </el-form-item>
-            <el-form-item label="API密钥" prop="apiKey">
-              <el-input v-model="modelForm.apiKey" type="password" show-password placeholder="请输入API密钥" />
+            <el-form-item :label="$t('views.admin.agent.form.apiKey')" prop="apiKey">
+              <el-input v-model="modelForm.apiKey" type="password" show-password :placeholder="$t('views.admin.agent.placeholder.apiKey')" />
             </el-form-item>
-            <el-form-item label="温度" prop="temperature">
+            <el-form-item :label="$t('views.admin.agent.form.temperature')" prop="temperature">
               <el-slider v-model="modelForm.temperature" :min="0" :max="2" :step="0.1" show-input />
             </el-form-item>
-            <el-form-item label="最大Token数" prop="maxTokens">
+            <el-form-item :label="$t('views.admin.agent.form.maxToken')" prop="maxTokens">
               <el-input-number v-model="modelForm.maxTokens" :min="256" :max="32768" :step="256" />
             </el-form-item>
-            <el-form-item label="检索数量" prop="retrievalCount">
+            <el-form-item :label="$t('views.admin.agent.form.retrievalCount')" prop="retrievalCount">
               <el-input-number v-model="modelForm.retrievalCount" :min="1" :max="20" />
             </el-form-item>
-            <el-form-item label="检索阈值" prop="retrievalThreshold">
+            <el-form-item :label="$t('views.admin.agent.form.retrievalThreshold')" prop="retrievalThreshold">
               <el-slider v-model="modelForm.retrievalThreshold" :min="0" :max="1" :step="0.05" show-input />
             </el-form-item>
             <el-form-item>
-              <el-button type="primary" @click="handleSaveModel">保存配置</el-button>
-              <el-button @click="handleResetModel">重置</el-button>
+              <el-button type="primary" @click="handleSaveModel">{{ $t('views.admin.agent.btn.save') }}</el-button>
+              <el-button @click="handleResetModel">{{ $t('views.admin.agent.btn.reset') }}</el-button>
             </el-form-item>
           </el-form>
         </el-tab-pane>
 
         <!-- Prompt配置 -->
-        <el-tab-pane label="Prompt配置" name="prompt">
+        <el-tab-pane :label="$t('views.admin.agent.tab.prompt')" name="prompt">
           <div class="flex flex-items-center gap-12px m-b-16px">
-            <span class="text-14px">系统提示词版本：</span>
-            <el-select v-model="promptVersion" placeholder="选择版本" class="w-200px" @change="loadPromptVersion">
+            <span class="text-14px">{{ $t('views.admin.agent.label.versionLabel') }}</span>
+            <el-select v-model="promptVersion" :placeholder="$t('views.admin.agent.placeholder.selectVersion')" class="w-200px" @change="loadPromptVersion">
               <el-option label="v1.0（初始版本）" value="v1.0" />
               <el-option label="v1.1（增加拒答策略）" value="v1.1" />
               <el-option label="v1.2（优化引用格式）" value="v1.2" />
-              <el-option label="新建版本" value="new" />
+              <el-option :label="$t('views.admin.agent.btn.newVersion')" value="new" />
             </el-select>
-            <el-button type="primary" :icon="Plus" @click="promptVersion = 'new'; promptContent = ''">新建版本</el-button>
+            <el-button type="primary" :icon="Plus" @click="promptVersion = 'new'; promptContent = ''">{{ $t('views.admin.agent.btn.newVersion') }}</el-button>
           </div>
           <el-form label-width="120px">
-            <el-form-item label="版本号" v-if="promptVersion === 'new'">
-              <el-input v-model="newVersionName" placeholder="如：v1.3" class="w-200px" />
+            <el-form-item :label="$t('views.admin.agent.form.version')" v-if="promptVersion === 'new'">
+              <el-input v-model="newVersionName" :placeholder="$t('views.admin.agent.placeholder.version')" class="w-200px" />
             </el-form-item>
-            <el-form-item label="提示词内容">
+            <el-form-item :label="$t('views.admin.agent.form.content')">
               <el-input
                 v-model="promptContent"
                 type="textarea"
                 :rows="18"
-                placeholder="请输入系统提示词内容"
+                :placeholder="$t('views.admin.agent.placeholder.content')"
               />
             </el-form-item>
             <el-form-item>
-              <el-button type="primary" @click="handleSavePrompt">保存提示词</el-button>
+              <el-button type="primary" @click="handleSavePrompt">{{ $t('views.admin.agent.btn.savePrompt') }}</el-button>
             </el-form-item>
           </el-form>
         </el-tab-pane>
 
         <!-- 工具白名单 -->
-        <el-tab-pane label="工具白名单" name="tool">
+        <el-tab-pane :label="$t('views.admin.agent.tab.tools')" name="tool">
           <div class="flex flex-justify-end m-b-16px">
-            <el-input v-model="toolKey" placeholder="搜索工具" :prefix-icon="Search" clearable class="w-220px" />
+            <el-input v-model="toolKey" :placeholder="$t('views.admin.agent.placeholder.searchTool')" :prefix-icon="Search" clearable class="w-220px" />
           </div>
           <el-table :data="filteredTools" stripe border>
-            <el-table-column prop="name" label="工具名" width="180" />
-            <el-table-column prop="type" label="类型" width="120">
+            <el-table-column prop="name" :label="$t('views.admin.agent.table.name')" width="180" />
+            <el-table-column prop="type" :label="$t('views.admin.agent.table.type')" width="120">
               <template #default="{ row }">
                 <el-tag size="small">{{ row.type }}</el-tag>
               </template>
             </el-table-column>
-            <el-table-column prop="desc" label="描述" min-width="280" show-overflow-tooltip />
-            <el-table-column label="启用状态" width="120">
+            <el-table-column prop="desc" :label="$t('views.admin.agent.table.desc')" min-width="280" show-overflow-tooltip />
+            <el-table-column :label="$t('views.admin.agent.table.enabled')" width="120">
               <template #default="{ row }">
                 <el-switch v-model="row.enabled" @change="handleToggleTool(row)" />
               </template>
@@ -98,9 +98,12 @@
 
 <script setup lang="ts">
 import { ref, computed, onMounted } from "vue";
+import { useI18n } from "vue-i18n";
 import { ElMessage, ElMessageBox } from "element-plus";
 import type { FormInstance } from "element-plus";
 import { Plus, Search } from "@element-plus/icons-vue";
+
+const { t } = useI18n();
 
 interface ToolRow {
   name: string;
@@ -125,18 +128,18 @@ const modelForm = ref({
   retrievalThreshold: 0.6
 });
 const modelRules = {
-  modelName: [{ required: true, message: "请输入模型名称", trigger: "blur" }],
-  provider: [{ required: true, message: "请选择模型提供商", trigger: "change" }],
-  apiUrl: [{ required: true, message: "请输入API地址", trigger: "blur" }],
-  apiKey: [{ required: true, message: "请输入API密钥", trigger: "blur" }]
+  modelName: [{ required: true, message: t('views.admin.agent.msg.reqModelName'), trigger: "blur" }],
+  provider: [{ required: true, message: t('views.admin.agent.msg.reqProvider'), trigger: "change" }],
+  apiUrl: [{ required: true, message: t('views.admin.agent.msg.reqApiUrl'), trigger: "blur" }],
+  apiKey: [{ required: true, message: t('views.admin.agent.msg.reqApiKey'), trigger: "blur" }]
 };
 
 const handleSaveModel = async () => {
   if (!modelFormRef.value) return;
   await modelFormRef.value.validate();
-  await ElMessageBox.confirm("确认保存模型配置？", "提示", { type: "warning" });
+  await ElMessageBox.confirm(t('views.admin.agent.msg.confirmSave'), t('common.msg.confirmTitle'), { type: "warning" });
   // TODO: api.agent.saveModelConfig(modelForm)
-  ElMessage.success("模型配置已保存");
+  ElMessage.success(t('views.admin.agent.msg.saveSuccess'));
 };
 
 const handleResetModel = () => {
@@ -167,16 +170,16 @@ const loadPromptVersion = (v: string) => {
 
 const handleSavePrompt = async () => {
   if (!promptContent.value) {
-    ElMessage.warning("请输入提示词内容");
+    ElMessage.warning(t('views.admin.agent.msg.reqContent'));
     return;
   }
   if (promptVersion.value === "new" && !newVersionName.value) {
-    ElMessage.warning("请输入版本号");
+    ElMessage.warning(t('views.admin.agent.msg.reqVersion'));
     return;
   }
-  await ElMessageBox.confirm("确认保存提示词配置？", "提示", { type: "warning" });
+  await ElMessageBox.confirm(t('views.admin.agent.msg.confirmSavePrompt'), t('common.msg.confirmTitle'), { type: "warning" });
   // TODO: api.agent.savePrompt({ version: promptVersion.value === 'new' ? newVersionName.value : promptVersion.value, content: promptContent.value })
-  ElMessage.success("提示词已保存");
+  ElMessage.success(t('views.admin.agent.msg.savePromptSuccess'));
 };
 
 // 工具白名单
@@ -198,9 +201,9 @@ const filteredTools = computed(() => {
 });
 
 const handleToggleTool = async (row: ToolRow) => {
-  await ElMessageBox.confirm(`确认${row.enabled ? "启用" : "禁用"}工具【${row.name}】？`, "提示", { type: "warning" });
+  await ElMessageBox.confirm(t('views.admin.agent.msg.confirmToggle', { action: row.enabled ? t('common.tag.enabled') : t('common.tag.disabled'), name: row.name }), t('common.msg.confirmTitle'), { type: "warning" });
   // TODO: api.agent.toggleTool({ name: row.name, enabled: row.enabled })
-  ElMessage.success(row.enabled ? "已启用" : "已禁用");
+  ElMessage.success(t('views.admin.agent.msg.toggleSuccess', { action: row.enabled ? t('common.tag.enabled') : t('common.tag.disabled') }));
 };
 
 onMounted(() => {

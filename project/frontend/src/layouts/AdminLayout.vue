@@ -94,6 +94,7 @@ const menuList = computed(() => {
     { path: "/admin/agent", title: "menu.admin.agent", icon: Setting, roles: ["knowledge_admin", "system_admin"] },
     { path: "/admin/evaluation", title: "menu.admin.evaluation", icon: DataAnalysis, roles: ["knowledge_admin", "system_admin"] },
     { path: "/admin/users", title: "menu.admin.users", icon: User, roles: ["system_admin"] },
+    { path: "/admin/dictionaries", title: "menu.admin.dictionaries", icon: Document, roles: ["system_admin"] },
     { path: "/admin/semesters", title: "menu.admin.semesters", icon: Calendar, roles: ["service_admin", "system_admin"] },
     { path: "/admin/workflows", title: "menu.admin.workflows", icon: Document, roles: ["knowledge_admin", "system_admin"] }
   ]

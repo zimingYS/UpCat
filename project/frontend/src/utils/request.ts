@@ -16,6 +16,7 @@ import { ElMessage } from "element-plus";
 import { getToken } from "@/utils/storage.ts";
 import useUserStore from "@/stores/modules/user.ts";
 import { CACHE_PREFIX, LOGIN_URL, REGISTER_URL } from "@/config/index.ts";
+import { HTTP_ERROR_MSG, SERVER_ERROR_STATUSES } from "@/dict/common.ts";
 
 const service: AxiosInstance = axios.create({
   baseURL: import.meta.env.VITE_WEB_BASE_API || "/api/v1",
@@ -69,23 +70,23 @@ service.interceptors.response.use(
     }
     // 兜底：HTTP 2xx 但业务码非 2xx（理论上不应出现）。
     ElMessage.closeAll();
-    ElMessage({ type: "error", message: res.message || "请求失败", showClose: true });
-    return Promise.reject(new Error(res.message || "请求失败"));
+    ElMessage({ type: "error", message: res.message || HTTP_ERROR_MSG.GENERIC, showClose: true });
+    return Promise.reject(new Error(res.message || HTTP_ERROR_MSG.GENERIC));
   },
   (error) => {
     ElMessage.closeAll();
-    let msg = "网络异常，请稍后重试";
+    let msg: string = HTTP_ERROR_MSG.NETWORK;
     if (error.response) {
       const status = error.response.status;
       const payload = error.response.data;
       const message =
         payload && typeof payload === "object" && typeof payload.message === "string" ? payload.message : "";
-      if (status === 0 || status === 502 || status === 503 || status === 504) {
-        msg = message || "后端服务未启动或不可达，请确认 Rust 后端已运行";
+      if (SERVER_ERROR_STATUSES.includes(status)) {
+        msg = message || HTTP_ERROR_MSG.SERVER_DOWN;
       } else if (status === 401) {
         // 登录态失效：先清本地登录态再跳转，避免「守卫弹回工作台 → 401 → 又跳登录」死循环。
         // 仅当不在登录/注册页时才跳转，避免登录失败时打断表单。
-        msg = message || "登录已过期，请重新登录";
+        msg = message || HTTP_ERROR_MSG.TOKEN_EXPIRED;
         clearAuthState();
         const path = window.location.pathname;
         if (path !== LOGIN_URL && path !== REGISTER_URL && !redirectingToLogin) {
@@ -96,7 +97,7 @@ service.interceptors.response.use(
         msg = message || `请求错误 (${status})`;
       }
     } else if (error.code === "ERR_NETWORK") {
-      msg = "无法连接后端服务，请确认 Rust 后端已运行 (默认 http://127.0.0.1:8080)";
+      msg = HTTP_ERROR_MSG.NETWORK_UNREACHABLE;
     }
     ElMessage({ type: "error", message: msg, showClose: true, duration: 3000 });
     return Promise.reject(error);

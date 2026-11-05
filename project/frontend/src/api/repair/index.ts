@@ -3,6 +3,7 @@
  * 前端 /api/v1/repairs/* 经同源代理转发到后端
  */
 import { request } from "@/utils/request.ts";
+import type { RepairStatus } from "@/dict/repair-status.ts";
 
 /** 报修分类 */
 export interface RepairCategory {
@@ -11,15 +12,8 @@ export interface RepairCategory {
   description?: string;
 }
 
-/** 工单状态枚举 */
-export type RepairStatus =
-  | "submitted"
-  | "accepted"
-  | "processing"
-  | "pending_confirmation"
-  | "completed"
-  | "rejected"
-  | "cancelled";
+/** 工单状态枚举（统一从字典导出，单一事实源） */
+export type { RepairStatus };
 
 /** 报修工单（列表项 + 详情并集；列表仅返回 id/ticket_no/status/category_id/building/room/created_at） */
 export interface RepairTicket {
@@ -53,7 +47,7 @@ export interface RepairEvent {
 /** 创建报修请求参数 */
 export interface CreateRepairParams {
   category_id: string;
-  campus_id: string;
+  campus_id?: string;
   building: string;
   room: string;
   location_detail: string;

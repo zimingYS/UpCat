@@ -5,6 +5,8 @@
  */
 import { request } from "@/utils/request.ts";
 import { repairApi, type RepairTicket } from "@/api/repair/index.ts";
+import { REPAIR_STATUS_DICT } from "@/dict/repair-status.ts";
+import { WEEKDAY_LABELS } from "@/dict/common.ts";
 
 /** 用户基本信息（对齐后端 GET /me 的 MeData） */
 export interface UserProfile {
@@ -66,17 +68,7 @@ export const updateProfileApi = (data: Partial<Pick<UserProfile, "display_name">
   return request<void>({ url: "/me", method: "patch", data });
 };
 
-const REPAIR_STATUS_LABELS: Record<string, string> = {
-  submitted: "待受理",
-  accepted: "已受理",
-  processing: "处理中",
-  pending_confirmation: "待确认",
-  completed: "已完成",
-  rejected: "已退回",
-  cancelled: "已取消"
-};
 
-const WEEKDAY_LABELS = ["", "一", "二", "三", "四", "五", "六", "日"];
 
 /** 获取我的课程（GET /schedule/week，取本周课表） */
 export const getMyCoursesApi = async (): Promise<MyCourse[]> => {
@@ -112,7 +104,7 @@ export const getMyTicketsApi = async (): Promise<MyTicket[]> => {
     id: t.ticket_no,
     title: `${t.building} ${t.room}`,
     type: categoryMap.get(t.category_id) ?? "报修",
-    status: REPAIR_STATUS_LABELS[t.status] ?? t.status,
+    status: REPAIR_STATUS_DICT[t.status as keyof typeof REPAIR_STATUS_DICT]?.label ?? t.status,
     created_at: t.created_at
   }));
 };

@@ -1,11 +1,13 @@
 /**
  * 我的申请 API —— 申请记录与详情
- * 对接 Rust 后端 /api/v1/applications/*（dev 环境由 mock 拦截，生产走同源代理）
+ * 对接 Rust 后端 /api/v1/applications/*
  */
 import { request } from "@/utils/request.ts";
+import { APPLICATION_STATUS_DICT } from "@/dict/application-status.ts";
+import type { ApplicationStatus } from "@/dict/application-status.ts";
 
-/** 申请状态枚举 */
-export type ApplicationStatus = "pending" | "processing" | "wait_confirm" | "done" | "cancelled";
+/** 申请状态枚举（统一从字典导出，单一事实源） */
+export type { ApplicationStatus };
 
 /** 申请记录 */
 export interface ApplicationItem {
@@ -42,14 +44,12 @@ export interface PageResult<T> {
   total: number;
 }
 
-/** 状态中文映射 */
-export const statusLabel: Record<ApplicationStatus, string> = {
-  pending: "待受理",
-  processing: "处理中",
-  wait_confirm: "待确认",
-  done: "已完成",
-  cancelled: "已取消"
-};
+/** 状态中文映射（从字典派生，保持向后兼容） */
+export const statusLabel: Record<ApplicationStatus, string> = Object.fromEntries(
+  (Object.keys(APPLICATION_STATUS_DICT) as ApplicationStatus[]).map(
+    (k) => [k, APPLICATION_STATUS_DICT[k].label],
+  ),
+) as Record<ApplicationStatus, string>;
 
 /** 获取我的申请列表（支持状态筛选与分页） */
 export const getMyApplicationsApi = (params: {

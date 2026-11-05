@@ -3,11 +3,11 @@
     <el-card shadow="never" class="hall-card">
       <template #header>
         <div class="flex flex-items-center flex-justify-between flex-wrap-wrap gap-12px">
-          <span class="hall-title">办事大厅</span>
+          <span class="hall-title">{{ $t('views.hall.title') }}</span>
           <el-input
             v-model="keyword"
             class="hall-search"
-            placeholder="搜索可办事项"
+            :placeholder="$t('views.hall.placeholder')"
             :prefix-icon="Search"
             clearable
             @input="handleSearch"
@@ -20,7 +20,7 @@
       </el-tabs>
 
       <div v-loading="loading" class="m-t-8px">
-        <el-empty v-if="!items.length" description="暂无可办事项" />
+        <el-empty v-if="!items.length" :description="$t('views.hall.empty')" />
         <el-row v-else :gutter="16">
           <el-col v-for="item in items" :key="item.id" :xs="24" :sm="12" :md="8" :lg="6" class="m-b-16px">
             <el-card class="hall-item" shadow="hover" @click="handleApply(item.id)">
@@ -30,8 +30,8 @@
               <div class="hall-item-name">{{ item.title }}</div>
               <div class="hall-item-desc">{{ item.description }}</div>
               <div class="flex flex-items-center flex-justify-between m-t-12px">
-                <span class="hall-item-count">{{ item.handler_count }} 人已办</span>
-                <el-button type="primary" size="small" round @click.stop="handleApply(item.id)">去办理</el-button>
+                <span class="hall-item-count">{{ item.handler_count }} {{ $t('views.hall.label.doneCount') }}</span>
+                <el-button type="primary" size="small" round @click.stop="handleApply(item.id)">{{ $t('views.hall.btn.goApply') }}</el-button>
               </div>
             </el-card>
           </el-col>
@@ -45,6 +45,7 @@
 import { ref, onMounted } from "vue";
 import { useRouter } from "vue-router";
 import { ElMessage } from "element-plus";
+import { useI18n } from "vue-i18n";
 import {
   Search,
   EditPen,
@@ -61,6 +62,7 @@ import {
 import { getHallCategoriesApi, getHallItemsApi, type HallCategory, type HallItem } from "@/api/hall/index.ts";
 
 const router = useRouter();
+const { t } = useI18n();
 const loading = ref(false);
 const categories = ref<HallCategory[]>([]);
 const items = ref<HallItem[]>([]);
@@ -84,7 +86,7 @@ const loadCategories = async () => {
   try {
     categories.value = await getHallCategoriesApi();
   } catch (e: unknown) {
-    ElMessage.error((e instanceof Error && e.message) || "加载分类失败");
+    ElMessage.error((e instanceof Error && e.message) || t('views.hall.msg.loadCategoryFail'));
   }
 };
 
@@ -93,7 +95,7 @@ const loadItems = async () => {
   try {
     items.value = await getHallItemsApi({ category: activeCategory.value, keyword: keyword.value });
   } catch (e: unknown) {
-    ElMessage.error((e instanceof Error && e.message) || "加载事项失败");
+    ElMessage.error((e instanceof Error && e.message) || t('views.hall.msg.loadListFail'));
   } finally {
     loading.value = false;
   }

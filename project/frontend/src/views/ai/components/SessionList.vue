@@ -2,8 +2,8 @@
   <el-card class="ai-session-card h-full" shadow="never">
     <template #header>
       <div class="flex flex-items-center flex-justify-between">
-        <span class="ai-card-title">会话列表</span>
-        <el-button type="primary" size="small" :icon="Plus" @click="emit('create')">新建对话</el-button>
+        <span class="ai-card-title">{{ $t('views.ai.session.title') }}</span>
+        <el-button type="primary" size="small" :icon="Plus" @click="emit('create')">{{ $t('views.ai.session.new') }}</el-button>
       </div>
     </template>
     <div class="ai-session-list">
@@ -17,13 +17,13 @@
         <div class="ai-session-title">{{ item.title }}</div>
         <div class="ai-session-meta">
           <span>{{ formatTime(item.updated_at) }}</span>
-          <span>{{ item.message_count }} 条消息</span>
+          <span>{{ item.message_count }} {{ $t('views.ai.session.count') }}</span>
         </div>
       </div>
-      <el-empty v-if="!sessions.length" description="暂无会话" :image-size="80" />
+      <el-empty v-if="!sessions.length" :description="$t('views.ai.session.empty')" :image-size="80" />
     </div>
     <template #footer>
-      <el-button class="w-full" plain :icon="Delete" @click="emit('clear')">清空对话</el-button>
+      <el-button class="w-full" plain :icon="Delete" @click="emit('clear')">{{ $t('views.ai.session.clear') }}</el-button>
     </template>
   </el-card>
 </template>

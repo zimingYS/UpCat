@@ -41,6 +41,7 @@ export interface CaptchaResult {
 export interface RegisterParams {
   username: string;
   password: string;
+  display_name?: string;
   code_key: string;
   security_code: string;
 }
