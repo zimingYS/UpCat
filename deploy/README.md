@@ -84,6 +84,27 @@ docker compose -f project/backend/database/compose.yaml -f deploy/compose.yaml u
 
 C1 镜像命名/仓库；C2 对外端口；C4 前端静态托管方式；C5 是否纳入 DB 容器（当前**已纳入**并复用沙箱）；C6 编排/Dockerfile 位置（当前 `deploy/`，Nginx 配置例外见上）；C7 前端 API 寻址（当前**反代 `/api`**）；C8 基础镜像具体版本与 runtime 变体（当前 Rust **`1.94-slim-bookworm`**——2026-10-31 实测：sqlx 0.9 MSRV 1.94，1.89 构建失败；Node `24-bookworm-slim`、Nginx `nginxinc/nginx-unprivileged:1.27-alpine`）；C9 依赖缓存方式（分层复制清单 + **`src/bin/placeholder.rs` 占位编译**——2026-10-31 实测：占位 `src/main.rs` 会因 COPY 保留旧 mtime 导致 cargo 跳过真实编译，打出占位二进制）；C10 生产资源上限/重启策略；C11 开发热重载；C12 是否引入健康等待脚本；后端健康检查宽限期；生产密钥来源；D13 部署平台与域名/HTTPS。
 
+## 构建期网络契约（2026-11-06 实测）
+
+前端构建曾因反复访问 `registry.npmjs.org`（`package-lock.json` 含 800+ tarball）在网络不佳时超时。现把网络出口收敛到唯一一步：
+
+| 阶段 | 网络 | 机制 |
+|---|---|---|
+| `npm ci` | 仅缓存缺失时联网 | `RUN --mount=type=cache,target=/root/.npm` + **offline-first**：缓存命中走 `npm ci --offline`（零请求），未命中才回退 `--prefer-offline --fetch-retries=5`；`--no-audit --no-fund --update-notifier=false` 关掉额外出站 |
+| `npm run build`（vite + vue-tsc） | **强制断网** | `RUN --network=none`，任何插件偷偷联网会立即失败而非挂起 |
+
+可选加速：在 `deploy/.env` 设 `NPM_REGISTRY=<镜像源>`（经 `compose.yaml` 的 `build.args` 注入），只影响 `npm ci` 一层；默认官方源，不改锁文件。
+
+**实测记录（Docker 29.9.2 / buildx 0.38.1 / BuildKit，均在 `deploy/` 下执行）**：
+
+| 场景 | `npm ci` | `npm run build`（断网） | 结果 |
+|---|---|---|---|
+| 缓存冷（首次 / 新机器） | 联网 52.8s，699 包 | 9.0s | 通过 |
+| 依赖层重建（改源码 / Dockerfile 下层 / 构建参数），cache mount 保留 | **offline hit，10s，零网络请求** | 7.2s | 通过，整轮 21s |
+| `build --no-cache`（人为极端场景） | offline miss → 回退联网 2m | 7.9s | 通过，但仍会联网 |
+
+> `--no-cache` 会让 BuildKit **连 cache mount 一并作废**，属非日常操作，该场景仍联网一次（有 5 次有界重试）。日常重建命中离线缓存，不再访问网页。三种场景下 `RUN --network=none npm run build` 均通过，证明 vite / vue-tsc 阶段无需外网。
+
 ## 工程注意事项
 
 1. 本环境 Write 工具写 `.yaml` 会触发校验缺陷，可用"先写 `.txt` 再重命名"规避。
