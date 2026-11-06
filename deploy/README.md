@@ -105,6 +105,18 @@ C1 镜像命名/仓库；C2 对外端口；C4 前端静态托管方式；C5 是�
 
 > `--no-cache` 会让 BuildKit **连 cache mount 一并作废**，属非日常操作，该场景仍联网一次（有 5 次有界重试）。日常重建命中离线缓存，不再访问网页。三种场景下 `RUN --network=none npm run build` 均通过，证明 vite / vue-tsc 阶段无需外网。
 
+## 数据库迁移排障（2026-11-06 实测）
+
+迁移由 `sqlx::migrate!("./migrations")` **编译期嵌入二进制**，启动时按版本顺序在事务里执行；改了 `migrations/*.sql` 必须重建后端镜像才生效。排障顺序：
+
+1. `docker logs campuslife-backend | grep 迁移` —— 成功是 `数据库迁移检查完成`，失败是 ERROR 级 `数据库迁移失败：后续版本迁移已跳过…`。
+2. `docker exec campuslife-db psql -U campuslife -d campuslife -c "SELECT version, description, success FROM _sqlx_migrations ORDER BY version;"` —— 核对最大 version 是否等于 `migrations/` 里最后一个编号。
+3. `/api/v1/health` 是**进程级**探针，不访问数据库、不反映 schema 状态；迁移失败时它仍返回 200，别据此判断"服务正常"。
+
+已知陷阱：任一版本失败会**中止其后全部迁移**，症状往往不是迁移本身，而是后续迁移才新增的列缺失（如登录 500 `column u.display_name does not exist`）。2026-11-06 的 0008 就是一次性快照种子 SQL，硬编码的 school/user/notice UUID 在其它库不存在，外键冲突导致 0009（`users.display_name`）永远不执行。该迁移已改为保留版本位的空迁移，按既定约定演示数据统一由 `src/seed.rs` 装载。
+
+> 兼容性：若某环境**曾成功应用过旧版 0008**，本改动会触发 sqlx checksum 不匹配（VersionMismatch）。此时需在该库确认演示数据后，按需删除 `_sqlx_migrations` 中 version=8 的记录或对齐迁移内容；本项目当前库 0008 从未成功应用（只到 version 7），无此问题。
+
 ## 工程注意事项
 
 1. 本环境 Write 工具写 `.yaml` 会触发校验缺陷，可用"先写 `.txt` 再重命名"规避。

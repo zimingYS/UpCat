@@ -31,8 +31,17 @@ async fn main() -> ExitCode {
             match database::run_migrations(pool).await {
                 Ok(()) => tracing::info!("数据库迁移检查完成"),
                 Err(err) => {
-                    // 迁移失败记录原因并继续启动，健康检查会如实反映数据库状态。
-                    tracing::warn!(error = %err, "数据库迁移失败或数据库不可用，继续启动");
+                    // sqlx 迁移按版本顺序在事务里执行：任一版本失败会中止其后全部迁移，
+                    // 留下「表结构落后于代码」的半迁移状态（典型症状：登录等接口 500，
+                    // 报错指向后续迁移才新增的列）。种子脚本也不能替代结构迁移。
+                    // 这里保留「数据库暂不可用时进程仍可启动」的既有行为，
+                    // 但必须按 ERROR 报警并明确说明后续迁移被跳过。
+                    // 注意 /health 是进程级探针，不反映 schema 状态；排障以此日志为准，
+                    // 或直接查 _sqlx_migrations 的最大 version。
+                    tracing::error!(
+                        error = %err,
+                        "数据库迁移失败：后续版本迁移已跳过，表结构可能与代码不一致（请检查 _sqlx_migrations）"
+                    );
                 }
             }
             maybe_seed_demo(&state, pool).await;
