@@ -117,6 +117,32 @@ C1 镜像命名/仓库；C2 对外端口；C4 前端静态托管方式；C5 是�
 
 > 兼容性：若某环境**曾成功应用过旧版 0008**，本改动会触发 sqlx checksum 不匹配（VersionMismatch）。此时需在该库确认演示数据后，按需删除 `_sqlx_migrations` 中 version=8 的记录或对齐迁移内容；本项目当前库 0008 从未成功应用（只到 version 7），无此问题。
 
+## 重构升级迁移（2026-11-08，0010/0011）
+
+`migrations/` 新增两个追加迁移，把既有库**原地升级**为重构后的表结构（29 张业务表）：
+
+| 迁移 | 内容 |
+|---|---|
+| `0010_rebuild_upgrade.sql` | 新增升学/求职/内容/AI 全部新表（uuid 主键）；`users` 补 `role` 列并从 `user_roles` 回填；`student_profiles` 补画像列；`notifications` 放开 type CHECK；`document_chunks` 补 HNSW；新表统一挂 `updated_at` 触发器 |
+| `0011_rebuild_cleanup.sql` | 删除被替换的旧表（办事大厅/待办/公告/字典/校区/角色等 11 张）；`applications`/`application_events` 按求职语义同名重建 |
+
+### 团队升级步骤（不需要重置数据库）
+
+```powershell
+git pull
+cd deploy
+docker compose -f compose.yaml up -d --build backend   # 重启时迁移自动执行
+```
+
+- 3 个内置账号（student/teacher/admin）在 `users` 表中原样保留，升级后照常登录。
+- 旧表数据（办事申请、公告、待办等演示数据）会随 0011 删除，属预期行为。
+- 验证：`docker logs campuslife-backend | grep 迁移` 应无 ERROR；或
+  `docker exec campuslife-db psql -U campuslife -d campuslife -c "SELECT version, success FROM _sqlx_migrations ORDER BY version DESC LIMIT 2;"`
+  应看到 0010、0011 且 success = t。
+- 详细设计与差异说明：`project/docs/rebuild/02-数据库设计.md` 第八节。
+
+> ⚠️ **发布纪律**：0011 删除的表被旧 backend 代码查询（登录读 `user_roles`），因此这两个迁移必须与重构后的 backend 代码**同一批合并**。在重构代码就绪前，不要单独把它们推到会被人拉取构建的分支。
+
 ## 工程注意事项
 
 1. 本环境 Write 工具写 `.yaml` 会触发校验缺陷，可用"先写 `.txt` 再重命名"规避。

@@ -1,5 +1,5 @@
 -- 0005_content_ai.sql
--- 内容与 AI 支撑域：资讯、通知、知识库、向量、会话与运行记录。共 8 张表。
+-- 内容与 AI 支撑域：资讯、通知、知识库、向量、会话、运行记录、审计、后台任务。共 9 张表。
 -- 这组表的特点：都能在业务主流程跑通后再补，前期可用 mock 数据顶上。
 
 -- ============================================================
@@ -160,3 +160,28 @@ CREATE TABLE audit_logs (
 );
 CREATE INDEX ix_audit_user ON audit_logs (user_id, created_at DESC);
 CREATE INDEX ix_audit_resource ON audit_logs (resource, resource_id, created_at DESC);
+
+-- ============================================================
+-- 后台任务（简历解析 / AI 分析报告 / 向量重建共用）
+-- ============================================================
+-- 状态只有 worker 能推进；业务接口只能创建 pending 和把 failed 重置回 pending。
+CREATE TABLE tasks (
+    id          BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    type        TEXT        NOT NULL,                    -- resume_parse / analysis_report / reindex
+    payload     JSONB       NOT NULL DEFAULT '{}',       -- { file_sha256, resume_id, report_scope, ... }
+    status      TEXT        NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'running', 'success', 'failed')),
+    result      JSONB,                                   -- 成功产物（如解析后的结构化简历）
+    error       TEXT,
+    attempts    SMALLINT    NOT NULL DEFAULT 0,          -- 重试次数，上限 3
+    started_at  TIMESTAMPTZ,
+    finished_at TIMESTAMPTZ,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX ix_tasks_pending ON tasks (created_at) WHERE status = 'pending';
+CREATE INDEX ix_tasks_running ON tasks (started_at) WHERE status = 'running';  -- 供超时回收任务扫描
+CREATE INDEX ix_tasks_type_status ON tasks (type, status, created_at DESC);
+
+COMMENT ON TABLE  tasks IS '异步任务状态机：幂等靠 payload->>file_sha256 去重；running 超 10 分钟由定时任务回收回 pending';
+COMMENT ON COLUMN tasks.status IS '四个状态只有 worker 能改 running/success/failed；retry 接口只把 failed 改回 pending';
+
