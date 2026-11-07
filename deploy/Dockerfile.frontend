@@ -1,6 +1,7 @@
 # CampusLife 前端镜像（多阶段构建）。
 # 基础镜像具体版本为待确认项（C8），禁止使用 latest。
 # build 阶段可复现构建；serve 阶段以非 root Nginx 提供静态资源（SPA 回退 + /api 反代）。
+# 构建期网络契约：仅 npm ci 允许联网；vite / vue-tsc 阶段强制断网（--network=none）。
 
 # ---------- build ----------
 # Node 版本须满足 package.json engines: ^22.18.0 || >=24.12.0
@@ -8,20 +9,40 @@ FROM node:24-bookworm-slim AS build
 
 WORKDIR /app
 
-# 基于锁文件的可复现安装
+# 基于锁文件的可复现安装 —— 构建期唯一的网络出口。
+# cache mount：npm tarball 缓存独立于镜像层保存，日常层缓存作废（改源码 / 改本文件
+#   下层 / 改构建参数 / prune 镜像层）时仍保留，不必回源重拉 800+ 个包。
+#   注意：docker build --no-cache 会让 BuildKit 连 cache mount 一并作废（2026-11-06 实测）。
+# offline-first：缓存命中时 --offline 保证零网络请求；仅当缓存缺失/锁文件变更
+#   时才回退联网，并以 --fetch-retries=5 给有界重试。
+# --no-audit / --no-fund / --update-notifier=false：关掉 npm 的额外 registry 出站
+#   （update-notifier 会查最新版本，实测构建日志中确实触发过）。
+# NPM_REGISTRY 可由 compose 的 build.args / deploy/.env 覆盖；换源只影响本层。
+# 清单单独 COPY：与源码分离，源码改动不会击穿依赖层缓存。
 COPY package.json package-lock.json ./
-RUN npm ci
+ARG NPM_REGISTRY=https://registry.npmjs.org/
+RUN --mount=type=cache,target=/root/.npm \
+    if npm ci --offline --no-audit --no-fund --update-notifier=false; then \
+      echo "[npm] offline cache hit: zero network requests"; \
+    else \
+      echo "[npm] offline cache miss: falling back to $NPM_REGISTRY"; \
+      npm ci --prefer-offline --no-audit --no-fund --fetch-retries=5 \
+        --update-notifier=false --registry=$NPM_REGISTRY; \
+    fi
 
 # 构建期环境变量：Vite 8 对 index.html 的 %VITE_*% 占位符做构建期替换，
 # 取值来源为进程环境 + .env 文件；.dockerignore 排除 .env.*，故经 ARG 显式注入。
-# 置于 npm ci 之后：依赖层缓存不受构建参数变化影响。
+# 置于 npm ci 之后：依赖层缓存不受构建参数变化影响（2026-11-04 实测，重建仅 14s）。
 ARG VITE_WEB_TITLE=校智通 · 校园规章与办事智能助手
 ARG VITE_WEB_BASE_API=/api/v1
 ENV VITE_WEB_TITLE=$VITE_WEB_TITLE
 ENV VITE_WEB_BASE_API=$VITE_WEB_BASE_API
 
 COPY . .
-RUN npm run build
+# 强制断网执行 vite build + vue-tsc：资源全部来自 node_modules 与本地源码，
+# 从机制上杜绝构建期访问外部网页导致挂起/超时。若将来引入需要联网的插件，
+# 此处会立即失败（而不是无声卡住），便于显式决策而非隐式依赖网络。
+RUN --network=none npm run build
 
 # ---------- serve ----------
 # unprivileged（非 root）Nginx 变体，默认监听 8080
