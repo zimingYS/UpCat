@@ -9,18 +9,9 @@
         </el-icon>
         <el-image class="rounded-full w-32px h-32px" :src="logo" />
         <span class="font-600 text-lg text-[--el-text-color-primary] <sm:hidden">{{ $t("menu.portal.title") }}</span>
+        <span class="end-tag <sm:hidden">{{ $t("menu.portal.role") }}</span>
       </div>
-      <el-input
-        class="layout-search <md:hidden"
-        :placeholder="$t('menu.portal.searchPlaceholder')"
-        :prefix-icon="Search"
-        clearable
-        @keyup.enter="handleSearch"
-      />
       <div class="flex flex-items-center gap-8px">
-        <el-badge :value="7" :max="99" class="layout-badge">
-          <el-icon class="layout-header-icon" @click="router.push(NOTICE_URL)"><Bell /></el-icon>
-        </el-badge>
         <div class="flex flex-items-center h-40px p-y-2px p-x-12px bg-#F4F4F5 dark:bg-#141414 border-1px border-solid border-#E4E7ED dark:border-#4C4D4F rounded-20px">
           <ThemeColor></ThemeColor>
           <Language></Language>
@@ -43,21 +34,30 @@
 
     <el-container class="layout-body">
       <!-- Aside -->
-      <el-aside :width="globalStore.isCollapse ? '64px' : '220px'" class="layout-aside">
-        <el-scrollbar>
-          <el-menu
-            :default-active="activeMenu"
-            :collapse="globalStore.isCollapse"
-            :collapse-transition="false"
-            class="layout-menu"
-            router
-          >
-            <el-menu-item v-for="item in menuList" :key="item.path" :index="item.path">
-              <el-icon><component :is="item.icon" /></el-icon>
-              <template #title>{{ $t(item.title) }}</template>
-            </el-menu-item>
-          </el-menu>
+      <el-aside :width="globalStore.isCollapse ? '76px' : '232px'" class="layout-aside">
+        <el-scrollbar class="side-scroll">
+          <nav class="side-nav" :aria-label="$t('menu.portal.side.product')">
+            <section v-for="group in menuGroups" :key="group.label">
+              <p v-show="!globalStore.isCollapse" class="side-label">{{ $t(group.label) }}</p>
+              <button
+                v-for="item in group.items"
+                :key="item.title"
+                type="button"
+                class="side-item"
+                :class="{ active: activeMenu === item.path }"
+                :title="$t(item.title)"
+                :aria-current="activeMenu === item.path ? 'page' : undefined"
+                @click="router.push(item.path)"
+              >
+                <el-icon><component :is="item.icon" /></el-icon>
+                <span v-show="!globalStore.isCollapse">{{ $t(item.title) }}</span>
+              </button>
+            </section>
+          </nav>
         </el-scrollbar>
+        <button type="button" class="side-fold" :title="$t('menu.portal.collapse')" @click="handleToggleCollapse">
+          <el-icon><Fold v-if="!globalStore.isCollapse" /><Expand v-else /></el-icon>
+        </button>
       </el-aside>
 
       <!-- Main -->
@@ -77,19 +77,19 @@ import { computed } from "vue";
 import { useRouter, useRoute } from "vue-router";
 import { useI18n } from "vue-i18n";
 import {
-  Fold, Expand, Search, Bell,
-  HomeFilled, OfficeBuilding, Document, ChatDotRound, Reading, Calendar, User, Tools, School, Message
+  Fold, Expand,
+  HomeFilled, School, Calendar, Promotion, DataAnalysis, User, Opportunity,
+  Briefcase, Document, ChatDotRound, TrendCharts, Notification, ChatLineRound
 } from "@element-plus/icons-vue";
 import useGlobalStore from "@/stores/modules/global.ts";
 import useUserStore from "@/stores/modules/user.ts";
 import { LOGIN_URL } from "@/config/index.ts";
-import logo from "@/assets/images/logo/logo.webp";
-import avatar from "@/assets/images/logo/logo.webp";
+import logo from "@/assets/images/logo/UpCat.jpg";
+import avatar from "@/assets/images/logo/UpCat.jpg";
 import Dark from "@/layouts/components/Header/components/Dark.vue";
 import Language from "@/layouts/components/Header/components/Language.vue";
 import ThemeColor from "@/views/login/components/ThemeColor.vue";
 
-const NOTICE_URL = "/notice";
 const PROFILE_URL = "/profile";
 
 const globalStore = useGlobalStore();
@@ -98,26 +98,55 @@ const router = useRouter();
 const route = useRoute();
 const { t } = useI18n();
 
-/** 菜单配置：path 对应路由，title 对应 i18n key */
-const menuList = computed(() => [
-  { path: "/home", title: "menu.home.title", icon: HomeFilled },
-  { path: "/schedule", title: "menu.schedule.title", icon: School },
-  { path: "/hall", title: "menu.hall.title", icon: OfficeBuilding },
-  { path: "/mine", title: "menu.mine.title", icon: Document },
-  { path: "/ai", title: "menu.ai.title", icon: ChatDotRound },
-  { path: "/notice", title: "menu.notice.title", icon: Bell },
-  { path: "/notification", title: "menu.notification.title", icon: Message },
-  { path: "/regulation", title: "menu.regulation.title", icon: Reading },
-  { path: "/repair", title: "menu.repair.title", icon: Tools },
-  { path: "/todo", title: "menu.todo.title", icon: Calendar },
-  { path: "/profile", title: "menu.profile.title", icon: User }
+/** 侧栏分组，路径与学生端路由一一对应。 */
+const menuGroups = computed(() => [
+  {
+    label: "menu.portal.side.brand",
+    items: [
+      { path: "/ai", title: "menu.portal.side.product", icon: Opportunity }
+    ]
+  },
+  {
+    label: "menu.portal.side.study",
+    items: [
+      { path: "/home", title: "menu.portal.side.board", icon: HomeFilled },
+      { path: "/schools", title: "menu.portal.side.schools", icon: School },
+      { path: "/plan", title: "menu.portal.side.plan", icon: Calendar },
+      { path: "/jobs", title: "menu.portal.side.jobs", icon: Briefcase },
+      { path: "/resume", title: "menu.portal.side.resume", icon: Document },
+      { path: "/applications", title: "menu.portal.side.progress", icon: Promotion },
+      { path: "/interview", title: "menu.portal.side.interview", icon: ChatDotRound }
+    ]
+  },
+  {
+    label: "menu.portal.side.assess",
+    items: [
+      { path: "/assessment", title: "menu.portal.side.test", icon: DataAnalysis },
+      { path: "/direction", title: "menu.portal.side.direction", icon: TrendCharts }
+    ]
+  },
+  {
+    label: "menu.portal.side.news",
+    items: [
+      { path: "/news", title: "menu.portal.side.newsCenter", icon: Notification },
+      { path: "/consult", title: "menu.portal.side.consult", icon: ChatLineRound }
+    ]
+  },
+  {
+    label: "menu.portal.side.account",
+    items: [
+      { path: "/profile", title: "menu.portal.side.profile", icon: User }
+    ]
+  }
 ]);
+
+const menuPaths = computed(() => menuGroups.value.flatMap((group) => group.items.map((item) => item.path)));
 
 /** 当前激活菜单：取路由 path 顶级段 */
 const activeMenu = computed(() => {
   const path = route.path;
   const top = "/" + path.split("/")[1];
-  return menuList.value.some(m => m.path === top) ? top : path;
+  return menuPaths.value.includes(top) ? top : path;
 });
 
 /** 折叠/展开 */
@@ -125,10 +154,6 @@ const handleToggleCollapse = () => {
   globalStore.setGlobalState("isCollapse", !globalStore.isCollapse);
 };
 
-/** 搜索：跳办事大厅并带关键词 */
-const handleSearch = () => {
-  router.push("/hall");
-};
 
 /** 用户下拉命令 */
 const handleUserCommand = (cmd: string) => {
@@ -172,6 +197,12 @@ void t;
   }
 }
 
+.end-tag {
+  font-size: 13px;
+  color: var(--el-text-color-secondary);
+  margin-left: 8px;
+}
+
 .layout-search {
   width: 320px;
   max-width: 40vw;
@@ -195,16 +226,92 @@ void t;
   height: calc(100vh - 56px);
 }
 
-/* Aside */
+/* Aside: frosted rail, accent still follows the active theme color */
 .layout-aside {
-  border-right: 1px solid var(--el-border-color-light);
-  background: var(--el-bg-color);
-  transition: width 0.2s;
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid color-mix(in srgb, var(--el-border-color) 80%, transparent);
+  background: color-mix(in srgb, var(--el-bg-color) 82%, transparent);
+  backdrop-filter: blur(18px);
+  transition: width 0.22s ease;
   overflow: hidden;
 }
 
-.layout-menu {
-  border-right: none;
+.side-scroll {
+  flex: 1;
+}
+
+.side-nav {
+  padding: 12px 0;
+}
+
+.side-label {
+  margin: 14px 18px 4px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--el-text-color-secondary);
+}
+
+.side-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: calc(100% - 16px);
+  height: 36px;
+  margin: 2px 8px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--el-text-color-regular);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.18s ease, color 0.18s ease;
+}
+
+.side-item:hover {
+  background: color-mix(in srgb, var(--el-color-primary) 8%, transparent);
+}
+
+.side-item.active {
+  background: color-mix(in srgb, var(--el-color-primary) 16%, var(--el-bg-color));
+  color: var(--el-color-primary);
+  font-weight: 600;
+}
+
+.side-item:focus-visible,
+.side-fold:focus-visible {
+  outline: 2px solid var(--el-color-primary);
+  outline-offset: 1px;
+}
+
+.side-fold {
+  height: 44px;
+  margin: 4px 8px 8px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--el-text-color-secondary);
+  cursor: pointer;
+}
+
+.side-fold:hover {
+  background: color-mix(in srgb, var(--el-color-primary) 8%, transparent);
+  color: var(--el-color-primary);
+}
+
+html.dark .layout-aside {
+  background: color-mix(in srgb, var(--el-bg-color) 90%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .layout-aside,
+  .side-item,
+  .side-fold {
+    transition: none;
+  }
 }
 
 /* Main */

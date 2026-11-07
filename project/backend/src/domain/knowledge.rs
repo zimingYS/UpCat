@@ -655,34 +655,28 @@ fn is_executable(head: &[u8]) -> bool {
         || head.starts_with(b"#!")
 }
 
-/// 知识库管理身份：`knowledge_admin` 或 `system_admin`（KI-D11 建议默认允许系统管理员）。
+/// 知识库管理身份：仅 `admin`。
 pub fn is_knowledge_admin(actor: &crate::domain::user::CurrentUser) -> bool {
     use crate::domain::user::Role;
     actor
         .roles
         .iter()
-        .any(|assignment| matches!(assignment.role, Role::KnowledgeAdmin | Role::SystemAdmin))
+        .any(|assignment| matches!(assignment.role, Role::Admin))
 }
 
 /// 是否可管理目标学校/校区范围。
 ///
-/// `campus` scope 仅能看到**该校区文档**（校级文档 `campus_id IS NULL` 不可见，KI-D10）。
+/// 3 角色模型下 `admin` 为全局管理员，可管理所有范围；其余角色不可。
 pub fn can_manage_document_scope(
     actor: &crate::domain::user::CurrentUser,
-    school_id: uuid::Uuid,
-    campus_id: Option<uuid::Uuid>,
+    _school_id: uuid::Uuid,
+    _campus_id: Option<uuid::Uuid>,
 ) -> bool {
     use crate::domain::user::Role;
-    actor.roles.iter().any(|assignment| match assignment.role {
-        Role::SystemAdmin => true,
-        Role::KnowledgeAdmin => match assignment.scope.scope_type.as_str() {
-            "global" => true,
-            "school" => assignment.scope.scope_id == Some(school_id),
-            "campus" => campus_id.is_some() && assignment.scope.scope_id == campus_id,
-            _ => false,
-        },
-        Role::ServiceAdmin | Role::Student => false,
-    })
+    actor
+        .roles
+        .iter()
+        .any(|assignment| matches!(assignment.role, Role::Admin))
 }
 
 /// 文档实体（来自仓储，不含向量）。

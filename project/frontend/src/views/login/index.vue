@@ -67,6 +67,22 @@
             <router-link class="text-14px text-gray-400 hover:text-[--el-color-primary]" :to="REGISTER_URL">{{ $t("menu.login.toRegister") }}</router-link>
           </div>
         </el-form>
+        <!-- 演示账号快速填充 -->
+        <div class="demo-card">
+          <p class="demo-title">{{ $t("menu.login.demoAccount") }}</p>
+          <div class="demo-buttons">
+            <button
+              v-for="acc in demoAccounts"
+              :key="acc.role"
+              type="button"
+              class="demo-btn"
+              @click="fillDemo(acc)"
+            >
+              <span class="demo-role">{{ acc.role }}</span>
+              <span class="demo-desc">{{ $t(`menu.login.demo.${acc.role}`) }}</span>
+            </button>
+          </div>
+        </div>
         <div class="bei-an-hao select-none lg:hidden md:hidden">
           <a class="text-[--el-text-color-primary]" href="https://beian.miit.gov.cn/" target="_blank"
             >{{ $t("menu.login.beiAnHao") }}：豫ICP备2022022094号-1</a
@@ -80,7 +96,7 @@
 <script lang="ts" setup>
 import { User, Lock, Open } from "@element-plus/icons-vue";
 import { REGISTER_URL } from "@/config/index.ts";
-import logo from "@/assets/images/logo/logo.webp";
+import logo from "@/assets/images/logo/UpCat.jpg";
 import bg from "@/assets/images/login/bg.png";
 import Dark from "@/layouts/components/Header/components/Dark.vue";
 import Language from "@/layouts/components/Header/components/Language.vue";
@@ -88,6 +104,17 @@ import ThemeColor from "./components/ThemeColor.vue";
 import { useLoginForm } from "./composables/useLoginForm.ts";
 
 const { loginFormRef, loading, loginForm, loginRules, handleCaptcha, handleLogin } = useLoginForm();
+
+/** 演示账号快速填充 */
+const demoAccounts = [
+  { role: "student", username: "student", password: "abc123456" },
+  { role: "teacher", username: "teacher", password: "abc123456" },
+  { role: "admin", username: "admin", password: "abc123456" }
+];
+const fillDemo = (acc: { username: string; password: string }) => {
+  loginForm.loginName = acc.username;
+  loginForm.password = acc.password;
+};
 </script>
 
 <style lang="scss" scoped>
@@ -131,4 +158,23 @@ html.dark .glass-overlay { background: rgba(0, 0, 0, 0.2); border-right: 1px sol
   50% { transform: translateY(-20px); }
   100% { transform: translateY(0); }
 }
+/* 演示账号快速填充卡片 */
+.demo-card {
+  width: 260px; margin-top: 12px; padding: 12px 14px;
+  background: color-mix(in srgb, var(--el-bg-color) 88%, transparent);
+  border: 1px solid color-mix(in srgb, var(--el-border-color) 80%, transparent);
+  border-radius: 14px;
+}
+.demo-title { margin: 0 0 8px; font-size: 12px; color: var(--el-text-color-secondary); text-align: center; }
+.demo-buttons { display: flex; gap: 6px; }
+.demo-btn {
+  flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px;
+  padding: 8px 4px; border: 0; border-radius: 10px;
+  background: color-mix(in srgb, var(--el-color-primary) 8%, transparent);
+  color: var(--el-text-color-regular); font: inherit; font-size: 12px;
+  cursor: pointer; transition: all 0.18s ease;
+}
+.demo-btn:hover { background: color-mix(in srgb, var(--el-color-primary) 16%, transparent); color: var(--el-color-primary); }
+.demo-role { font-weight: 600; font-size: 13px; }
+.demo-desc { font-size: 11px; opacity: 0.7; }
 </style>

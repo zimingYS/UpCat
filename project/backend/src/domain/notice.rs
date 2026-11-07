@@ -9,7 +9,7 @@ use chrono::{DateTime, NaiveDate, Utc};
 use uuid::Uuid;
 
 use crate::domain::ports::RepoResult;
-use crate::domain::repair::{Page, PageResult};
+use crate::domain::ports::{Page, PageResult};
 
 /// 通知项（对齐前端 `NoticeItem`，列表与详情共用）。
 #[derive(Debug, Clone, PartialEq, Eq)]

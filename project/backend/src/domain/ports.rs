@@ -5,18 +5,32 @@ use chrono::NaiveDate;
 use uuid::Uuid;
 
 use crate::domain::auth::{Account, NewAccount, NewSession, Session};
-use crate::domain::dashboard::RepairStatusCount;
 use crate::domain::knowledge::{
     ChunkRecord, DetectedFileType, DocumentFilter, DocumentRecord, DocumentScope, JobRecord,
     JobStage, ParsedDocument,
 };
-use crate::domain::repair::{
-    AssignRequest, CreatedTicket, NewRepairTicket, RepairCategory, RepairStatus, RepairTicket,
-    RepairTicketEvent, TicketFilter, TicketScope, TransitionOutcome, TransitionRequest,
-};
-pub use crate::domain::repair::{Page, PageResult};
-use crate::domain::schedule::{CourseSchedule, SectionTime, Semester};
 use crate::domain::user::{Profile, RoleAssignment};
+
+/// 分页参数。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Page {
+    pub page: u32,
+    pub page_size: u32,
+}
+
+impl Page {
+    pub const MAX_PAGE_SIZE: u32 = 100;
+    pub fn offset(self) -> i64 {
+        i64::from(self.page.saturating_sub(1)) * i64::from(self.page_size)
+    }
+}
+
+/// 分页结果。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PageResult<T> {
+    pub items: Vec<T>,
+    pub total: i64,
+}
 
 /// 密码哈希端口。
 pub trait PasswordHasher: Send + Sync {
@@ -93,85 +107,7 @@ pub trait IdentityRepo: Send + Sync {
     async fn load_roles(&self, user_id: Uuid) -> RepoResult<Vec<RoleAssignment>>;
     async fn load_profile(&self, user_id: Uuid) -> RepoResult<Option<Profile>>;
 }
-/// 学期仓储：判定当前学期与按 id 取学期。
-#[async_trait]
-pub trait SemesterRepo: Send + Sync {
-    /// 查 `date ∈ [start_date, end_date]` 的学期（含端点）；多条时取开始日期最近的一条。
-    async fn find_current_on(&self, date: NaiveDate) -> RepoResult<Option<Semester>>;
-    /// 按 id 取学期；不存在返回 `None`（不泄露资源存在性）。
-    async fn find_by_id(&self, semester_id: Uuid) -> RepoResult<Option<Semester>>;
-}
 
-/// 节次时间配置仓储（时间一律来自数据库，D06）。
-#[async_trait]
-pub trait SectionTimeRepo: Send + Sync {
-    async fn list_by_semester(&self, semester_id: Uuid) -> RepoResult<Vec<SectionTime>>;
-}
-
-/// 课程安排仓储：按 (学生, 学期, 星期集合) 取本人课程。
-#[async_trait]
-pub trait CourseScheduleRepo: Send + Sync {
-    async fn list_by_student_semester(
-        &self,
-        student_id: Uuid,
-        semester_id: Uuid,
-        weekdays: &[i16],
-    ) -> RepoResult<Vec<CourseSchedule>>;
-}
-/// 报修分类仓储：按学校（可选校区）范围查询可用分类。
-#[async_trait]
-pub trait RepairCategoryRepo: Send + Sync {
-    async fn list_available(
-        &self,
-        school_id: Uuid,
-        campus_id: Option<Uuid>,
-    ) -> RepoResult<Vec<RepairCategory>>;
-    /// 管理员按管理范围查询：`None` = 全局（所有启用分类），`Some(ids)` = 指定学校集合。
-    async fn list_by_schools(
-        &self,
-        school_ids: Option<&[Uuid]>,
-    ) -> RepoResult<Vec<RepairCategory>>;
-    /// 取"范围内且启用"的分类；不存在返回 `None`（不泄露资源存在性）。
-    async fn find_available(
-        &self,
-        category_id: Uuid,
-        school_id: Uuid,
-    ) -> RepoResult<Option<RepairCategory>>;
-}
-
-/// 报修工单仓储：读取 + 事务内创建 / 状态迁移。
-#[async_trait]
-pub trait RepairTicketRepo: Send + Sync {
-    /// 事务内：插入工单 + 写入创建事件；幂等键命中返回 `RepoError::Conflict`。
-    async fn create(&self, cmd: &NewRepairTicket) -> RepoResult<CreatedTicket>;
-    async fn find_by_id(&self, ticket_id: Uuid) -> RepoResult<Option<RepairTicket>>;
-    async fn list_by_creator(
-        &self,
-        creator_id: Uuid,
-        status: Option<RepairStatus>,
-        page: Page,
-    ) -> RepoResult<PageResult<RepairTicket>>;
-    async fn list_by_scope(
-        &self,
-        scope: &TicketScope,
-        filter: &TicketFilter,
-        page: Page,
-    ) -> RepoResult<PageResult<RepairTicket>>;
-    /// 事务内：条件更新状态（按影响行数判冲突）+ 写入迁移事件。
-    async fn apply_transition(&self, request: &TransitionRequest) -> RepoResult<TransitionOutcome>;
-    /// 事务内：条件更新 `assignee_id` + 写入分派事件（**状态不变**）。
-    async fn assign(&self, request: &AssignRequest) -> RepoResult<TransitionOutcome>;
-    /// 只读事实：被分派人是否为"覆盖该学校"的报修管理员（`service_admin`/`system_admin`，含 `global`）。
-    /// 仅返回事实，业务判定留在 `application`（避免端口承载规则）。
-    async fn assignee_manages_school(&self, assignee_id: Uuid, school_id: Uuid)
-    -> RepoResult<bool>;
-}
-
-/// 工单事件仓储：只读，按时间升序（事件只追加，无 UPDATE/DELETE 路径）。
-#[async_trait]
-pub trait RepairEventRepo: Send + Sync {
-    async fn list_by_ticket(&self, ticket_id: Uuid) -> RepoResult<Vec<RepairTicketEvent>>;
-}
 /// 学校只读仓储：首页聚合读取学校名（不引入写路径）。
 #[async_trait]
 pub trait SchoolRepo: Send + Sync {
@@ -181,12 +117,6 @@ pub trait SchoolRepo: Send + Sync {
     async fn list_all(&self) -> RepoResult<Vec<(Uuid, String)>>;
 }
 
-/// 本人报修状态计数只读仓储。
-#[async_trait]
-pub trait RepairSummaryRepo: Send + Sync {
-    /// 一次 `GROUP BY status` 统计本人（`creator_id`）各状态工单数；**恒以 `creator_id` 限定**。
-    async fn count_by_creator(&self, creator_id: Uuid) -> RepoResult<Vec<RepairStatusCount>>;
-}
 // ---------------------------------------------------------------------------
 // B6 知识库入库端口（AI / 存储 / 解析 / 仓储 / 审计）
 // ---------------------------------------------------------------------------

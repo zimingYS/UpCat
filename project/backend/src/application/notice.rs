@@ -10,7 +10,7 @@ use uuid::Uuid;
 
 use crate::domain::notice::{NoticeFilter, NoticeItem, NoticeRepo, PublisherOption};
 use crate::domain::ports::RepoError;
-use crate::domain::repair::{Page, PageResult};
+use crate::domain::ports::{Page, PageResult};
 use crate::domain::user::CurrentUser;
 use crate::error::AppError;
 

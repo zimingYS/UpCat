@@ -1,0 +1,355 @@
+openapi: 3.1.0
+info:
+  title: 升学猫 UpCat API
+  version: 0.1.0
+  description: |
+    智慧校园升学就业系统对外接口。
+
+    本文件是**唯一事实来源**，前端类型由它生成，Mock 由它生成，CI 用它和实现比对。
+    通用约定见 docs/contract/01-接口通用约定.md，事件流见 02-事件契约.md，
+    状态流转见 03-状态机契约.md，枚举见 04-枚举字典.md。
+
+    注意：本文件只覆盖 REST 接口。SSE 与 WebSocket 不在 OpenAPI 表达范围内。
+  contact:
+    name: UpCat Team
+  license:
+    name: Internal
+
+servers:
+  - url: http://localhost:8080/api/v1
+    description: 本地开发
+  - url: https://api.upcat.example.com/api/v1
+    description: 预发布
+
+tags:
+  - name: auth
+    description: 登录、会话
+  - name: schools
+    description: 院校与专业
+
+paths:
+  /auth/login:
+    post:
+      tags: [auth]
+      summary: 账号登录
+      operationId: login
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, password]
+              properties:
+                username:
+                  type: string
+                  minLength: 4
+                  maxLength: 32
+                password:
+                  type: string
+                  minLength: 8
+                  maxLength: 64
+            examples:
+              student:
+                value:
+                  username: student01
+                  password: Passw0rd!
+      responses:
+        "200":
+          description: 登录成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/EnvelopeBase"
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/LoginData"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /schools:
+    get:
+      tags: [schools]
+      summary: 院校列表
+      operationId: listSchools
+      description: |
+        关键词走院校名与专业名的模糊匹配；level 支持多值逗号分隔。
+        结果默认按热度排序，`sort` 支持 `min_rank:asc` 与 `ratio:asc`。
+      parameters:
+        - $ref: "#/components/parameters/Keyword"
+        - name: level
+          in: query
+          description: 院校层次，多值逗号分隔
+          schema:
+            type: string
+          example: "985,211"
+        - name: province
+          in: query
+          schema:
+            type: string
+          example: 北京
+        - name: discipline
+          in: query
+          description: 学科门类
+          schema:
+            type: string
+          example: 工学
+        - name: sort
+          in: query
+          schema:
+            type: string
+            default: "hot:desc"
+          example: "min_rank:asc"
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+      responses:
+        "200":
+          description: 院校分页列表
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/EnvelopeBase"
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/SchoolPage"
+              examples:
+                normal:
+                  value:
+                    code: 200
+                    message: ok
+                    request_id: 01HQ3Z9K2M7X8N4P
+                    data:
+                      list:
+                        - id: "12"
+                          name: 北京邮电大学
+                          name_en: Beijing University of Posts and Telecommunications
+                          province: 北京
+                          city: 北京
+                          level: "211"
+                          is_overseas: false
+                          major_count: 46
+                          tier: match
+                          is_favorite: true
+                      total: 268
+                      page: 1
+                      page_size: 20
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /schools/{id}:
+    get:
+      tags: [schools]
+      summary: 院校详情
+      operationId: getSchool
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+          example: "12"
+      responses:
+        "200":
+          description: 院校详情
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/EnvelopeBase"
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/School"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: 不透明令牌，服务端通过 auth_sessions 校验，非 JWT
+
+  parameters:
+    Page:
+      name: page
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+    PageSize:
+      name: page_size
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+    Keyword:
+      name: keyword
+      in: query
+      description: 关键词，长度 1-64
+      schema:
+        type: string
+        maxLength: 64
+
+  responses:
+    Unauthorized:
+      description: 未登录或令牌失效
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            code: 401
+            error_code: 20002
+            message: 登录已过期，请重新登录
+            data: null
+            request_id: 01HQ3Z9K2M7X8N4P
+    NotFound:
+      description: 资源不存在
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            code: 404
+            error_code: 30903
+            message: 院校不存在
+            data: null
+            request_id: 01HQ3Z9K2M7X8N4P
+    TooManyRequests:
+      description: 请求过于频繁
+      headers:
+        Retry-After:
+          schema:
+            type: integer
+          description: 建议重试间隔（秒）
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+
+  schemas:
+    EnvelopeBase:
+      type: object
+      required: [code, message, request_id]
+      properties:
+        code:
+          type: integer
+          description: 与 HTTP 状态码一致
+        message:
+          type: string
+        request_id:
+          type: string
+          description: 请求追踪 id，出错时提供给后端定位
+
+    ErrorResponse:
+      type: object
+      required: [code, error_code, message, data, request_id]
+      properties:
+        code:
+          type: integer
+        error_code:
+          type: integer
+          description: 业务错误码，见 01-接口通用约定.md 第 3 节
+        message:
+          type: string
+          description: 可直接展示给用户
+        data:
+          type: "null"
+        request_id:
+          type: string
+
+    LoginData:
+      type: object
+      required: [access_token, token_type, expires_at, user]
+      properties:
+        access_token:
+          type: string
+        token_type:
+          type: string
+          const: Bearer
+        expires_at:
+          type: string
+          format: date-time
+        user:
+          $ref: "#/components/schemas/UserBrief"
+
+    UserBrief:
+      type: object
+      required: [id, username, real_name, role]
+      properties:
+        id:
+          type: string
+          description: BIGINT 以字符串返回，避免 JS 精度丢失
+        username:
+          type: string
+        real_name:
+          type: string
+        role:
+          type: string
+          enum: [student, teacher, admin]
+        avatar_url:
+          type: [string, "null"]
+
+    School:
+      type: object
+      required: [id, name, province, city, level, is_overseas]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        name_en:
+          type: [string, "null"]
+        province:
+          type: [string, "null"]
+        city:
+          type: [string, "null"]
+        level:
+          type: [string, "null"]
+          enum: ["985", "211", double_first_class, undergraduate, vocational, overseas, null]
+        is_overseas:
+          type: boolean
+        intro:
+          type: [string, "null"]
+        major_count:
+          type: integer
+          description: 仅列表接口返回
+        tier:
+          type: [string, "null"]
+          description: 当前学生的冲稳保标记，未登录为 null
+          enum: [reach, match, safe, null]
+        is_favorite:
+          type: boolean
+          description: 当前学生是否收藏，未登录恒为 false
+
+    SchoolPage:
+      type: object
+      required: [list, total, page, page_size]
+      properties:
+        list:
+          type: array
+          items:
+            $ref: "#/components/schemas/School"
+        total:
+          type: integer
+        page:
+          type: integer
+        page_size:
+          type: integer
+
+security:
+  - bearerAuth: []

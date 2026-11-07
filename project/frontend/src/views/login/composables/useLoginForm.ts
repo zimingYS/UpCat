@@ -100,9 +100,16 @@ export function useLoginForm() {
           userStore.setDisplayName(res.user.display_name || "");
           userStore.setUserId(res.user.id);
 
-          // 3、根据角色跳转（管理员→管理端工作台，学生→学生端工作台）
-          const isAdmin = (res.user.roles || []).some((r: string) => r.endsWith("_admin"));
-          const redirect = (route.query.redirect as string) || (isAdmin ? "/admin/dashboard" : HOME_URL);
+          // 3、根据角色跳转（admin→管理端，teacher→教师端，student→学生端）
+          // 角色分流优先：redirect 仅对 student 生效，避免 teacher/admin 被回弹到学生端。
+          const roles = res.user.roles || [];
+          const isAdmin = roles.some((r: string) => r === "admin");
+          const isTeacher = roles.some((r: string) => r === "teacher");
+          const redirect = isAdmin
+            ? "/admin/dashboard"
+            : isTeacher
+              ? "/teacher/board"
+              : (route.query.redirect as string) || HOME_URL;
           notifyMsgSuccess(t("msg.loginSuccess"));
           await router.replace(redirect);
         } catch (error) {

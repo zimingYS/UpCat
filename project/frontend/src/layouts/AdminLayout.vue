@@ -1,21 +1,22 @@
 <template>
-  <el-container class="admin-layout">
+  <el-container class="layout-wrapper">
     <!-- Header -->
-    <el-header class="admin-header">
-      <div class="flex flex-items-center h-100% gap-12px">
+    <el-header class="layout-header">
+      <div class="flex flex-items-center h-100% gap-8px">
+        <el-icon class="layout-collapse" :title="$t('menu.portal.collapse')" @click="handleToggleCollapse">
+          <Fold v-if="!globalStore.isCollapse" />
+          <Expand v-else />
+        </el-icon>
         <el-image class="rounded-full w-32px h-32px" :src="logo" />
-        <span class="font-600 text-lg text-[--el-text-color-primary]">{{ $t("menu.admin.title") }}</span>
-        <el-divider direction="vertical" class="m-x-4px" />
-        <!-- 面包屑 -->
-        <el-breadcrumb separator="/" class="<md:hidden">
-          <el-breadcrumb-item :to="{ path: '/admin/dashboard' }">{{ $t("menu.admin.title") }}</el-breadcrumb-item>
-          <el-breadcrumb-item>{{ currentTitle }}</el-breadcrumb-item>
-        </el-breadcrumb>
+        <span class="font-600 text-lg text-[--el-text-color-primary] <sm:hidden">{{ $t("menu.portal.title") }}</span>
+        <span class="end-tag <sm:hidden">{{ $t("menu.admin.role") }}</span>
       </div>
       <div class="flex flex-items-center gap-8px">
-        <Dark></Dark>
-        <Language></Language>
-        <el-divider direction="vertical" class="m-x-4px" />
+        <div class="flex flex-items-center h-40px p-y-2px p-x-12px bg-#F4F4F5 dark:bg-#141414 border-1px border-solid border-#E4E7ED dark:border-#4C4D4F rounded-20px">
+          <ThemeColor></ThemeColor>
+          <Language></Language>
+          <Dark></Dark>
+        </div>
         <el-dropdown @command="handleUserCommand">
           <div class="flex flex-items-center gap-6px cursor-pointer">
             <el-avatar :size="28" :src="avatar" />
@@ -23,34 +24,43 @@
           </div>
           <template #dropdown>
             <el-dropdown-menu>
-              <el-dropdown-item command="logout">{{ $t("button.logout") }}</el-dropdown-item>
+              <el-dropdown-item command="logout">{{ $t("menu.portal.navLogout") }}</el-dropdown-item>
             </el-dropdown-menu>
           </template>
         </el-dropdown>
       </div>
     </el-header>
 
-    <el-container class="admin-body">
+    <el-container class="layout-body">
       <!-- Aside -->
-      <el-aside :width="globalStore.isCollapse ? '64px' : '220px'" class="admin-aside">
-        <el-scrollbar>
-          <el-menu
-            :default-active="activeMenu"
-            :collapse="globalStore.isCollapse"
-            :collapse-transition="false"
-            class="admin-menu"
-            router
-          >
-            <el-menu-item v-for="item in menuList" :key="item.path" :index="item.path">
-              <el-icon><component :is="item.icon" /></el-icon>
-              <template #title>{{ $t(item.title) }}</template>
-            </el-menu-item>
-          </el-menu>
+      <el-aside :width="globalStore.isCollapse ? '76px' : '232px'" class="layout-aside">
+        <el-scrollbar class="side-scroll">
+          <nav class="side-nav" :aria-label="$t('menu.admin.role')">
+            <section v-for="group in menuGroups" :key="group.label">
+              <p v-show="!globalStore.isCollapse && group.label" class="side-label">{{ $t(group.label) }}</p>
+              <button
+                v-for="item in group.items"
+                :key="item.path"
+                type="button"
+                class="side-item"
+                :class="{ active: activeMenu === item.path }"
+                :title="$t(item.title)"
+                :aria-current="activeMenu === item.path ? 'page' : undefined"
+                @click="router.push(item.path)"
+              >
+                <el-icon><component :is="item.icon" /></el-icon>
+                <span v-show="!globalStore.isCollapse">{{ $t(item.title) }}</span>
+              </button>
+            </section>
+          </nav>
         </el-scrollbar>
+        <button type="button" class="side-fold" :title="$t('menu.portal.collapse')" @click="handleToggleCollapse">
+          <el-icon><Fold v-if="!globalStore.isCollapse" /><Expand v-else /></el-icon>
+        </button>
       </el-aside>
 
       <!-- Main -->
-      <el-main class="admin-main">
+      <el-main class="layout-main">
         <router-view v-slot="{ Component }">
           <transition :name="globalStore.transition" mode="out-in">
             <component :is="Component" />
@@ -64,51 +74,58 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { useRouter, useRoute } from "vue-router";
-import { useI18n } from "vue-i18n";
 import {
-  HomeFilled, Document, Reading, Tools, Management, Bell, Setting, DataAnalysis, User, Calendar
+  Fold, Expand,
+  HomeFilled, User, UserFilled, OfficeBuilding, Document, TrendCharts,
+  School, PriceTag, Files, Reading, Monitor, Setting
 } from "@element-plus/icons-vue";
 import useGlobalStore from "@/stores/modules/global.ts";
 import useUserStore from "@/stores/modules/user.ts";
 import { LOGIN_URL } from "@/config/index.ts";
-import logo from "@/assets/images/logo/logo.webp";
-import avatar from "@/assets/images/logo/logo.webp";
+import logo from "@/assets/images/logo/UpCat.jpg";
+import avatar from "@/assets/images/logo/UpCat.jpg";
 import Dark from "@/layouts/components/Header/components/Dark.vue";
 import Language from "@/layouts/components/Header/components/Language.vue";
+import ThemeColor from "@/views/login/components/ThemeColor.vue";
 
 const globalStore = useGlobalStore();
 const userStore = useUserStore();
 const router = useRouter();
 const route = useRoute();
-const { t } = useI18n();
 
-/** 管理端菜单配置（按角色过滤，roles 为空表示全部管理员可见） */
-const menuList = computed(() => {
-  const allMenus = [
-    { path: "/admin/dashboard", title: "menu.admin.dashboard", icon: HomeFilled, roles: [] as string[] },
-    { path: "/admin/documents", title: "menu.admin.documents", icon: Document, roles: ["knowledge_admin", "system_admin"] },
-    { path: "/admin/knowledge", title: "menu.admin.knowledge", icon: Reading, roles: ["knowledge_admin", "system_admin"] },
-    { path: "/admin/repairs", title: "menu.admin.repairs", icon: Tools, roles: ["service_admin", "system_admin"] },
-    { path: "/admin/courses", title: "menu.admin.courses", icon: Management, roles: ["service_admin", "system_admin"] },
-    { path: "/admin/announcements", title: "menu.admin.announcements", icon: Bell, roles: ["service_admin", "system_admin"] },
-    { path: "/admin/agent", title: "menu.admin.agent", icon: Setting, roles: ["knowledge_admin", "system_admin"] },
-    { path: "/admin/evaluation", title: "menu.admin.evaluation", icon: DataAnalysis, roles: ["knowledge_admin", "system_admin"] },
-    { path: "/admin/users", title: "menu.admin.users", icon: User, roles: ["system_admin"] },
-    { path: "/admin/dictionaries", title: "menu.admin.dictionaries", icon: Document, roles: ["system_admin"] },
-    { path: "/admin/semesters", title: "menu.admin.semesters", icon: Calendar, roles: ["service_admin", "system_admin"] },
-    { path: "/admin/workflows", title: "menu.admin.workflows", icon: Document, roles: ["knowledge_admin", "system_admin"] }
-  ]
-  return allMenus.filter(m => m.roles.length === 0 || m.roles.some(r => userStore.roles.includes(r)))
-});
+/** 管理员端侧栏：12 项扁平菜单 */
+const menuGroups = computed(() => [
+  {
+    label: "",
+    items: [
+      { path: "/admin/dashboard", title: "menu.admin.side.dashboard", icon: HomeFilled },
+      { path: "/admin/users", title: "menu.admin.side.users", icon: User },
+      { path: "/admin/students", title: "menu.admin.side.students", icon: UserFilled },
+      { path: "/admin/jobs", title: "menu.admin.side.jobs", icon: OfficeBuilding },
+      { path: "/admin/resumes", title: "menu.admin.side.resumes", icon: Document },
+      { path: "/admin/reports", title: "menu.admin.side.reports", icon: TrendCharts },
+      { path: "/admin/schools", title: "menu.admin.side.schools", icon: School },
+      { path: "/admin/tags", title: "menu.admin.side.tags", icon: PriceTag },
+      { path: "/admin/knowledge", title: "menu.admin.side.knowledge", icon: Files },
+      { path: "/admin/articles", title: "menu.admin.side.articles", icon: Reading },
+      { path: "/admin/monitor", title: "menu.admin.side.monitor", icon: Monitor },
+      { path: "/admin/settings", title: "menu.admin.side.settings", icon: Setting }
+    ]
+  }
+]);
+
+const menuPaths = computed(() => menuGroups.value.flatMap((group) => group.items.map((item) => item.path)));
 
 /** 当前激活菜单 */
-const activeMenu = computed(() => route.path);
-
-/** 当前页面标题（用于面包屑） */
-const currentTitle = computed(() => {
-  const matched = menuList.value.find(m => m.path === route.path);
-  return matched ? t(matched.title) : t("menu.admin.dashboard");
+const activeMenu = computed(() => {
+  const path = route.path;
+  return menuPaths.value.includes(path) ? path : path;
 });
+
+/** 折叠/展开 */
+const handleToggleCollapse = () => {
+  globalStore.setGlobalState("isCollapse", !globalStore.isCollapse);
+};
 
 /** 用户下拉命令 */
 const handleUserCommand = (cmd: string) => {
@@ -121,13 +138,13 @@ const handleUserCommand = (cmd: string) => {
 </script>
 
 <style lang="scss" scoped>
-.admin-layout {
+.layout-wrapper {
   height: 100vh;
   width: 100vw;
 }
 
 /* Header */
-.admin-header {
+.layout-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -138,25 +155,96 @@ const handleUserCommand = (cmd: string) => {
   z-index: 10;
 }
 
-/* Body */
-.admin-body {
-  height: calc(100vh - 56px);
+.layout-collapse {
+  font-size: 20px;
+  cursor: pointer;
+  color: var(--el-text-color-regular);
+  &:hover { color: var(--el-color-primary); }
 }
 
-/* Aside */
-.admin-aside {
-  border-right: 1px solid var(--el-border-color-light);
-  background: var(--el-bg-color);
-  transition: width 0.2s;
+.end-tag {
+  font-size: 13px;
+  color: var(--el-text-color-secondary);
+  margin-left: 8px;
+}
+
+/* Body */
+.layout-body { height: calc(100vh - 56px); }
+
+/* Aside: frosted rail，与学生端/教师端一致 */
+.layout-aside {
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid color-mix(in srgb, var(--el-border-color) 80%, transparent);
+  background: color-mix(in srgb, var(--el-bg-color) 82%, transparent);
+  backdrop-filter: blur(18px);
+  transition: width 0.22s ease;
   overflow: hidden;
 }
 
-.admin-menu {
-  border-right: none;
+.side-scroll { flex: 1; }
+.side-nav { padding: 12px 0; }
+
+.side-label {
+  margin: 14px 18px 4px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--el-text-color-secondary);
+}
+
+.side-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: calc(100% - 16px);
+  height: 36px;
+  margin: 2px 8px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--el-text-color-regular);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.18s ease, color 0.18s ease;
+}
+
+.side-item:hover { background: color-mix(in srgb, var(--el-color-primary) 8%, transparent); }
+.side-item.active {
+  background: color-mix(in srgb, var(--el-color-primary) 16%, var(--el-bg-color));
+  color: var(--el-color-primary);
+  font-weight: 600;
+}
+
+.side-item:focus-visible, .side-fold:focus-visible {
+  outline: 2px solid var(--el-color-primary);
+  outline-offset: 1px;
+}
+
+.side-fold {
+  height: 44px;
+  margin: 4px 8px 8px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--el-text-color-secondary);
+  cursor: pointer;
+}
+.side-fold:hover {
+  background: color-mix(in srgb, var(--el-color-primary) 8%, transparent);
+  color: var(--el-color-primary);
+}
+
+html.dark .layout-aside { background: color-mix(in srgb, var(--el-bg-color) 90%, transparent); }
+
+@media (prefers-reduced-motion: reduce) {
+  .layout-aside, .side-item, .side-fold { transition: none; }
 }
 
 /* Main */
-.admin-main {
+.layout-main {
   background: var(--el-bg-color-page, #f5f7fa);
   padding: 16px;
   overflow-y: auto;

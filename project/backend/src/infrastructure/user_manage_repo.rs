@@ -25,7 +25,7 @@ fn is_unique_violation(err: &sqlx::Error) -> bool {
     matches!(err, sqlx::Error::Database(db) if db.code().as_deref() == Some("23505"))
 }
 
-const VALID_ROLES: &[&str] = &["student", "service_admin", "knowledge_admin", "system_admin"];
+const VALID_ROLES: &[&str] = &["student", "teacher", "admin"];
 
 #[derive(Clone)]
 pub struct SqlxUserManageRepo {

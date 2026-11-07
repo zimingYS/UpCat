@@ -496,22 +496,8 @@ fn document_scope(actor: &CurrentUser) -> DocumentScope {
 
     for assignment in &actor.roles {
         match assignment.role {
-            Role::SystemAdmin => global = true,
-            Role::KnowledgeAdmin => match assignment.scope.scope_type.as_str() {
-                "global" => global = true,
-                "school" => {
-                    if let Some(id) = assignment.scope.scope_id {
-                        schools.push(id);
-                    }
-                }
-                "campus" => {
-                    if let Some(id) = assignment.scope.scope_id {
-                        campuses.push(id);
-                    }
-                }
-                _ => {}
-            },
-            Role::ServiceAdmin | Role::Student => {}
+            Role::Admin => global = true,
+            Role::Teacher | Role::Student => {}
         }
     }
 

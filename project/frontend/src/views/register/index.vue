@@ -128,7 +128,7 @@ import { notifyMsgError, notifyMsgSuccess } from "@/utils/notify.ts";
 import { useRouter } from "vue-router";
 import { registerApi, getCaptchaApi } from "@/api/auth/index.ts";
 import { LOGIN_URL } from "@/config/index.ts";
-import logo from "@/assets/images/logo/logo.webp";
+import logo from "@/assets/images/logo/UpCat.jpg";
 import bg from "@/assets/images/login/bg.png";
 import Dark from "@/layouts/components/Header/components/Dark.vue";
 

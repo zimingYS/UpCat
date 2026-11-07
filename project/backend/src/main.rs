@@ -90,9 +90,7 @@ async fn maybe_seed_demo(state: &AppState, pool: &sqlx::PgPool) {
     match seed_demo(pool, &hasher).await {
         Ok(summary) => tracing::info!(
             school = %summary.school_name,
-            courses = summary.courses,
-            categories = summary.categories,
-            ticket_no = %summary.ticket_no,
+
             "演示初始数据装载完成（SEED_DEMO_ON_START=true，幂等）"
         ),
         Err(err) => tracing::warn!(

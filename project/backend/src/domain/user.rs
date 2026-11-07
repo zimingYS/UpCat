@@ -6,18 +6,16 @@ use uuid::Uuid;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Role {
     Student,
-    ServiceAdmin,
-    KnowledgeAdmin,
-    SystemAdmin,
+    Teacher,
+    Admin,
 }
 
 impl Role {
     pub fn from_str(value: &str) -> Option<Self> {
         match value {
             "student" => Some(Role::Student),
-            "service_admin" => Some(Role::ServiceAdmin),
-            "knowledge_admin" => Some(Role::KnowledgeAdmin),
-            "system_admin" => Some(Role::SystemAdmin),
+            "teacher" => Some(Role::Teacher),
+            "admin" => Some(Role::Admin),
             _ => None,
         }
     }
@@ -25,17 +23,13 @@ impl Role {
     pub fn as_str(self) -> &'static str {
         match self {
             Role::Student => "student",
-            Role::ServiceAdmin => "service_admin",
-            Role::KnowledgeAdmin => "knowledge_admin",
-            Role::SystemAdmin => "system_admin",
+            Role::Teacher => "teacher",
+            Role::Admin => "admin",
         }
     }
 
     pub fn is_admin(self) -> bool {
-        matches!(
-            self,
-            Role::ServiceAdmin | Role::KnowledgeAdmin | Role::SystemAdmin
-        )
+        matches!(self, Role::Admin)
     }
 }
 
@@ -89,13 +83,10 @@ impl CurrentUser {
     }
 
     /// 管理员是否可管理目标学校/校区范围。
-    pub fn can_manage_scope(&self, school_id: Option<Uuid>, campus_id: Option<Uuid>) -> bool {
+    pub fn can_manage_scope(&self, _school_id: Option<Uuid>, _campus_id: Option<Uuid>) -> bool {
         self.roles.iter().any(|assignment| match assignment.role {
-            Role::SystemAdmin => true,
-            Role::ServiceAdmin | Role::KnowledgeAdmin => {
-                assignment.scope.covers(school_id, campus_id)
-            }
-            Role::Student => false,
+            Role::Admin => true,
+            Role::Teacher | Role::Student => false,
         })
     }
 }
@@ -157,25 +148,22 @@ mod tests {
     }
 
     #[test]
-    fn admin_scope_isolation() {
-        let school_a = Uuid::new_v4();
-        let school_b = Uuid::new_v4();
+    fn admin_covers_all_scopes() {
         let admin = user(
-            vec![assignment(Role::ServiceAdmin, "school", Some(school_a))],
-            Some(school_a),
-            None,
-        );
-        assert!(admin.can_manage_scope(Some(school_a), None));
-        assert!(!admin.can_manage_scope(Some(school_b), None));
-    }
-
-    #[test]
-    fn system_admin_covers_all_scopes() {
-        let admin = user(
-            vec![assignment(Role::SystemAdmin, "global", None)],
+            vec![assignment(Role::Admin, "global", None)],
             None,
             None,
         );
         assert!(admin.can_manage_scope(Some(Uuid::new_v4()), Some(Uuid::new_v4())));
+    }
+
+    #[test]
+    fn teacher_cannot_manage_scope() {
+        let teacher = user(
+            vec![assignment(Role::Teacher, "global", None)],
+            None,
+            None,
+        );
+        assert!(!teacher.can_manage_scope(Some(Uuid::new_v4()), None));
     }
 }

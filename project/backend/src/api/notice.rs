@@ -11,7 +11,7 @@ use uuid::Uuid;
 
 use crate::api::auth_middleware::AuthContext;
 use crate::domain::notice::{NoticeFilter, NoticeItem};
-use crate::domain::repair::Page;
+use crate::domain::ports::Page;
 use crate::error::{ApiError, ApiResponse, AppError, RequestId};
 use crate::state::AppState;
 

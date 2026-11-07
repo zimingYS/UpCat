@@ -90,9 +90,9 @@ impl UserManageService {
 }
 
 fn require_system_admin(actor: &CurrentUser) -> Result<(), AppError> {
-    if actor.roles.iter().any(|r| r.role == Role::SystemAdmin) {
+    if actor.roles.iter().any(|r| r.role == Role::Admin) {
         Ok(())
     } else {
-        Err(AppError::forbidden("仅系统管理员可管理用户"))
+        Err(AppError::forbidden("仅管理员可管理用户"))
     }
 }

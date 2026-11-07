@@ -15,7 +15,7 @@ export const CACHE_PREFIX: string = "app-";
 export const SVG_PREFIX: string = "icon-";
 
 // 默认主题颜色
-export const DEFAULT_THEME: string = "#2992FF";
+export const DEFAULT_THEME: string = "#0071E3";
 
 // 路由白名单地址（无需登录即可访问）
 export const ROUTER_WHITE_LIST: string[] = ["/login", "/register"];

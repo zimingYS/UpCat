@@ -2,7 +2,9 @@ import { createRouter, createWebHistory } from 'vue-router'
 import { getToken } from '@/utils/storage.ts'
 import useUserStore from '@/stores/modules/user.ts'
 import { LOGIN_URL, HOME_URL, REGISTER_URL, ROUTER_WHITE_LIST } from '@/config/index.ts'
-import { USER_ROLE_KEY } from '@/dict/user-role.ts'
+
+
+const blankPage = () => import('@/views/blank/index.vue')
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -37,73 +39,85 @@ const router = createRouter({
           path: HOME_URL,
           name: 'home',
           component: () => import('@/views/home/index.vue'),
-          meta: { title: 'menu.home.title' }
+          meta: { title: 'menu.portal.side.board' }
         },
         {
-          path: '/schedule',
-          name: 'schedule',
-          component: () => import('@/views/schedule/index.vue'),
-          meta: { title: 'menu.schedule.title' }
+          path: '/schools',
+          name: 'schools',
+          component: () => import('@/views/schools/list.vue'),
+          meta: { title: 'menu.portal.side.schools' }
         },
         {
-          path: '/hall',
-          name: 'hall',
-          component: () => import('@/views/hall/index.vue'),
-          meta: { title: 'menu.hall.title' }
+          path: '/schools/:id',
+          name: 'school-detail',
+          component: () => import('@/views/schools/index.vue'),
+          meta: { title: 'menu.portal.side.schools' }
         },
         {
-          path: '/apply/:id',
-          name: 'apply',
-          component: () => import('@/views/apply/index.vue'),
-          meta: { title: 'menu.hall.title' }
+          path: '/plan',
+          name: 'plan',
+          component: () => import('@/views/plan/index.vue'),
+          meta: { title: 'menu.portal.side.plan' }
         },
         {
-          path: '/mine',
-          name: 'mine',
-          component: () => import('@/views/mine/index.vue'),
-          meta: { title: 'menu.mine.title' }
+          path: '/applications',
+          name: 'applications',
+          component: () => import('@/views/applications/index.vue'),
+          meta: { title: 'menu.portal.side.progress' }
+        },
+        {
+          path: '/jobs',
+          name: 'jobs',
+          component: () => import('@/views/jobs/index.vue'),
+          meta: { title: 'menu.portal.side.jobs' }
+        },
+        {
+          path: '/resume',
+          name: 'resume',
+          component: () => import('@/views/resume/index.vue'),
+          meta: { title: 'menu.portal.side.resume' }
+        },
+        {
+          path: '/interview',
+          name: 'interview',
+          component: () => import('@/views/interview/index.vue'),
+          meta: { title: 'menu.portal.side.interview' }
         },
         {
           path: '/ai',
           name: 'ai',
           component: () => import('@/views/ai/index.vue'),
-          meta: { title: 'menu.ai.title' }
+          meta: { title: 'menu.portal.side.product' }
         },
         {
-          path: '/notice',
-          name: 'notice',
-          component: () => import('@/views/notice/index.vue'),
-          meta: { title: 'menu.notice.title' }
+          path: '/assessment',
+          name: 'assessment',
+          component: () => import('@/views/assessment/index.vue'),
+          meta: { title: 'menu.portal.side.test' }
         },
         {
-          path: '/notification',
-          name: 'notification',
-          component: () => import('@/views/notification/index.vue'),
-          meta: { title: 'menu.notification.title' }
+          path: '/direction',
+          name: 'direction',
+          component: blankPage,
+          meta: { title: 'menu.portal.side.direction' }
         },
         {
-          path: '/regulation',
-          name: 'regulation',
-          component: () => import('@/views/regulation/index.vue'),
-          meta: { title: 'menu.regulation.title' }
+          path: '/news',
+          name: 'news',
+          component: () => import('@/views/news/index.vue'),
+          meta: { title: 'menu.portal.side.newsCenter' }
         },
         {
-          path: '/todo',
-          name: 'todo',
-          component: () => import('@/views/todo/index.vue'),
-          meta: { title: 'menu.todo.title' }
-        },
-        {
-          path: '/repair',
-          name: 'repair',
-          component: () => import('@/views/repair/index.vue'),
-          meta: { title: 'menu.repair.title' }
+          path: '/consult',
+          name: 'consult',
+          component: () => import('@/views/consult/index.vue'),
+          meta: { title: 'menu.portal.side.consult' }
         },
         {
           path: '/profile',
           name: 'profile',
           component: () => import('@/views/profile/index.vue'),
-          meta: { title: 'menu.profile.title' }
+          meta: { title: 'menu.portal.side.profile' }
         }
       ]
     },
@@ -117,73 +131,129 @@ const router = createRouter({
           path: 'dashboard',
           name: 'admin-dashboard',
           component: () => import('@/views/admin/DashboardPage.vue'),
-          meta: { title: 'menu.admin.dashboard', requireAdmin: true }
-        },
-        {
-          path: 'documents',
-          name: 'admin-documents',
-          component: () => import('@/views/admin/DocumentManagePage.vue'),
-          meta: { title: 'menu.admin.documents', requireAdmin: true, roles: [USER_ROLE_KEY.KNOWLEDGE_ADMIN, USER_ROLE_KEY.SYSTEM_ADMIN] }
-        },
-        {
-          path: 'knowledge',
-          name: 'admin-knowledge',
-          component: () => import('@/views/admin/KnowledgeBasePage.vue'),
-          meta: { title: 'menu.admin.knowledge', requireAdmin: true, roles: [USER_ROLE_KEY.KNOWLEDGE_ADMIN, USER_ROLE_KEY.SYSTEM_ADMIN] }
-        },
-        {
-          path: 'repairs',
-          name: 'admin-repairs',
-          component: () => import('@/views/admin/RepairManagePage.vue'),
-          meta: { title: 'menu.admin.repairs', requireAdmin: true, roles: [USER_ROLE_KEY.SERVICE_ADMIN, USER_ROLE_KEY.SYSTEM_ADMIN] }
-        },
-        {
-          path: 'courses',
-          name: 'admin-courses',
-          component: () => import('@/views/admin/CourseManagePage.vue'),
-          meta: { title: 'menu.admin.courses', requireAdmin: true, roles: [USER_ROLE_KEY.SERVICE_ADMIN, USER_ROLE_KEY.SYSTEM_ADMIN] }
-        },
-        {
-          path: 'announcements',
-          name: 'admin-announcements',
-          component: () => import('@/views/admin/AnnouncementManagePage.vue'),
-          meta: { title: 'menu.admin.announcements', requireAdmin: true, roles: [USER_ROLE_KEY.SERVICE_ADMIN, USER_ROLE_KEY.SYSTEM_ADMIN] }
-        },
-        {
-          path: 'agent',
-          name: 'admin-agent',
-          component: () => import('@/views/admin/AgentManagePage.vue'),
-          meta: { title: 'menu.admin.agent', requireAdmin: true, roles: [USER_ROLE_KEY.KNOWLEDGE_ADMIN, USER_ROLE_KEY.SYSTEM_ADMIN] }
-        },
-        {
-          path: 'evaluation',
-          name: 'admin-evaluation',
-          component: () => import('@/views/admin/EvaluationPage.vue'),
-          meta: { title: 'menu.admin.evaluation', requireAdmin: true, roles: [USER_ROLE_KEY.KNOWLEDGE_ADMIN, USER_ROLE_KEY.SYSTEM_ADMIN] }
+          meta: { title: 'menu.admin.side.dashboard', requireAdmin: true }
         },
         {
           path: 'users',
           name: 'admin-users',
-          component: () => import('@/views/admin/UserManagePage.vue'),
-          meta: { title: 'menu.admin.users', requireAdmin: true, roles: [USER_ROLE_KEY.SYSTEM_ADMIN] }
+          component: blankPage,
+          meta: { title: 'menu.admin.side.users', requireAdmin: true }
         },
         {
-          path: 'dictionaries',
-          name: 'admin-dictionaries',
-          component: () => import('@/views/admin/DictionaryManagePage.vue'),
-          meta: { title: 'menu.admin.dictionaries', requireAdmin: true, roles: [USER_ROLE_KEY.SYSTEM_ADMIN] }
+          path: 'students',
+          name: 'admin-students',
+          component: blankPage,
+          meta: { title: 'menu.admin.side.students', requireAdmin: true }
         },
         {
-          path: 'semesters',
-          name: 'admin-semesters',
-          component: () => import('@/views/admin/SemesterManagePage.vue'),
-          meta: { title: 'menu.admin.semesters', requireAdmin: true, roles: [USER_ROLE_KEY.SERVICE_ADMIN, USER_ROLE_KEY.SYSTEM_ADMIN] }
+          path: 'jobs',
+          name: 'admin-jobs',
+          component: blankPage,
+          meta: { title: 'menu.admin.side.jobs', requireAdmin: true }
         },
         {
-          path: 'workflows',
-          name: 'admin-workflows',
-          component: () => import('@/views/admin/WorkflowManagePage.vue'),
-          meta: { title: 'menu.admin.workflows', requireAdmin: true, roles: [USER_ROLE_KEY.KNOWLEDGE_ADMIN, USER_ROLE_KEY.SYSTEM_ADMIN] }
+          path: 'resumes',
+          name: 'admin-resumes',
+          component: blankPage,
+          meta: { title: 'menu.admin.side.resumes', requireAdmin: true }
+        },
+        {
+          path: 'reports',
+          name: 'admin-reports',
+          component: blankPage,
+          meta: { title: 'menu.admin.side.reports', requireAdmin: true }
+        },
+        {
+          path: 'schools',
+          name: 'admin-schools',
+          component: blankPage,
+          meta: { title: 'menu.admin.side.schools', requireAdmin: true }
+        },
+        {
+          path: 'tags',
+          name: 'admin-tags',
+          component: blankPage,
+          meta: { title: 'menu.admin.side.tags', requireAdmin: true }
+        },
+        {
+          path: 'knowledge',
+          name: 'admin-knowledge',
+          component: () => import('@/views/admin/KnowledgePage.vue'),
+          meta: { title: 'menu.admin.side.knowledge', requireAdmin: true }
+        },
+        {
+          path: 'articles',
+          name: 'admin-articles',
+          component: () => import('@/views/admin/ArticlesPage.vue'),
+          meta: { title: 'menu.admin.side.articles', requireAdmin: true }
+        },
+        {
+          path: 'monitor',
+          name: 'admin-monitor',
+          component: () => import('@/views/admin/MonitorPage.vue'),
+          meta: { title: 'menu.admin.side.monitor', requireAdmin: true }
+        },
+        {
+          path: 'settings',
+          name: 'admin-settings',
+          component: () => import('@/views/admin/SettingsPage.vue'),
+          meta: { title: 'menu.admin.side.settings', requireAdmin: true }
+        }
+      ]
+    },
+    // 教师端：统一使用 TeacherLayout 布局
+    {
+      path: '/teacher',
+      component: () => import('@/layouts/TeacherLayout.vue'),
+      redirect: '/teacher/board',
+      children: [
+        {
+          path: 'board',
+          name: 'teacher-board',
+          component: () => import('@/views/teacher/board/index.vue'),
+          meta: { title: 'menu.teacher.side.board', requireAdmin: true }
+        },
+        {
+          path: 'students',
+          name: 'teacher-students',
+          component: () => import('@/views/teacher/students/index.vue'),
+          meta: { title: 'menu.teacher.side.students', requireAdmin: true }
+        },
+        {
+          path: 'jobs',
+          name: 'teacher-jobs',
+          component: () => import('@/views/teacher/jobs/index.vue'),
+          meta: { title: 'menu.teacher.side.jobs', requireAdmin: true }
+        },
+        {
+          path: 'resumes',
+          name: 'teacher-resumes',
+          component: () => import('@/views/teacher/resumes/index.vue'),
+          meta: { title: 'menu.teacher.side.resumes', requireAdmin: true }
+        },
+        {
+          path: 'articles',
+          name: 'teacher-articles',
+          component: () => import('@/views/teacher/articles/index.vue'),
+          meta: { title: 'menu.teacher.side.articles', requireAdmin: true }
+        },
+        {
+          path: 'chat',
+          name: 'teacher-chat',
+          component: () => import('@/views/teacher/chat/index.vue'),
+          meta: { title: 'menu.teacher.side.chat', requireAdmin: true }
+        },
+        {
+          path: 'destination',
+          name: 'teacher-destination',
+          component: () => import('@/views/teacher/destination/index.vue'),
+          meta: { title: 'menu.teacher.side.destination', requireAdmin: true }
+        },
+        {
+          path: 'profile',
+          name: 'teacher-profile',
+          component: () => import('@/views/teacher/profile/index.vue'),
+          meta: { title: 'menu.teacher.side.profile', requireAdmin: true }
         }
       ]
     },
@@ -213,10 +283,15 @@ router.beforeEach((to, _from, next) => {
   if (!token) {
     return next({ path: LOGIN_URL, query: { redirect: to.fullPath } })
   }
-  // 管理端权限校验：requireAdmin 需要管理员角色
+  // 管理端/教师端权限校验：requireAdmin 标记需特权角色
   if (to.meta?.requireAdmin) {
     const userStore = useUserStore()
-    if (!userStore.isAdmin) {
+    // /teacher/* 路由：teacher 或 admin 可访问；/admin/* 路由：仅 admin
+    if (to.path.startsWith('/teacher')) {
+      if (!userStore.roles.includes('teacher') && !userStore.isAdmin) {
+        return next(HOME_URL)
+      }
+    } else if (!userStore.isAdmin) {
       return next(HOME_URL)
     }
     // 细粒度角色校验：meta.roles 为空表示全部管理员可访问

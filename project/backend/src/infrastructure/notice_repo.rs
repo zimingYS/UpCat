@@ -10,7 +10,7 @@ use uuid::Uuid;
 
 use crate::domain::notice::{NoticeFilter, NoticeItem, NoticeRepo, PublisherOption};
 use crate::domain::ports::{RepoError, RepoResult};
-use crate::domain::repair::{Page, PageResult};
+use crate::domain::ports::{Page, PageResult};
 
 fn pool_or_unavailable(pool: &Option<PgPool>) -> RepoResult<&PgPool> {
     pool.as_ref().ok_or(RepoError::Unavailable)

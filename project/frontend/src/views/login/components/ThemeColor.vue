@@ -45,18 +45,14 @@ const globalStore = useGlobalStore();
 const { changeThemeColor } = useTheme();
 
 const themeColors = [
-  "#2992FF",
-  "#1E71EE",
-  "#6169FF",
-  "#8076C3",
-  "#1BA784",
-  "#316C72",
-  "#FF6B35",
-  "#0099FF",
-  "#EF4444",
-  "#8B5CF6",
-  "#EC4899",
-  "#06B6D4"
+  "#0071E3",
+  "#5E5CE6",
+  "#8944AB",
+  "#D12B4A",
+  "#C45500",
+  "#248A3D",
+  "#0C7A84",
+  "#3A3A3C"
 ];
 
 const handleColorChange = (color: string) => {
@@ -113,33 +109,13 @@ const handleColorChange = (color: string) => {
     transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
     background: var(--el-bg-color);
 
-    &:hover {
-      background-color: var(--el-fill-color-light);
-      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
-      transform: translateY(-2px);
-
-      .color-preview {
-        transform: scale(1.05);
-        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-        animation: color-preview-hover 0.6s ease-in-out infinite;
-
-        &::before {
-          opacity: 1;
-          animation: shimmer-sweep 1.5s ease-in-out infinite;
-        }
+      &:hover {
+        background-color: var(--el-fill-color-light);
       }
-    }
 
     &.active {
       background-color: var(--el-color-primary-light-9);
       border-color: var(--el-color-primary);
-      box-shadow: 0 2px 8px rgba(var(--el-color-primary-rgb), 0.15);
-
-      .color-preview {
-        transform: scale(1.02);
-        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
-        animation: color-pulse 2s ease-in-out infinite;
-      }
     }
 
     .color-preview {

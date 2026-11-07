@@ -252,7 +252,7 @@ async fn seed_admin(
     .expect("insert user");
     sqlx::query(
         "INSERT INTO user_roles (id, user_id, role, scope_type, scope_id) \
-         VALUES ($1, $2, 'knowledge_admin', $3, $4)",
+         VALUES ($1, $2, 'admin', $3, $4)",
     )
     .bind(Uuid::new_v4())
     .bind(user_id)
