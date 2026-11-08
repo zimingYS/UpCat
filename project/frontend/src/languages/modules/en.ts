@@ -549,12 +549,69 @@ export default {
         title: "Job Board",
         subtitle: "{n} open positions, sorted by match",
         search: "Search job / company / skill",
-        match: "Match",
+
         apply: "Apply",
         applied: "Applied for \"{title}\"",
         filter: { city: "City", allCity: "All cities" },
-        sort: { match: "By match", salary: "By salary", newest: "Latest" },
-        cat: { all: "All", backend: "Backend", frontend: "Frontend", algo: "Algorithm", data: "Data", test: "QA", devops: "DevOps", pm: "Product" }
+        facets: {
+          filter: "Filters",
+          category: "Category",
+          allCategory: "All categories",
+          city: "City",
+          allCity: "All cities",
+          salary: "Salary range",
+          salaryAny: "Any salary",
+          type: "Job type",
+          typeAny: "All types",
+          totalTitle: "{n} open positions"
+        },
+        daysLeft: "{n} days left",
+        sort: { match: "By match", salary: "Top salary", newest: "Latest", hot: "Trending" },
+        cat: { all: "All", backend: "Backend", frontend: "Frontend", algo: "Algorithm", data: "Data", test: "QA", devops: "DevOps", pm: "Product" },
+        match: { high: "High", mid: "Medium", low: "Low" },
+        detail: {
+          back: "Back to jobs",
+          favorited: "Favorited",
+          favorite: "Favorite",
+          applied: "Applied",
+          hire: "Hire {n}",
+          desc: "Description",
+          work: "Responsibilities",
+          require: "Requirements",
+          skillRequire: "Skill Requirements",
+          process: "Process",
+          growth: "Collaboration & Growth",
+          matchTitle: "Job Match",
+          matchHigh: "High match, recommended",
+          scoreUnit: "pts",
+          skillHit: "Skill match",
+          majorMatch: "Major match",
+          holland: "Holland",
+          mySkills: "Your skills",
+          companyIntro: "Company",
+          otherJobs: "Other openings",
+          noSkill: "No skill data"
+        }
+      },
+      jobBoard: {
+        summary: "Job overview",
+        salary: "Salary",
+        degree: "Degree",
+        type: "Type",
+        location: "Location",
+        category: "Category",
+        skills: "Skills",
+        deadline: "Deadline",
+        publishedAt: "Published",
+        longTerm: "Open until filled",
+        any: "Any",
+        apply: "Apply",
+        applyHint: "Applying opens together with the resume module",
+        viewDetail: "View detail",
+        empty: "No positions match your filters",
+        notFound: "Position not found or already closed",
+        noDesc: "No description yet",
+        noSkills: "No skills specified"
       },
       resume: {
         title: "My Resume",
@@ -923,15 +980,131 @@ export default {
       },
       knowledgeManage: {
         title: "Knowledge Base",
-        subtitle: "RAG corpus maintenance: documents auto-vectorize on save for Q&A retrieval",
-        add: "Add Document",
-        stats: { doc: "Docs", vectorized: "Vectorized", pending: "Pending" },
-        filter: { vectorStatus: "Vector Status", search: "Search title / source" },
-        status: { done: "Done", pending: "Pending" },
-        table: { doc: "Document", category: "Category", source: "Source", words: "Words", vector: "Vector", operation: "Action" },
-        op: { edit: "Edit", revector: "Re-vector", delete: "Delete" },
-        distribution: { title: "Corpus Distribution", coverage: "Coverage {pct}% ({done}/{total})" },
-        test: { title: "Retrieval Test", tip: "Enter a student question to verify retrieval", placeholder: "e.g. How to answer project difficulty questions", btn: "Test" }
+        subtitle: "RAG corpus for the assistant: uploads are parsed and chunked in the background, and become retrievable once published",
+        add: "Upload corpus",
+        empty: "No corpus yet — upload a file to start",
+        stats: {
+          doc: "Docs",
+          published: "Published",
+          chunk: "Chunks",
+          vectorized: "Embedded"
+        },
+        filter: {
+          status: "All statuses",
+          search: "Search title / doc no. / issuer"
+        },
+        cat: {
+          all: "All",
+          general: "General",
+          resume: "Resume",
+          employ: "Employment",
+          postgrad: "Postgraduate",
+          interview: "Interview",
+          abroad: "Study abroad"
+        },
+        status: {
+          uploaded: "Queued",
+          processing: "Processing",
+          pending_review: "To publish",
+          published: "Published",
+          failed: "Failed",
+          archived: "Archived"
+        },
+        source: {
+          upload: "Upload",
+          article: "Article sync"
+        },
+        table: {
+          doc: "Document",
+          category: "Category",
+          source: "Source",
+          words: "Chars",
+          chunks: "Chunks",
+          status: "Status",
+          operation: "Actions"
+        },
+        op: {
+          chunks: "Chunks",
+          publish: "Publish",
+          archive: "Archive",
+          more: "More",
+          edit: "Edit",
+          reprocess: "Re-ingest",
+          delete: "Delete",
+          published: "Published — retrievable by students",
+          archived: "Archived",
+          requeued: "Re-queued for ingestion",
+          deleted: "Deleted"
+        },
+        confirm: {
+          delete: "All chunks and the stored file will be removed permanently. Delete this document?",
+          archive: "Archiving removes this document from the student retrieval pool. Continue?"
+        },
+        distribution: {
+          title: "Corpus by category",
+          total: "{n} docs"
+        },
+        vector: {
+          title: "Retrieval mode",
+          ready: "Vector",
+          keyword: "Keyword",
+          readyTip: "{n} chunks have embeddings; results are ranked by cosine similarity",
+          keywordTip: "No embeddings yet; retrieval falls back to keyword matching",
+          noKey: "Embedding service is not configured. Configure it, then click Re-ingest to backfill vectors.",
+          model: "Model"
+        },
+        test: {
+          title: "Retrieval test",
+          tip: "Ask what a student might ask and inspect the recalled chunks",
+          placeholder: "e.g. How to answer a question about project difficulties?",
+          btn: "Test",
+          mode: {
+            vector: "Vector",
+            keyword: "Keyword"
+          },
+          took: "{ms}ms",
+          empty: "No chunk matched — rephrase the query or add more corpus",
+          includeDraft: "Include unpublished"
+        },
+        upload: {
+          title: "Upload corpus",
+          file: "File",
+          drag: "Drop a file here, or click to select",
+          tip: "txt / md, up to {size} (PDF parsing not wired yet)",
+          docTitle: "Title",
+          category: "Category",
+          authority: "Issuer",
+          docNo: "Doc no.",
+          version: "Version",
+          range: "Effective range",
+          from: "From",
+          to: "To",
+          submit: "Upload & ingest",
+          cancel: "Cancel",
+          required: "Title and issuer are required",
+          needFile: "Please choose a file first",
+          success: "Uploaded — chunking in the background"
+        },
+        edit: {
+          title: "Edit document",
+          submit: "Save",
+          success: "Saved"
+        },
+        chunkDrawer: {
+          title: "Chunks",
+          tip: "{n} chunks (split on headings and article boundaries)",
+          embedded: "Embedded",
+          notEmbedded: "Not embedded",
+          empty: "This document has no chunks yet"
+        },
+        job: {
+          stage: {
+            parsing: "Parsing",
+            chunking: "Chunking",
+            embedding: "Embedding",
+            finalizing: "Writing"
+          }
+        }
       },
       settings: {
         title: "System Settings",
@@ -962,7 +1135,8 @@ export default {
         stats: { published: "Published", reads: "Total Reads" },
         filter: { status: "All Status", allStatus: "All", search: "Search title/summary" },
         status: { published: "Published", draft: "Draft", offline: "Offline" },
-        table: { article: "Article", category: "Category", author: "Author", reads: "Reads", status: "Status", publishTime: "Published", operation: "Action" },
+        cat: { all: "All", employ: "Employment", postgrad: "Postgrad", abroad: "Abroad", guide: "Guide" },
+        table: { cover: "Cover", article: "Article", category: "Category", author: "Author", reads: "Reads", status: "Status", publishTime: "Published", operation: "Action" },
         op: { edit: "Edit", preview: "Preview", more: "More" }
       }
     },

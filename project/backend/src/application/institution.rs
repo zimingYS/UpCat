@@ -106,6 +106,8 @@ impl InstitutionService {
         actor: &CurrentUser,
         institution_id: Uuid,
     ) -> Result<bool, AppError> {
+        // 收藏是学生专属动作：教师/管理员只读浏览，写了会污染 study_targets。
+        require_student(actor)?;
         self.repo
             .toggle_favorite(actor.user_id, institution_id)
             .await
@@ -136,6 +138,16 @@ fn require_admin(actor: &CurrentUser) -> Result<(), AppError> {
     } else {
         tracing::warn!(user_id = %actor.user_id, "institution admin operation denied");
         Err(AppError::forbidden("仅管理员可执行该操作"))
+    }
+}
+
+/// 学生专属动作（收藏）的准入校验。
+fn require_student(actor: &CurrentUser) -> Result<(), AppError> {
+    if actor.is_student() {
+        Ok(())
+    } else {
+        tracing::warn!(user_id = %actor.user_id, "institution student-only operation denied");
+        Err(AppError::forbidden("仅学生可收藏院校"))
     }
 }
 

@@ -160,8 +160,8 @@ const handleUserCommand = (cmd: string) => {
   if (cmd === "profile") {
     router.push(PROFILE_URL);
   } else if (cmd === "logout") {
-    userStore.setToken("");
-    userStore.setLoginName("");
+    // 一次性清空用户态（token / 账号 / 角色 / userId），避免残留角色影响守卫判断
+    userStore.resetUser();
     router.replace(LOGIN_URL);
   }
 };

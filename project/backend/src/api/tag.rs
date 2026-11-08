@@ -24,6 +24,7 @@ pub struct TagDto {
     pub id: Uuid,
     pub name: String,
     pub slug: String,
+    pub kind: String,
     pub color: String,
     pub sort: i32,
     pub enabled: bool,
@@ -36,12 +37,16 @@ pub struct TagDto {
 pub struct ListTagQuery {
     #[serde(default)]
     pub include_disabled: bool,
+    /// 标签分类过滤：institution_tag / level / article_category；空表示全部。
+    pub kind: Option<String>,
 }
 
 #[derive(Deserialize)]
 pub struct TagBody {
     pub name: String,
     pub slug: String,
+    #[serde(default)]
+    pub kind: Option<String>,
     #[serde(default)]
     pub color: Option<String>,
     #[serde(default)]
@@ -61,6 +66,7 @@ impl TagBody {
         UpsertTag {
             name: self.name,
             slug: self.slug,
+            kind: self.kind.unwrap_or_else(|| "institution_tag".to_string()),
             color: self.color.unwrap_or_else(|| "#409EFF".to_string()),
             sort: self.sort.unwrap_or(0),
             enabled: self.enabled,
@@ -85,7 +91,7 @@ pub async fn list_tags(
 ) -> Result<Json<ApiResponse<Vec<TagDto>>>, ApiError> {
     let tags = state
         .tag
-        .list(&context.user, query.include_disabled)
+        .list(&context.user, query.include_disabled, query.kind.as_deref())
         .await
         .map_err(|e| e.into_api(request_id.clone()))?;
     Ok(Json(ApiResponse::ok(
@@ -94,6 +100,7 @@ pub async fn list_tags(
                 id: t.id,
                 name: t.name,
                 slug: t.slug,
+                kind: t.kind,
                 color: t.color,
                 sort: t.sort,
                 enabled: t.enabled,

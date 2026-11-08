@@ -549,12 +549,69 @@ export default {
         title: "求人広場",
         subtitle: "募集中 {n} 件、マッチ度順",
         search: "職種 / 企業 / スキル検索",
-        match: "マッチ",
+
         apply: "応募",
         applied: "「{title}」に応募しました",
         filter: { city: "都市", allCity: "全都市" },
-        sort: { match: "マッチ度順", salary: "給与順", newest: "新着順" },
-        cat: { all: "全て", backend: "バックエンド", frontend: "フロントエンド", algo: "アルゴリズム", data: "データ", test: "テスト", devops: "DevOps", pm: "プロダクト" }
+        sort: { match: "マッチ度順", salary: "給与最高順", newest: "新着順", hot: "人気順" },
+        facets: {
+          filter: "絞り込み",
+          category: "職種カテゴリ",
+          allCategory: "すべて",
+          city: "勤務地",
+          allCity: "全ての都市",
+          salary: "月給範囲",
+          salaryAny: "給与指定なし",
+          type: "雇用形態",
+          typeAny: "すべて",
+          totalTitle: "募集中 {n} 件"
+        },
+        daysLeft: "残り{n}日",
+        cat: { all: "全て", backend: "バックエンド", frontend: "フロントエンド", algo: "アルゴリズム", data: "データ", test: "テスト", devops: "DevOps", pm: "プロダクト" },
+        match: { high: "高マッチ", mid: "中マッチ", low: "要改善" },
+        detail: {
+          back: "求人広場へ戻る",
+          favorited: "お気に入り済み",
+          favorite: "お気に入り",
+          applied: "応募済み",
+          hire: "募集{n}名",
+          desc: "職務内容",
+          work: "業務内容",
+          require: "応募資格",
+          skillRequire: "スキル要件",
+          process: "採用プロセス",
+          growth: "協働と成長",
+          matchTitle: "マッチ度",
+          matchHigh: "マッチ度高、推奨",
+          scoreUnit: "点",
+          skillHit: "スキル一致",
+          majorMatch: "専門一致",
+          holland: "ホランド",
+          mySkills: "所持スキル",
+          companyIntro: "会社概要",
+          otherJobs: "同社の他の求人",
+          noSkill: "スキルデータなし"
+        }
+      },
+      jobBoard: {
+        summary: "求人概要",
+        salary: "給与",
+        degree: "学歴",
+        type: "雇用形態",
+        location: "勤務地",
+        category: "職種分類",
+        skills: "スキル要件",
+        deadline: "応募締切",
+        publishedAt: "掲載日",
+        longTerm: "随時募集",
+        any: "不問",
+        apply: "応募",
+        applyHint: "応募機能は履歴書モジュールと同時に公開されます",
+        viewDetail: "詳細を見る",
+        empty: "条件に合う求人がありません",
+        notFound: "求人が存在しないか、掲載終了しました",
+        noDesc: "職務内容は未登録です",
+        noSkills: "スキル要件は未登録です"
       },
       resume: {
         title: "履歴書",
@@ -923,15 +980,131 @@ export default {
       },
       knowledgeManage: {
         title: "ナレッジベース管理",
-        subtitle: "RAGコーパス保守：ドキュメント保存後ベクトル化し、進学就職Q&A参照に供給",
-        add: "ドキュメント追加",
-        stats: { doc: "ドキュメント", vectorized: "ベクトル化済", pending: "未生成" },
-        filter: { vectorStatus: "ベクトル状態", search: "タイトル / 出典を検索" },
-        status: { done: "生成済", pending: "未生成" },
-        table: { doc: "ドキュメント", category: "分類", source: "出典", words: "字数", vector: "ベクトル", operation: "操作" },
-        op: { edit: "編集", revector: "再ベクトル化", delete: "削除" },
-        distribution: { title: "コーパス分布", coverage: "カバレッジ {pct}% ({done}/{total})" },
-        test: { title: "検索テスト", tip: "学生の質問を入力し、検索結果を検証", placeholder: "例：面接でプロジェクトの難点を聞かれたらどう答える", btn: "テスト" }
+        subtitle: "アシスタントの RAG 用コーパス：アップロード後に自動で解析・分割・登録し、公開すると検索対象になります",
+        add: "コーパスを追加",
+        empty: "コーパスがありません。まずファイルをアップロードしてください",
+        stats: {
+          doc: "文書",
+          published: "公開済み",
+          chunk: "断片",
+          vectorized: "ベクトル化済み"
+        },
+        filter: {
+          status: "すべての状態",
+          search: "タイトル / 文書番号 / 発行部署で検索"
+        },
+        cat: {
+          all: "すべて",
+          general: "総合",
+          resume: "履歴書",
+          employ: "就職政策",
+          postgrad: "大学院入試",
+          interview: "面接対策",
+          abroad: "留学"
+        },
+        status: {
+          uploaded: "待機中",
+          processing: "処理中",
+          pending_review: "公開待ち",
+          published: "公開済み",
+          failed: "失敗",
+          archived: "アーカイブ"
+        },
+        source: {
+          upload: "アップロード",
+          article: "記事同期"
+        },
+        table: {
+          doc: "文書",
+          category: "分類",
+          source: "ソース",
+          words: "文字数",
+          chunks: "断片",
+          status: "状態",
+          operation: "操作"
+        },
+        op: {
+          chunks: "断片",
+          publish: "公開",
+          archive: "アーカイブ",
+          more: "その他",
+          edit: "編集",
+          reprocess: "再登録",
+          delete: "削除",
+          published: "公開しました。学生側で検索できます",
+          archived: "アーカイブしました",
+          requeued: "再登録をキューに追加しました",
+          deleted: "削除しました"
+        },
+        confirm: {
+          delete: "断片とファイルもすべて削除され、元に戻せません。削除しますか？",
+          archive: "アーカイブすると学生側の検索対象から外れます。続行しますか？"
+        },
+        distribution: {
+          title: "コーパス分布",
+          total: "全 {n} 件"
+        },
+        vector: {
+          title: "検索モード",
+          ready: "ベクトル検索",
+          keyword: "キーワード検索",
+          readyTip: "{n} 件の断片にベクトルがあり、コサイン類似度で並べ替えます",
+          keywordTip: "ベクトル未生成のため、キーワード一致で検索します",
+          noKey: "Embedding サービスが未設定です。設定後に「再登録」でベクトルを補えます",
+          model: "モデル"
+        },
+        test: {
+          title: "検索テスト",
+          tip: "学生が聞きそうな質問で、RAG が召回する断片を確認します",
+          placeholder: "例：面接でプロジェクトの難所を聞かれたら？",
+          btn: "テスト",
+          mode: {
+            vector: "ベクトル",
+            keyword: "キーワード"
+          },
+          took: "{ms}ms",
+          empty: "一致する断片がありません。質問を変えるかコーパスを追加してください",
+          includeDraft: "未公開を含む"
+        },
+        upload: {
+          title: "コーパスを追加",
+          file: "ファイル",
+          drag: "ファイルをドロップ、またはクリックして選択",
+          tip: "txt / md、{size} まで（PDF 解析は未対応）",
+          docTitle: "タイトル",
+          category: "分類",
+          authority: "発行部署",
+          docNo: "文書番号",
+          version: "版",
+          range: "有効期間",
+          from: "開始日",
+          to: "終了日",
+          submit: "登録する",
+          cancel: "キャンセル",
+          required: "タイトルと発行部署は必須です",
+          needFile: "ファイルを選択してください",
+          success: "アップロードしました。バックグラウンドで処理中です"
+        },
+        edit: {
+          title: "文書情報を編集",
+          submit: "保存",
+          success: "保存しました"
+        },
+        chunkDrawer: {
+          title: "文書の断片",
+          tip: "全 {n} 件（見出し・条項の境界で分割）",
+          embedded: "ベクトル化済み",
+          notEmbedded: "未ベクトル化",
+          empty: "この文書に断片はありません"
+        },
+        job: {
+          stage: {
+            parsing: "解析中",
+            chunking: "分割中",
+            embedding: "ベクトル化中",
+            finalizing: "書き込み中"
+          }
+        }
       },
       settings: {
         title: "システム設定",
@@ -962,7 +1135,8 @@ export default {
         stats: { published: "公開済", reads: "累計閲覧" },
         filter: { status: "全状態", allStatus: "全て", search: "タイトル/概要を検索" },
         status: { published: "公開済", draft: "下書き", offline: "非公開" },
-        table: { article: "記事", category: "分類", author: "作成者", reads: "閲覧数", status: "状態", publishTime: "公開日時", operation: "操作" },
+        cat: { all: "全て", employ: "就業政策", postgrad: "考研政策", abroad: "留学情報", guide: "指導記事" },
+        table: { cover: "表紙", article: "記事", category: "分類", author: "作成者", reads: "閲覧数", status: "状態", publishTime: "公開日時", operation: "操作" },
         op: { edit: "編集", preview: "プレビュー", more: "その他" }
       }
     },

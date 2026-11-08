@@ -33,31 +33,38 @@ fn map_db_error(err: sqlx::Error) -> RepoError {
 
 #[async_trait::async_trait]
 impl TagRepo for SqlxTagRepo {
-    async fn list_tags(&self, include_disabled: bool) -> RepoResult<Vec<Tag>> {
+    async fn list_tags(&self, include_disabled: bool, kind: Option<&str>) -> RepoResult<Vec<Tag>> {
         let pool = pool_or_unavailable(&self.pool)?;
         let rows = sqlx::query_as::<_, (
-            Uuid, String, String, String, i32, bool, Option<String>, i64,
+            Uuid, String, String, String, String, i32, bool, Option<String>, i64,
         )>(
-            "SELECT t.id, t.name, t.slug, t.color, t.sort, t.enabled, t.remark, \
+            "SELECT t.id, t.name, t.slug, t.kind, t.color, t.sort, t.enabled, t.remark, \
                     COALESCE(cnt.n, 0)::bigint AS usage \
              FROM tags t \
              LEFT JOIN ( \
-                 SELECT tag_id, COUNT(*) AS n FROM institution_tags GROUP BY tag_id \
+                 SELECT tag_id, COUNT(*) AS n FROM ( \
+                     SELECT tag_id FROM institution_tags \
+                     UNION ALL \
+                     SELECT tag_id FROM job_tags \
+                 ) refs GROUP BY tag_id \
              ) cnt ON cnt.tag_id = t.id \
              WHERE ($1 = true OR t.enabled = true) \
+               AND ($2::text IS NULL OR t.kind = $2) \
              ORDER BY t.sort, t.name",
         )
         .bind(include_disabled)
+        .bind(kind)
         .fetch_all(pool)
         .await
         .map_err(map_db_error)?;
 
         Ok(rows
             .into_iter()
-            .map(|(id, name, slug, color, sort, enabled, remark, usage)| Tag {
+            .map(|(id, name, slug, kind, color, sort, enabled, remark, usage)| Tag {
                 id,
                 name,
                 slug,
+                kind,
                 color,
                 sort,
                 enabled,
@@ -70,12 +77,13 @@ impl TagRepo for SqlxTagRepo {
     async fn create_tag(&self, cmd: &UpsertTag) -> RepoResult<Uuid> {
         let pool = pool_or_unavailable(&self.pool)?;
         let id: Option<Uuid> = sqlx::query_scalar(
-            "INSERT INTO tags (name, slug, color, sort, enabled, remark) \
-             VALUES ($1, $2, $3, $4, $5, $6) \
-             ON CONFLICT (slug) DO NOTHING RETURNING id",
+            "INSERT INTO tags (name, slug, kind, color, sort, enabled, remark) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7) \
+             ON CONFLICT (kind, slug) DO NOTHING RETURNING id",
         )
         .bind(&cmd.name)
         .bind(&cmd.slug)
+        .bind(&cmd.kind)
         .bind(&cmd.color)
         .bind(cmd.sort)
         .bind(cmd.enabled)
@@ -89,13 +97,14 @@ impl TagRepo for SqlxTagRepo {
     async fn update_tag(&self, id: Uuid, cmd: &UpsertTag) -> RepoResult<()> {
         let pool = pool_or_unavailable(&self.pool)?;
         let result = sqlx::query(
-            "UPDATE tags SET name = $2, slug = $3, color = $4, sort = $5, \
-                    enabled = $6, remark = $7, updated_at = now() \
+            "UPDATE tags SET name = $2, slug = $3, kind = $4, color = $5, sort = $6, \
+                    enabled = $7, remark = $8, updated_at = now() \
              WHERE id = $1",
         )
         .bind(id)
         .bind(&cmd.name)
         .bind(&cmd.slug)
+        .bind(&cmd.kind)
         .bind(&cmd.color)
         .bind(cmd.sort)
         .bind(cmd.enabled)

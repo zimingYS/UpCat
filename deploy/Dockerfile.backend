@@ -39,8 +39,11 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd --system --gid 10001 app \
     && useradd --system --uid 10001 --gid app --home-dir /app --shell /usr/sbin/nologin app \
-    && mkdir -p /app \
-    && chown -R app:app /app
+        && mkdir -p /app \
+        # 语料存储目录：命名卷首挂载会继承镜像内目录属主，必须提前建好并归属 app 用户，
+        # 否则容器以 10001 运行时无法写 /app/storage（表现为上传 503 文件存储不可用）
+        && mkdir -p /app/storage \
+        && chown -R app:app /app
 
 WORKDIR /app
 COPY --from=builder --chown=app:app /app/target/release/backend /app/backend

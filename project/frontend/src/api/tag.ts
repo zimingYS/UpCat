@@ -14,6 +14,8 @@ export interface Tag {
   name: string;
   /** 稳定标识，筛选传参用（kaoyan / baoyan / liuxue…） */
   slug: string;
+  /** 标签分类：institution_tag / level / article_category */
+  kind: string;
   color: string;
   sort: number;
   enabled: boolean;
@@ -34,6 +36,7 @@ export interface TagChip {
 export interface TagPayload {
   name: string;
   slug: string;
+  kind?: string;
   color?: string;
   sort?: number;
   enabled?: boolean;
@@ -41,9 +44,9 @@ export interface TagPayload {
 }
 
 export const tagApi = {
-  /** 标签列表（三端可读；include_disabled 仅管理员生效） */
-  list: (includeDisabled = false) =>
-    request<Tag[]>({ url: "/tags", method: "get", params: { include_disabled: includeDisabled } }),
+  /** 标签列表（三端可读；include_disabled 仅管理员生效；kind 过滤分类） */
+  list: (includeDisabled = false, kind?: string) =>
+    request<Tag[]>({ url: "/tags", method: "get", params: { include_disabled: includeDisabled, kind } }),
 
   /** 新建标签（slug 唯一） */
   create: (data: TagPayload) => request<string>({ url: "/admin/tags", method: "post", data }),

@@ -109,7 +109,7 @@ async fn invalid_parameters_are_rejected_before_authentication() {
 }
 
 #[tokio::test]
-async fn delete_and_static_storage_paths_are_not_registered() {
+async fn delete_requires_auth_and_static_storage_paths_are_not_registered() {
     let base = spawn_server().await;
     let client = reqwest::Client::new();
 
@@ -120,7 +120,8 @@ async fn delete_and_static_storage_paths_are_not_registered() {
         "/admin/documents/00000000-0000-0000-0000-000000000001",
     )
     .await;
-    assert_eq!(delete_status, 404);
+    // 删除文档已实现，未携带令牌时先被鉴权拦截（401），而非落到 404 兜底
+    assert_eq!(delete_status, 401);
 
     let static_status = status_of(&client, &base, "GET", "/documents/2026/11/x.md").await;
     assert_eq!(static_status, 404);

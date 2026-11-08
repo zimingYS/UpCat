@@ -77,6 +77,16 @@ impl CurrentUser {
         self.roles.iter().any(|a| a.role.is_admin())
     }
 
+    /// 是否为学生（收藏、投递等学生专属动作的准入判断）。
+    pub fn is_student(&self) -> bool {
+        self.roles.iter().any(|a| matches!(a.role, Role::Student))
+    }
+
+    /// 是否为教师（就业指导老师：发布职位、处理投递等教学侧动作）。
+    pub fn is_teacher(&self) -> bool {
+        self.roles.iter().any(|a| matches!(a.role, Role::Teacher))
+    }
+
     /// 学生本人隔离：仅允许访问自身资源。
     pub fn can_access_self(&self, target_user_id: Uuid) -> bool {
         self.user_id == target_user_id
@@ -165,5 +175,24 @@ mod tests {
             None,
         );
         assert!(!teacher.can_manage_scope(Some(Uuid::new_v4()), None));
+    }
+
+    #[test]
+    fn only_student_role_passes_student_gate() {
+        let student = user(vec![assignment(Role::Student, "self", None)], None, None);
+        let teacher = user(vec![assignment(Role::Teacher, "global", None)], None, None);
+        let admin = user(vec![assignment(Role::Admin, "global", None)], None, None);
+        assert!(student.is_student());
+        assert!(!teacher.is_student());
+        assert!(!admin.is_student());
+    }
+
+    #[test]
+    fn only_teacher_role_passes_teacher_gate() {
+        let student = user(vec![assignment(Role::Student, "self", None)], None, None);
+        let teacher = user(vec![assignment(Role::Teacher, "global", None)], None, None);
+        assert!(teacher.is_teacher());
+        assert!(!student.is_teacher());
+        assert!(!teacher.is_admin());
     }
 }

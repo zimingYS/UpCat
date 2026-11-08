@@ -9,6 +9,32 @@ use uuid::Uuid;
 /// 向量列维度（与迁移 `vector(1024)`、D-05 暂定模型一致）。
 pub const PROCESSING_DIMENSIONS: usize = 1024;
 
+/// 未指定分类时的默认值（与迁移 `documents.category` 默认值一致）。
+pub const DEFAULT_CATEGORY: &str = "general";
+
+/// 分类 slug 规范化：去空白、转小写；空值回落默认分类。
+///
+/// 只允许 `a-z0-9-_`，长度 1..=32；不接受中文（中文属于展示名，放 i18n 映射）。
+pub fn normalize_category(raw: &str) -> Result<String, KnowledgeFieldError> {
+    let trimmed = raw.trim().to_ascii_lowercase();
+    if trimmed.is_empty() {
+        return Ok(DEFAULT_CATEGORY.to_string());
+    }
+    if trimmed.chars().count() > 32 {
+        return Err(KnowledgeFieldError::new("category", "不得超过 32 字符"));
+    }
+    if !trimmed
+        .chars()
+        .all(|ch| ch.is_ascii_alphanumeric() || ch == '-' || ch == '_')
+    {
+        return Err(KnowledgeFieldError::new(
+            "category",
+            "只允许字母、数字、连字符与下划线",
+        ));
+    }
+    Ok(trimmed)
+}
+
 /// 文档处理状态（内部字段）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ProcessingStatus {
@@ -684,8 +710,9 @@ pub fn can_manage_document_scope(
 pub struct DocumentRecord {
     pub id: Uuid,
     pub school_id: Uuid,
-    pub campus_id: Option<Uuid>,
     pub title: String,
+    pub category: String,
+    pub source_type: String,
     pub document_no: Option<String>,
     pub issuing_authority: String,
     pub version_label: Option<String>,
@@ -754,7 +781,8 @@ pub struct JobRecord {
 pub struct DocumentFilter {
     pub status: Option<DocumentStatus>,
     pub school_id: Option<Uuid>,
-    pub campus_id: Option<Uuid>,
+    /// 语料分类 slug；空表示不限。
+    pub category: Option<String>,
     pub keyword: Option<String>,
     pub effective_date: Option<NaiveDate>,
 }
@@ -763,7 +791,79 @@ pub struct DocumentFilter {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct DocumentScope {
     pub school_ids: Option<Vec<Uuid>>,
-    pub campus_ids: Option<Vec<Uuid>>,
+}
+
+/// 检索模式：配置了 Embedding 走向量，否则退化为关键词匹配。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RetrievalMode {
+    Vector,
+    Keyword,
+}
+
+impl RetrievalMode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Vector => "vector",
+            Self::Keyword => "keyword",
+        }
+    }
+}
+
+/// 检索入参。
+#[derive(Debug, Clone)]
+pub struct RetrievalQuery {
+    pub text: String,
+    pub limit: usize,
+    /// 只在这些分类中检索（空表示不限）。
+    pub categories: Vec<String>,
+    /// 是否包含尚未发布的文档（管理端检索测试可开，学生端必须关）。
+    pub include_unpublished: bool,
+}
+
+/// 单条检索命中（片段级）。
+#[derive(Debug, Clone)]
+pub struct RetrievalHit {
+    pub chunk_id: Uuid,
+    pub document_id: Uuid,
+    pub document_title: String,
+    pub category: String,
+    pub source_type: String,
+    pub heading_path: Option<String>,
+    pub excerpt: String,
+    pub score: f32,
+}
+
+/// 单次检索结果。
+#[derive(Debug, Clone)]
+pub struct RetrievalOutcome {
+    pub mode: RetrievalMode,
+    pub hits: Vec<RetrievalHit>,
+    pub took_ms: u64,
+    /// 语料库里是否存在已向量化的片段（用于前端提示"补向量"）。
+    pub vector_ready: bool,
+}
+
+/// 单个分类的语料计数。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CategoryCount {
+    pub category: String,
+    pub total: i64,
+    pub published: i64,
+}
+
+/// 知识库看板统计。
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct DocumentStats {
+    pub total: i64,
+    pub published: i64,
+    pub pending_review: i64,
+    pub processing: i64,
+    pub failed: i64,
+    pub archived: i64,
+    pub chunk_total: i64,
+    /// 已带向量的片段数（0 表示当前是关键词检索模式）。
+    pub embedded_chunk_total: i64,
+    pub by_category: Vec<CategoryCount>,
 }
 
 #[cfg(test)]

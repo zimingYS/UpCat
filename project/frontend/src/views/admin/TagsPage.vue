@@ -4,7 +4,7 @@
       <div>
         <h1>标签管理</h1>
         <p class="board-sub">
-          维护院校标签（考研 / 保研 / 留学…），三端筛选栏与学生端院校卡片实时同步
+          统一维护院校标签、院校层级、文章分类与职位分类；招聘信息与学生职位广场的筛选栏实时同步
         </p>
       </div>
       <el-button type="primary" size="small" @click="openCreate">
@@ -13,11 +13,22 @@
     </header>
 
     <div class="filter-bar">
+      <div class="kind-tabs">
+        <button
+          v-for="k in kinds"
+          :key="k.key"
+          type="button"
+          class="kind-tab"
+          :class="{ active: activeKind === k.key }"
+          @click="setKind(k.key)"
+        >
+          {{ k.label }}
+        </button>
+      </div>
       <div class="flex flex-items-center gap-12px">
         <el-switch v-model="showDisabled" active-text="显示已停用" inline-prompt @change="fetchList" />
         <span class="total-tip">共 {{ items.length }} 个标签</span>
       </div>
-      <span class="total-tip">停用的标签不参与三端筛选，但历史院校关联会保留</span>
     </div>
 
     <article class="table-card">
@@ -28,9 +39,14 @@
             <span class="tag-name">{{ row.name }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="标识（slug）" prop="slug" width="140">
+        <el-table-column label="标识（slug）" prop="slug" width="160">
           <template #default="{ row }">
             <code class="slug">{{ row.slug }}</code>
+          </template>
+        </el-table-column>
+        <el-table-column label="分类" width="120">
+          <template #default="{ row }">
+            <el-tag size="small" type="info" effect="plain">{{ kindLabel(row.kind) }}</el-tag>
           </template>
         </el-table-column>
         <el-table-column label="颜色" width="110">
@@ -39,10 +55,10 @@
           </template>
         </el-table-column>
         <el-table-column label="排序" prop="sort" width="80" />
-        <el-table-column label="关联院校" width="100">
-          <template #default="{ row }">{{ row.usage }} 所</template>
+        <el-table-column label="引用数" width="100">
+          <template #default="{ row }">{{ row.usage }} 处</template>
         </el-table-column>
-        <el-table-column label="备注" prop="remark" min-width="200" show-overflow-tooltip>
+        <el-table-column label="备注" prop="remark" min-width="180" show-overflow-tooltip>
           <template #default="{ row }">{{ row.remark || "—" }}</template>
         </el-table-column>
         <el-table-column label="启用" width="90">
@@ -58,7 +74,7 @@
           <template #default="{ row }">
             <el-button size="small" link type="primary" @click="openEdit(row)">编辑</el-button>
             <el-popconfirm
-              :title="`删除「${row.name}」会解除 ${row.usage} 所院校的该标签，确认？`"
+              :title="`删除「${row.name}」会解除 ${row.usage} 处引用（院校 / 职位），确认？`"
               width="280"
               @confirm="handleDelete(row)"
             >
@@ -73,6 +89,11 @@
 
     <el-dialog v-model="dialogVisible" :title="editingId ? '编辑标签' : '新增标签'" width="480px" destroy-on-close>
       <el-form :model="form" label-width="96px">
+        <el-form-item label="分类" required>
+          <el-select v-model="form.kind" style="width: 200px">
+            <el-option v-for="k in kinds" :key="k.key" :label="k.label" :value="k.key" />
+          </el-select>
+        </el-form-item>
         <el-form-item label="名称" required>
           <el-input v-model="form.name" placeholder="展示名，如：保研" maxlength="20" />
         </el-form-item>
@@ -108,19 +129,34 @@ import { Plus } from "@element-plus/icons-vue";
 import { ElMessage } from "element-plus";
 import { tagApi, type Tag } from "@/api/tag.ts";
 
+const kinds = [
+  { key: "institution_tag", label: "院校标签" },
+  { key: "level", label: "院校层级" },
+  { key: "article_category", label: "文章分类" },
+  { key: "job_category", label: "职位分类" }
+];
+
+const kindLabel = (kind: string) => kinds.find((k) => k.key === kind)?.label ?? kind;
+
 const items = ref<Tag[]>([]);
 const loading = ref(false);
 const showDisabled = ref(true);
+const activeKind = ref("institution_tag");
 
 const fetchList = async () => {
   loading.value = true;
   try {
-    items.value = await tagApi.list(showDisabled.value);
+    items.value = await tagApi.list(showDisabled.value, activeKind.value);
   } catch (e) {
     console.error("标签列表加载失败", e);
   } finally {
     loading.value = false;
   }
+};
+
+const setKind = (key: string) => {
+  activeKind.value = key;
+  fetchList();
 };
 
 const dialogVisible = ref(false);
@@ -129,6 +165,7 @@ const editingId = ref<string | null>(null);
 const form = ref({
   name: "",
   slug: "",
+  kind: "institution_tag",
   color: "#409EFF",
   sort: 0,
   enabled: true,
@@ -137,7 +174,7 @@ const form = ref({
 
 const openCreate = () => {
   editingId.value = null;
-  form.value = { name: "", slug: "", color: "#409EFF", sort: 100, enabled: true, remark: "" };
+  form.value = { name: "", slug: "", kind: activeKind.value, color: "#409EFF", sort: 100, enabled: true, remark: "" };
   dialogVisible.value = true;
 };
 
@@ -146,6 +183,7 @@ const openEdit = (row: Tag) => {
   form.value = {
     name: row.name,
     slug: row.slug,
+    kind: row.kind,
     color: row.color,
     sort: row.sort,
     enabled: row.enabled,
@@ -164,6 +202,7 @@ const handleSave = async () => {
     const payload = {
       name: form.value.name.trim(),
       slug: form.value.slug.trim().toLowerCase(),
+      kind: form.value.kind,
       color: form.value.color || "#409EFF",
       sort: form.value.sort,
       enabled: form.value.enabled,
@@ -189,6 +228,7 @@ const toggleEnabled = async (row: Tag, enabled: boolean) => {
     await tagApi.update(row.id, {
       name: row.name,
       slug: row.slug,
+      kind: row.kind,
       color: row.color,
       sort: row.sort,
       enabled,
@@ -220,6 +260,13 @@ onMounted(fetchList);
 .board-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; h1 { font-size: 22px; font-weight: 700; margin: 0; color: var(--el-text-color-primary); } .board-sub { margin: 4px 0 0; font-size: 13px; color: var(--el-text-color-secondary); } }
 
 .filter-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; background: var(--el-bg-color); border: 1px solid var(--el-border-color-light); border-radius: 12px; flex-wrap: wrap; .total-tip { font-size: 13px; color: var(--el-text-color-secondary); } }
+.kind-tabs { display: flex; gap: 6px; }
+.kind-tab {
+  padding: 4px 14px; border: 1px solid var(--el-border-color-light); border-radius: 8px; background: transparent;
+  color: var(--el-text-color-regular); font: inherit; font-size: 13px; cursor: pointer; transition: all 0.18s;
+  &:hover { border-color: var(--el-color-primary); color: var(--el-color-primary); }
+  &.active { background: var(--el-color-primary); color: #fff; border-color: var(--el-color-primary); }
+}
 
 .table-card { background: var(--el-bg-color); border: 1px solid var(--el-border-color-light); border-radius: 12px; padding: 12px; }
 

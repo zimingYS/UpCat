@@ -37,13 +37,18 @@
           <el-option :label="$t('views.admin.articles.status.draft')" value="draft" />
           <el-option :label="$t('views.admin.articles.status.offline')" value="offline" />
         </el-select>
-        <el-input v-model="searchKey" size="small" style="width: 200px" :placeholder="$t('views.admin.articles.filter.search')" :prefix-icon="Search" clearable />
+        <el-input v-model="searchKey" size="small" style="width: 220px" :placeholder="$t('views.admin.articles.filter.search')" :prefix-icon="Search" clearable />
       </div>
     </div>
 
     <!-- 文章表格 -->
     <article class="table-card">
       <el-table :data="filteredArticles" stripe style="width: 100%">
+        <el-table-column :label="$t('views.admin.articles.table.cover')" width="72" align="center">
+          <template #default="{ row }">
+            <el-avatar :size="40" shape="square" :src="row.cover || undefined">{{ row.title.slice(0, 1) }}</el-avatar>
+          </template>
+        </el-table-column>
         <el-table-column :label="$t('views.admin.articles.table.article')" min-width="280">
           <template #default="{ row }">
             <div class="doc-cell">
@@ -74,28 +79,18 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed } from "vue";
+import { ref, computed, onMounted } from "vue";
 import { Plus, Search } from "@element-plus/icons-vue";
 import { useI18n } from "vue-i18n";
+import { tagApi } from "@/api/tag.ts";
 
 const { t } = useI18n();
-
-const categories = [
-  { key: "", label: "全部", count: 44 },
-  { key: "employ", label: "就业政策", count: 9 },
-  { key: "postgrad", label: "考研政策", count: 8 },
-  { key: "abroad", label: "留学资讯", count: 6 },
-  { key: "guide", label: "指导文章", count: 21 }
-];
-
-const activeCat = ref("");
-const statusFilter = ref("");
-const searchKey = ref("");
 
 interface ArticleRow {
   id: number;
   title: string;
   summary: string;
+  cover: string;
   category: string;
   catKey: string;
   author: string;
@@ -105,16 +100,38 @@ interface ArticleRow {
 }
 
 const articles = ref<ArticleRow[]>([
-  { id: 1, title: "Java 校招面试：从线程池参数到订单幂等", summary: "线程池核心参数与幂等设计实战", category: "指导文章", catKey: "guide", author: "李文静", reads: 171, status: "published", publishTime: "2026-10-23 21:53" },
-  { id: 2, title: "秋季咨询答疑：英港新硕士申请", summary: "项目清单、材料版本与条件录取", category: "留学资讯", catKey: "abroad", author: "李文静", reads: 126, status: "published", publishTime: "2026-10-23 22:53" },
-  { id: 3, title: "前端面试与作品集：列表性能、异步请求和可访问性", summary: "前端校招面试高频考点", category: "指导文章", catKey: "guide", author: "王志远", reads: 237, status: "published", publishTime: "2026-10-23 10:53" },
-  { id: 4, title: "数据分析校招：指标口径、SQL 与业务复盘", summary: "数据分析岗位面试准备", category: "指导文章", catKey: "guide", author: "陈瑞梅", reads: 304, status: "published", publishTime: "2026-10-22 23:53" },
-  { id: 5, title: "行为面试 STAR 训练：团队冲突与失败复盘", summary: "STAR 法行为面试技巧", category: "指导文章", catKey: "guide", author: "赵建国", reads: 371, status: "published", publishTime: "2026-10-22 12:53" },
-  { id: 6, title: "测试开发准备：从需求分析到接口自动化", summary: "测试开发岗位全流程准备", category: "指导文章", catKey: "guide", author: "李文静", reads: 438, status: "published", publishTime: "2026-10-22 01:53" },
-  { id: 7, title: "考研报名与网上确认：材料清单", summary: "报名流程与材料准备指南", category: "考研政策", catKey: "postgrad", author: "王志远", reads: 512, status: "published", publishTime: "2026-10-21 15:30" },
-  { id: 8, title: "校园招聘核验：识别收费陷阱", summary: "防骗指南与招聘信息核验", category: "就业政策", catKey: "employ", author: "陈瑞梅", reads: 289, status: "published", publishTime: "2026-10-20 09:12" },
-  { id: 9, title: "留学申请文书：个人陈述开篇三法", summary: "PS 开篇技巧与范例", category: "留学资讯", catKey: "abroad", author: "赵建国", reads: 198, status: "draft", publishTime: "—" },
-  { id: 10, title: "秋招行动指南：会前筛选、现场投递", summary: "秋招全流程行动指南", category: "就业政策", catKey: "employ", author: "李文静", reads: 0, status: "offline", publishTime: "2026-10-18 14:00" }
+  { id: 1, title: "Java 校招面试：从线程池参数到订单幂等", summary: "线程池核心参数与幂等设计实战", cover: "", category: "指导文章", catKey: "guide", author: "李文静", reads: 171, status: "published", publishTime: "2026-10-23 21:53" },
+  { id: 2, title: "秋季咨询答疑：英港新硕士申请", summary: "项目清单、材料版本与条件录取", cover: "", category: "留学资讯", catKey: "abroad", author: "李文静", reads: 126, status: "published", publishTime: "2026-10-23 22:53" },
+  { id: 3, title: "前端面试与作品集：列表性能、异步请求和可访问性", summary: "前端校招面试高频考点", cover: "", category: "指导文章", catKey: "guide", author: "王志远", reads: 237, status: "published", publishTime: "2026-10-23 10:53" },
+  { id: 4, title: "数据分析校招：指标口径、SQL 与业务复盘", summary: "数据分析岗位面试准备", cover: "", category: "指导文章", catKey: "guide", author: "陈瑞梅", reads: 304, status: "published", publishTime: "2026-10-22 23:53" },
+  { id: 5, title: "行为面试 STAR 训练：团队冲突与失败复盘", summary: "STAR 法行为面试技巧", cover: "", category: "指导文章", catKey: "guide", author: "赵建国", reads: 371, status: "published", publishTime: "2026-10-22 12:53" },
+  { id: 6, title: "测试开发准备：从需求分析到接口自动化", summary: "测试开发岗位全流程准备", cover: "", category: "指导文章", catKey: "guide", author: "李文静", reads: 438, status: "published", publishTime: "2026-10-22 01:53" },
+  { id: 7, title: "考研报名与网上确认：材料清单", summary: "报名流程与材料准备指南", cover: "", category: "考研政策", catKey: "postgrad", author: "王志远", reads: 512, status: "published", publishTime: "2026-10-21 15:30" },
+  { id: 8, title: "校园招聘核验：识别收费陷阱", summary: "防骗指南与招聘信息核验", cover: "", category: "就业政策", catKey: "employ", author: "陈瑞梅", reads: 289, status: "published", publishTime: "2026-10-20 09:12" },
+  { id: 9, title: "留学申请文书：个人陈述开篇三法", summary: "PS 开篇技巧与范例", cover: "", category: "留学资讯", catKey: "abroad", author: "赵建国", reads: 198, status: "draft", publishTime: "—" },
+  { id: 10, title: "秋招行动指南：会前筛选、现场投递", summary: "秋招全流程行动指南", cover: "", category: "就业政策", catKey: "employ", author: "李文静", reads: 0, status: "offline", publishTime: "2026-10-18 14:00" }
+]);
+
+const activeCat = ref("");
+const statusFilter = ref("");
+const searchKey = ref("");
+
+const catCount = (key: string) => (key ? articles.value.filter((a) => a.catKey === key).length : articles.value.length);
+
+const tagList = ref<{ slug: string; name: string }[]>([]);
+const fetchCats = async () => {
+  try {
+    const tags = await tagApi.list(false, "article_category");
+    tagList.value = tags.map((t) => ({ slug: t.slug, name: t.name }));
+  } catch (e) {
+    console.error("文章分类标签加载失败", e);
+  }
+};
+onMounted(fetchCats);
+
+const categories = computed(() => [
+  { key: "", label: t("views.admin.articles.cat.all"), count: catCount("") },
+  ...tagList.value.map((tag) => ({ key: tag.slug, label: tag.name, count: catCount(tag.slug) }))
 ]);
 
 const filteredArticles = computed(() => {

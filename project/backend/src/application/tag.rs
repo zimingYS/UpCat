@@ -20,10 +20,10 @@ impl TagService {
         Self { repo }
     }
 
-    /// 标签列表。非管理员只能看到启用中的标签。
-    pub async fn list(&self, actor: &CurrentUser, include_disabled: bool) -> Result<Vec<Tag>, AppError> {
+    /// 标签列表。非管理员只能看到启用中的标签。`kind` 为空时返回所有分类。
+    pub async fn list(&self, actor: &CurrentUser, include_disabled: bool, kind: Option<&str>) -> Result<Vec<Tag>, AppError> {
         let include = include_disabled && actor.is_admin();
-        self.repo.list_tags(include).await.map_err(map_repo_error)
+        self.repo.list_tags(include, kind).await.map_err(map_repo_error)
     }
 
     /// 管理员：新建标签。
@@ -78,7 +78,7 @@ fn require_admin(actor: &CurrentUser) -> Result<(), AppError> {
     }
 }
 
-/// 规范化并校验标签字段：名称非空、slug 只允许小写字母/数字/连字符。
+/// 规范化并校验标签字段：名称非空、slug 只允许小写字母/数字/连字符、kind 限定取值。
 fn normalize(cmd: UpsertTag) -> Result<UpsertTag, AppError> {
     let name = cmd.name.trim().to_string();
     if name.is_empty() {
@@ -94,6 +94,20 @@ fn normalize(cmd: UpsertTag) -> Result<UpsertTag, AppError> {
     {
         return Err(AppError::validation("标签标识只允许小写字母、数字、连字符"));
     }
+    let kind = cmd.kind.trim().to_string();
+    let kind = if kind.is_empty() {
+        "institution_tag".to_string()
+    } else {
+        kind
+    };
+    if !matches!(
+        kind.as_str(),
+        "institution_tag" | "level" | "article_category" | "job_category"
+    ) {
+        return Err(AppError::validation(
+            "标签分类只允许 institution_tag / level / article_category / job_category",
+        ));
+    }
     let color = cmd.color.trim().to_string();
     let color = if color.is_empty() {
         "#409EFF".to_string()
@@ -103,6 +117,7 @@ fn normalize(cmd: UpsertTag) -> Result<UpsertTag, AppError> {
     Ok(UpsertTag {
         name,
         slug,
+        kind,
         color,
         sort: cmd.sort,
         enabled: cmd.enabled,
@@ -119,5 +134,37 @@ fn map_repo_error(err: crate::domain::ports::RepoError) -> AppError {
             tracing::error!(error = %detail, "tag database query failed");
             AppError::internal("服务内部错误")
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn cmd(kind: &str) -> UpsertTag {
+        UpsertTag {
+            name: " 硬件研发 ".into(),
+            slug: " Hardware ".into(),
+            kind: kind.into(),
+            color: "".into(),
+            sort: 80,
+            enabled: true,
+            remark: Some("  ".into()),
+        }
+    }
+
+    #[test]
+    fn normalize_allows_job_category() {
+        let tag = normalize(cmd("job_category")).expect("job_category 应放行");
+        assert_eq!(tag.kind, "job_category");
+        assert_eq!(tag.name, "硬件研发");
+        assert_eq!(tag.slug, "hardware");
+        assert_eq!(tag.color, "#409EFF");
+        assert_eq!(tag.remark, None);
+    }
+
+    #[test]
+    fn normalize_rejects_unknown_kind() {
+        assert!(normalize(cmd("unknown_kind")).is_err());
     }
 }

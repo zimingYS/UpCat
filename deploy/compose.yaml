@@ -31,8 +31,18 @@ services:
       # 开发环境启动即装载演示初始数据（幂等；prod 覆盖层 APP_ENV=production 时默认关闭，
       # 比赛演示部署需在 prod 环境或本行显式置 true，见 环境配置与部署指南.md §8）
       SEED_DEMO_ON_START: "true"
-      # 知识摄取 worker 依赖 ingestion_jobs 表（重构迁移 0011 已移除），先关闭避免启动报错
-      INGESTION_WORKER_ENABLED: "false"
+      # 知识库入库 worker：解析 → 切分 → 向量化（无 AI 配置时只切分，检索走关键词兜底）
+      INGESTION_WORKER_ENABLED: "true"
+      # ---- 知识库 RAG 向量化（可选）----
+      # 不配置时：入库仍会切分，检索降级为关键词匹配；配置后新入库自动向量化，
+      # 老语料在 /admin/knowledge 点「重新入库」即可补向量（向量维度须与迁移一致=1024）。
+      # AI_BASE_URL: "https://api.siliconflow.cn/v1"
+      # AI_API_KEY: "sk-xxx"
+      # AI_EMBEDDING_MODEL: "BAAI/bge-m3"
+      # AI_EMBEDDING_DIMENSIONS: "1024"
+    # 上传的语料文件必须持久化：容器重建后不丢文件（否则「重新入库」会报文档不可读）
+    volumes:
+      - campuslife_storage:/app/storage
 
 
     ports:
@@ -81,3 +91,6 @@ services:
 networks:
   campuslife:
     name: campuslife
+
+volumes:
+  campuslife_storage:

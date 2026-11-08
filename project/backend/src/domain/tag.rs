@@ -19,6 +19,8 @@ pub struct Tag {
     pub name: String,
     /// 稳定标识（前端筛选传参，如 `kaoyan` / `baoyan` / `liuxue`）。
     pub slug: String,
+    /// 标签分类：`institution_tag` / `level` / `article_category`。
+    pub kind: String,
     /// 展示颜色（十六进制，如 `#409EFF`）。
     pub color: String,
     pub sort: i32,
@@ -42,6 +44,7 @@ pub struct TagChip {
 pub struct UpsertTag {
     pub name: String,
     pub slug: String,
+    pub kind: String,
     pub color: String,
     pub sort: i32,
     pub enabled: bool,
@@ -52,7 +55,8 @@ pub struct UpsertTag {
 #[async_trait::async_trait]
 pub trait TagRepo: Send + Sync {
     /// 标签列表；`include_disabled = false` 时仅返回启用中的标签（三端筛选用）。
-    async fn list_tags(&self, include_disabled: bool) -> RepoResult<Vec<Tag>>;
+    /// `kind = None` 时返回所有分类，否则仅返回该分类下的标签。
+    async fn list_tags(&self, include_disabled: bool, kind: Option<&str>) -> RepoResult<Vec<Tag>>;
 
     /// 新建标签（`slug` 唯一，冲突返回 Conflict）。
     async fn create_tag(&self, cmd: &UpsertTag) -> RepoResult<Uuid>;

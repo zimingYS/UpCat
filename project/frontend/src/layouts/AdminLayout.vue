@@ -116,10 +116,13 @@ const menuGroups = computed(() => [
 
 const menuPaths = computed(() => menuGroups.value.flatMap((group) => group.items.map((item) => item.path)));
 
-/** 当前激活菜单 */
+/** 当前激活菜单：详情等子路由按最长前缀命中父级菜单 */
 const activeMenu = computed(() => {
   const path = route.path;
-  return menuPaths.value.includes(path) ? path : path;
+  const hit = menuPaths.value
+    .filter((menuPath) => path === menuPath || path.startsWith(`${menuPath}/`))
+    .sort((a, b) => b.length - a.length)[0];
+  return hit ?? path;
 });
 
 /** 折叠/展开 */
@@ -130,8 +133,8 @@ const handleToggleCollapse = () => {
 /** 用户下拉命令 */
 const handleUserCommand = (cmd: string) => {
   if (cmd === "logout") {
-    userStore.setToken("");
-    userStore.setLoginName("");
+    // 一次性清空用户态（token / 账号 / 角色 / userId），避免残留角色影响守卫判断
+    userStore.resetUser();
     router.replace(LOGIN_URL);
   }
 };

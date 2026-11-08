@@ -9,18 +9,16 @@ use crate::application::auth::AuthService;
 use crate::application::dashboard::DashboardService;
 use crate::application::ingestion::IngestionService;
 use crate::application::institution::InstitutionService;
+use crate::application::job::JobService;
 use crate::application::knowledge::KnowledgeService;
-use crate::application::notice::NoticeService;
 use crate::application::notification::NotificationService;
-use crate::application::regulation::RegulationService;
 use crate::application::tag::TagService;
 use crate::application::user_manage::UserManageService;
 use crate::config::AppConfig;
 use crate::domain::institution::InstitutionRepo;
+use crate::domain::job::JobRepo;
 use crate::domain::knowledge::ChunkConfig;
-use crate::domain::notice::NoticeRepo;
 use crate::domain::notification::NotificationRepo;
-use crate::domain::regulation::RegulationRepo;
 use crate::domain::tag::TagRepo;
 use crate::domain::user_manage::UserManageRepo;
 use crate::domain::ports::{
@@ -34,14 +32,13 @@ use crate::infrastructure::auth_repo::{SqlxAccountRepo, SqlxIdentityRepo, SqlxSe
 use crate::infrastructure::captcha::PngCaptchaIssuer;
 use crate::infrastructure::dashboard_repo::SqlxSchoolRepo;
 use crate::infrastructure::database;
-use crate::infrastructure::ingestion_repo::SqlxJobRepo;
+use crate::infrastructure::ingestion_repo::SqlxJobRepo as SqlxIngestionJobRepo;
 use crate::infrastructure::institution_repo::SqlxInstitutionRepo;
+use crate::infrastructure::job_repo::SqlxJobRepo;
 use crate::infrastructure::knowledge_repo::SqlxKnowledgeRepo;
-use crate::infrastructure::notice_repo::SqlxNoticeRepo;
 use crate::infrastructure::notification_repo::SqlxNotificationRepo;
 use crate::infrastructure::parser::TextDocumentParser;
 use crate::infrastructure::password::Argon2PasswordHasher;
-use crate::infrastructure::regulation_repo::SqlxRegulationRepo;
 use crate::infrastructure::storage::{LocalDocumentStorage, Sha256Hasher};
 use crate::infrastructure::tag_repo::SqlxTagRepo;
 use crate::infrastructure::token::OpaqueTokenService;
@@ -53,7 +50,6 @@ pub struct AppState {
     pub config: Arc<AppConfig>,
     pub db: Option<sqlx::PgPool>,
     pub auth: Arc<AuthService>,
-    pub regulation: Arc<RegulationService>,
     pub dashboard: Arc<DashboardService>,
     /// 图形验证码签发器（发放时 handler 直接调用）。
     pub captcha: Arc<dyn CaptchaIssuer>,
@@ -63,12 +59,12 @@ pub struct AppState {
     pub storage: Arc<dyn DocumentStorage>,
     pub embedding: Arc<dyn EmbeddingProvider>,
     pub audit: Arc<dyn AuditRepo>,
-    pub notice: Arc<NoticeService>,
     pub notification: Arc<NotificationService>,
     pub user_manage: Arc<UserManageService>,
     pub institution: Arc<InstitutionService>,
     /// 标签字典（考研 / 保研 / 留学…），管理端维护、三端共用。
     pub tag: Arc<TagService>,
+    pub job: Arc<JobService>,
     pub schools: Arc<dyn SchoolRepo>,
 }
 
@@ -107,10 +103,6 @@ impl AppState {
             config.captcha_enabled,
         ));
 
-        let regulation_repo: Arc<dyn RegulationRepo> =
-            Arc::new(SqlxRegulationRepo::new(db.clone()));
-        let regulation = Arc::new(RegulationService::new(regulation_repo));
-
         let schools: Arc<dyn SchoolRepo> = Arc::new(SqlxSchoolRepo::new(db.clone()));
         let dashboard = Arc::new(DashboardService::new(schools.clone()));
 
@@ -121,11 +113,9 @@ impl AppState {
         let parser: Arc<dyn DocumentParser> = Arc::new(TextDocumentParser);
         let hasher: Arc<dyn DocumentHasher> = Arc::new(Sha256Hasher);
         let knowledge_repo: Arc<dyn KnowledgeRepo> = Arc::new(SqlxKnowledgeRepo::new(db.clone()));
-        let job_repo: Arc<dyn IngestionJobRepo> = Arc::new(SqlxJobRepo::new(db.clone()));
+        let ingestion_job_repo: Arc<dyn IngestionJobRepo> =
+            Arc::new(SqlxIngestionJobRepo::new(db.clone()));
         let audit: Arc<dyn AuditRepo> = Arc::new(SqlxAuditRepo::new(db.clone()));
-
-        let notice_repo: Arc<dyn NoticeRepo> = Arc::new(SqlxNoticeRepo::new(db.clone()));
-        let notice = Arc::new(NoticeService::new(notice_repo));
 
         let notification_repo: Arc<dyn NotificationRepo> =
             Arc::new(SqlxNotificationRepo::new(db.clone()));
@@ -143,6 +133,9 @@ impl AppState {
         let tag_repo: Arc<dyn TagRepo> = Arc::new(SqlxTagRepo::new(db.clone()));
         let tag = Arc::new(TagService::new(tag_repo));
 
+        let job_post_repo: Arc<dyn JobRepo> = Arc::new(SqlxJobRepo::new(db.clone()));
+        let job = Arc::new(JobService::new(job_post_repo));
+
         let chunk_config = ChunkConfig {
             max_chars: config.chunk_max_chars,
             overlap_chars: config.chunk_overlap_chars,
@@ -153,12 +146,13 @@ impl AppState {
             storage.clone(),
             audit.clone(),
             hasher,
+            embedding.clone(),
             config.ingestion_max_attempts,
             config.max_document_size_mb.saturating_mul(1024 * 1024),
         ));
         let ingestion = Arc::new(IngestionService::new(
             knowledge_repo,
-            job_repo,
+            ingestion_job_repo,
             storage.clone(),
             parser,
             embedding.clone(),
@@ -169,7 +163,6 @@ impl AppState {
             config: Arc::new(config),
             db,
             auth,
-            regulation,
             dashboard,
             captcha,
             knowledge,
@@ -177,11 +170,11 @@ impl AppState {
             storage,
             embedding,
             audit,
-            notice,
             notification,
             user_manage,
             institution,
             tag,
+            job,
             schools,
         }
     }

@@ -1,20 +1,25 @@
 //! 知识库文档仓储（SQLx 运行时 API）。
 //!
-//! `db=None` 或连接层失败统一 `RepoError::Unavailable`；SQL 全部参数绑定，
-//! 不拼接用户输入；事务边界在仓储内（建文档 + 建任务、发布/归档条件更新）。
+//! 表结构对齐 0010/0011/0014 迁移：
+//! - `documents` 已脱离校区概念（0010 删除 `campus_id`），新增 `category`/`source_type`；
+//! - 入库任务统一落 `tasks(type='knowledge_ingest')`（0011 删除 `ingestion_jobs`），
+//!   通过 `idempotency_key='ingest:<document_id>'` 保证同一文档同时只有一个进行中任务，
+//!   任务结束时清空该键，历史任务得以保留；
+//! - `db=None` 或连接层失败统一 `RepoError::Unavailable`；SQL 全部参数绑定。
 
 use async_trait::async_trait;
 use chrono::{DateTime, NaiveDate, Utc};
+use pgvector::Vector;
 use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::domain::knowledge::{
-    DocumentFilter, DocumentRecord, DocumentScope, JobRecord, JobStage, JobStatus,
-    ProcessingStatus, PublishStatus,
+    CategoryCount, ChunkRecord, DocumentFilter, DocumentRecord, DocumentScope, DocumentStats,
+    JobRecord, JobStage, JobStatus, ProcessingStatus, PublishStatus, RetrievalHit,
 };
 use crate::domain::ports::{
-    CreatedDocument, KnowledgeRepo, NewDocument, Page, PageResult, RepoError, RepoResult,
-    StateOutcome,
+    CreatedDocument, DocumentMetadataUpdate, DocumentWithStats, KnowledgeRepo, NewDocument, Page,
+    PageResult, RepoError, RepoResult, RetrievalFilter, StateOutcome,
 };
 
 fn pool_or_unavailable(pool: &Option<PgPool>) -> RepoResult<&PgPool> {
@@ -38,8 +43,9 @@ fn is_unique_violation(err: &sqlx::Error) -> bool {
 struct DocumentRow {
     id: Uuid,
     school_id: Uuid,
-    campus_id: Option<Uuid>,
     title: String,
+    category: String,
+    source_type: String,
     document_no: Option<String>,
     issuing_authority: String,
     version_label: Option<String>,
@@ -66,8 +72,9 @@ impl DocumentRow {
         Some(DocumentRecord {
             id: self.id,
             school_id: self.school_id,
-            campus_id: self.campus_id,
             title: self.title,
+            category: self.category,
+            source_type: self.source_type,
             document_no: self.document_no,
             issuing_authority: self.issuing_authority,
             version_label: self.version_label,
@@ -91,10 +98,50 @@ impl DocumentRow {
     }
 }
 
-const DOCUMENT_COLUMNS: &str = "id, school_id, campus_id, title, document_no, issuing_authority, \
-     version_label, original_file_name, storage_key, file_hash, mime_type, file_ext, size_bytes, \
-     processing_status, publish_status, effective_from, effective_to, uploaded_by, published_by, \
-     published_at, archived_at, created_at, updated_at";
+#[derive(sqlx::FromRow)]
+struct DocumentWithStatsRow {
+    #[sqlx(flatten)]
+    document: DocumentRow,
+    chunk_count: i64,
+    char_count: i64,
+    embedded_count: i64,
+}
+
+/// 文档列（`d` 为 documents 别名）。
+///
+/// 用 `macro_rules!` 而不是 `const`：sqlx 0.9 只接受 `&'static str`，
+/// `concat!` 拼接字面量既能保证"列清单只写一次"，又不需要 `AssertSqlSafe`。
+macro_rules! document_columns {
+    () => {
+        "d.id, d.school_id, d.title, d.category, d.source_type, d.document_no, \
+         d.issuing_authority, d.version_label, d.original_file_name, d.storage_key, \
+         d.file_hash, d.mime_type, d.file_ext, d.size_bytes, d.processing_status, \
+         d.publish_status, d.effective_from, d.effective_to, d.uploaded_by, \
+         d.published_by, d.published_at, d.archived_at, d.created_at, d.updated_at"
+    };
+}
+
+/// 列表/详情共用的过滤条件（与 `DocumentFilter` 一一对应）。
+macro_rules! document_where {
+    () => {
+        "($1::uuid[] IS NULL OR d.school_id = ANY($1)) \
+               AND ($2::uuid IS NULL OR d.school_id = $2) \
+               AND ($3::text IS NULL OR d.category = $3) \
+               AND ($4::text IS NULL OR d.title ILIKE ('%' || $4 || '%') \
+                    OR d.document_no ILIKE ('%' || $4 || '%') \
+                    OR d.issuing_authority ILIKE ('%' || $4 || '%')) \
+               AND ($5::date IS NULL OR ((d.effective_from IS NULL OR d.effective_from <= $5) \
+                    AND (d.effective_to IS NULL OR d.effective_to >= $5))) \
+               AND ($6::text IS NULL OR CASE $6 \
+                    WHEN 'failed' THEN d.processing_status = 'failed' \
+                    WHEN 'processing' THEN d.processing_status = 'processing' \
+                    WHEN 'uploaded' THEN d.processing_status = 'uploaded' \
+                    WHEN 'pending_review' THEN (d.processing_status = 'succeeded' AND d.publish_status = 'pending_review') \
+                    WHEN 'published' THEN (d.processing_status = 'succeeded' AND d.publish_status = 'published') \
+                    WHEN 'archived' THEN (d.processing_status = 'succeeded' AND d.publish_status = 'archived') \
+                    ELSE FALSE END)"
+    };
+}
 
 #[derive(Clone)]
 pub struct SqlxKnowledgeRepo {
@@ -119,16 +166,17 @@ impl KnowledgeRepo for SqlxKnowledgeRepo {
 
         let inserted = sqlx::query_as::<_, (Uuid,)>(
             "INSERT INTO documents \
-             (school_id, campus_id, title, document_no, issuing_authority, version_label, \
-              original_file_name, storage_key, file_hash, mime_type, file_ext, size_bytes, \
-              processing_status, publish_status, effective_from, effective_to, uploaded_by) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, \
+             (school_id, title, category, source_type, document_no, issuing_authority, \
+              version_label, original_file_name, storage_key, file_hash, mime_type, file_ext, \
+              size_bytes, processing_status, publish_status, effective_from, effective_to, \
+              uploaded_by) \
+             VALUES ($1, $2, $3, 'upload', $4, $5, $6, $7, $8, $9, $10, $11, $12, \
                      'uploaded', 'pending_review', $13, $14, $15) \
              RETURNING id",
         )
         .bind(document.school_id)
-        .bind(document.campus_id)
         .bind(&document.title)
+        .bind(&document.category)
         .bind(document.document_no.as_deref())
         .bind(&document.issuing_authority)
         .bind(document.version_label.as_deref())
@@ -151,15 +199,7 @@ impl KnowledgeRepo for SqlxKnowledgeRepo {
             Err(err) => return Err(map_db_error(err)),
         };
 
-        let job_id: Uuid = sqlx::query_scalar(
-            "INSERT INTO ingestion_jobs (document_id, status, max_attempts) \
-             VALUES ($1, 'queued', $2) RETURNING id",
-        )
-        .bind(document_id)
-        .bind(max_attempts)
-        .fetch_one(&mut *tx)
-        .await
-        .map_err(map_db_error)?;
+        let job_id = insert_ingest_task(&mut tx, document_id, max_attempts).await?;
 
         tx.commit().await.map_err(map_db_error)?;
         Ok(CreatedDocument {
@@ -170,13 +210,11 @@ impl KnowledgeRepo for SqlxKnowledgeRepo {
 
     async fn find_by_id(&self, document_id: Uuid) -> RepoResult<Option<DocumentRecord>> {
         let pool = pool_or_unavailable(&self.pool)?;
-        let row = sqlx::query_as::<_, DocumentRow>(
-            "SELECT id, school_id, campus_id, title, document_no, issuing_authority, \
-                    version_label, original_file_name, storage_key, file_hash, mime_type, file_ext, \
-                    size_bytes, processing_status, publish_status, effective_from, effective_to, \
-                    uploaded_by, published_by, published_at, archived_at, created_at, updated_at \
-             FROM documents WHERE id = $1",
-        )
+        let row = sqlx::query_as::<_, DocumentRow>(concat!(
+            "SELECT ",
+            document_columns!(),
+            " FROM documents d WHERE d.id = $1"
+        ))
         .bind(document_id)
         .fetch_optional(pool)
         .await
@@ -189,71 +227,49 @@ impl KnowledgeRepo for SqlxKnowledgeRepo {
         scope: &DocumentScope,
         filter: &DocumentFilter,
         page: Page,
-    ) -> RepoResult<PageResult<DocumentRecord>> {
+    ) -> RepoResult<PageResult<DocumentWithStats>> {
         let pool = pool_or_unavailable(&self.pool)?;
         let status = filter.status.map(|value| value.as_str());
-        let keyword = filter.keyword.as_deref();
+        let keyword = filter.keyword.as_deref().filter(|v| !v.trim().is_empty());
+        let category = filter.category.as_deref().filter(|v| !v.trim().is_empty());
 
-        let rows = sqlx::query_as::<_, DocumentRow>(
-            "SELECT id, school_id, campus_id, title, document_no, issuing_authority, \
-                    version_label, original_file_name, storage_key, file_hash, mime_type, file_ext, \
-                    size_bytes, processing_status, publish_status, effective_from, effective_to, \
-                    uploaded_by, published_by, published_at, archived_at, created_at, updated_at \
-             FROM documents \
-             WHERE ($1::uuid[] IS NULL OR school_id = ANY($1)) \
-               AND ($2::uuid[] IS NULL OR campus_id = ANY($2)) \
-               AND ($3::uuid IS NULL OR school_id = $3) \
-               AND ($4::uuid IS NULL OR campus_id = $4) \
-               AND ($5::text IS NULL OR title ILIKE ('%' || $5 || '%') \
-                    OR document_no ILIKE ('%' || $5 || '%')) \
-               AND ($6::date IS NULL OR ((effective_from IS NULL OR effective_from <= $6) \
-                    AND (effective_to IS NULL OR effective_to >= $6))) \
-               AND ($7::text IS NULL OR CASE $7 \
-                    WHEN 'failed' THEN processing_status = 'failed' \
-                    WHEN 'processing' THEN processing_status = 'processing' \
-                    WHEN 'uploaded' THEN processing_status = 'uploaded' \
-                    WHEN 'pending_review' THEN (processing_status = 'succeeded' AND publish_status = 'pending_review') \
-                    WHEN 'published' THEN (processing_status = 'succeeded' AND publish_status = 'published') \
-                    WHEN 'archived' THEN (processing_status = 'succeeded' AND publish_status = 'archived') \
-                    ELSE FALSE END) \
-             ORDER BY created_at DESC LIMIT $8 OFFSET $9",
-        )
-        .bind(scope.school_ids.as_deref())
-        .bind(scope.campus_ids.as_deref())
-        .bind(filter.school_id)
-        .bind(filter.campus_id)
-        .bind(keyword)
-        .bind(filter.effective_date)
-        .bind(status)
-        .bind(i64::from(page.page_size))
-        .bind(page.offset())
-        .fetch_all(pool)
-        .await
-        .map_err(map_db_error)?;
+        let rows = sqlx::query_as::<_, DocumentWithStatsRow>(concat!(
+            "SELECT ",
+            document_columns!(),
+            ", COALESCE(s.chunk_count, 0) AS chunk_count, \
+                    COALESCE(s.char_count, 0) AS char_count, \
+                    COALESCE(s.embedded_count, 0) AS embedded_count \
+             FROM documents d \
+             LEFT JOIN LATERAL ( \
+                 SELECT COUNT(*) AS chunk_count, \
+                        COALESCE(SUM(char_length(content)), 0)::bigint AS char_count, \
+                        COUNT(*) FILTER (WHERE embedding IS NOT NULL) AS embedded_count \
+                 FROM document_chunks dc \
+                 WHERE dc.document_id = d.id AND dc.superseded_at IS NULL \
+             ) s ON TRUE \
+             WHERE ",
+            document_where!(),
+            " ORDER BY d.created_at DESC LIMIT $7 OFFSET $8"
+        ))
+            .bind(scope.school_ids.as_deref())
+            .bind(filter.school_id)
+            .bind(category)
+            .bind(keyword)
+            .bind(filter.effective_date)
+            .bind(status)
+            .bind(i64::from(page.page_size))
+            .bind(page.offset())
+            .fetch_all(pool)
+            .await
+            .map_err(map_db_error)?;
 
-        let total: i64 = sqlx::query_scalar(
-            "SELECT COUNT(*) FROM documents \
-             WHERE ($1::uuid[] IS NULL OR school_id = ANY($1)) \
-               AND ($2::uuid[] IS NULL OR campus_id = ANY($2)) \
-               AND ($3::uuid IS NULL OR school_id = $3) \
-               AND ($4::uuid IS NULL OR campus_id = $4) \
-               AND ($5::text IS NULL OR title ILIKE ('%' || $5 || '%') \
-                    OR document_no ILIKE ('%' || $5 || '%')) \
-               AND ($6::date IS NULL OR ((effective_from IS NULL OR effective_from <= $6) \
-                    AND (effective_to IS NULL OR effective_to >= $6))) \
-               AND ($7::text IS NULL OR CASE $7 \
-                    WHEN 'failed' THEN processing_status = 'failed' \
-                    WHEN 'processing' THEN processing_status = 'processing' \
-                    WHEN 'uploaded' THEN processing_status = 'uploaded' \
-                    WHEN 'pending_review' THEN (processing_status = 'succeeded' AND publish_status = 'pending_review') \
-                    WHEN 'published' THEN (processing_status = 'succeeded' AND publish_status = 'published') \
-                    WHEN 'archived' THEN (processing_status = 'succeeded' AND publish_status = 'archived') \
-                    ELSE FALSE END)",
-        )
+        let total: i64 = sqlx::query_scalar(concat!(
+            "SELECT COUNT(*) FROM documents d WHERE ",
+            document_where!()
+        ))
         .bind(scope.school_ids.as_deref())
-        .bind(scope.campus_ids.as_deref())
         .bind(filter.school_id)
-        .bind(filter.campus_id)
+        .bind(category)
         .bind(keyword)
         .bind(filter.effective_date)
         .bind(status)
@@ -264,7 +280,14 @@ impl KnowledgeRepo for SqlxKnowledgeRepo {
         Ok(PageResult {
             items: rows
                 .into_iter()
-                .filter_map(DocumentRow::into_record)
+                .filter_map(|row| {
+                    row.document.into_record().map(|document| DocumentWithStats {
+                        document,
+                        chunk_count: row.chunk_count,
+                        char_count: row.char_count,
+                        embedded_count: row.embedded_count,
+                    })
+                })
                 .collect(),
             total,
         })
@@ -282,12 +305,7 @@ impl KnowledgeRepo for SqlxKnowledgeRepo {
         .map_err(map_db_error)
     }
 
-    async fn list_chunks(
-        &self,
-        document_id: Uuid,
-    ) -> RepoResult<Vec<crate::domain::knowledge::ChunkRecord>> {
-        use crate::domain::knowledge::ChunkRecord;
-
+    async fn list_chunks(&self, document_id: Uuid) -> RepoResult<Vec<ChunkRecord>> {
         let pool = pool_or_unavailable(&self.pool)?;
         let rows = sqlx::query_as::<
             _,
@@ -351,12 +369,23 @@ impl KnowledgeRepo for SqlxKnowledgeRepo {
     async fn latest_job(&self, document_id: Uuid) -> RepoResult<Option<JobRecord>> {
         let pool = pool_or_unavailable(&self.pool)?;
         let row = sqlx::query_as::<_, JobRow>(
-            "SELECT id, document_id, status, stage, attempts, max_attempts, error_code, \
-                    error_message, next_attempt_at, heartbeat_at, started_at, finished_at, \
-                    created_at, updated_at \
-             FROM ingestion_jobs WHERE document_id = $1 ORDER BY created_at DESC LIMIT 1",
+            "SELECT id, \
+                    (payload->>'document_id')::uuid AS document_id, \
+                    CASE status WHEN 'pending' THEN 'queued' WHEN 'running' THEN 'processing' \
+                                WHEN 'success' THEN 'succeeded' ELSE 'failed' END AS status, \
+                    payload->>'stage' AS stage, \
+                    attempts, \
+                    COALESCE((payload->>'max_attempts')::int, 3) AS max_attempts, \
+                    CASE WHEN error IS NULL THEN NULL ELSE split_part(error, ':', 1) END AS error_code, \
+                    error AS error_message, \
+                    NULLIF(payload->>'next_attempt_at', '')::timestamptz AS next_attempt_at, \
+                    updated_at AS heartbeat_at, \
+                    started_at, finished_at, created_at, updated_at \
+             FROM tasks \
+             WHERE type = 'knowledge_ingest' AND payload->>'document_id' = $1 \
+             ORDER BY created_at DESC LIMIT 1",
         )
-        .bind(document_id)
+        .bind(document_id.to_string())
         .fetch_optional(pool)
         .await
         .map_err(map_db_error)?;
@@ -396,6 +425,7 @@ impl KnowledgeRepo for SqlxKnowledgeRepo {
 
     async fn apply_archive(&self, document_id: Uuid, actor_id: Uuid) -> RepoResult<StateOutcome> {
         let pool = pool_or_unavailable(&self.pool)?;
+        let _ = actor_id;
         let updated = sqlx::query(
             "UPDATE documents SET publish_status = 'archived', archived_at = now(), updated_at = now() \
              WHERE id = $1 AND publish_status = 'published'",
@@ -416,7 +446,6 @@ impl KnowledgeRepo for SqlxKnowledgeRepo {
                 .await
                 .map_err(map_db_error)?;
 
-        let _ = actor_id;
         Ok(match current {
             None => StateOutcome::NotFound,
             Some((publish,)) if publish == "archived" => StateOutcome::AlreadyInState,
@@ -428,21 +457,16 @@ impl KnowledgeRepo for SqlxKnowledgeRepo {
         let pool = pool_or_unavailable(&self.pool)?;
         let mut tx = pool.begin().await.map_err(map_db_error)?;
 
-        let job_id: Uuid = sqlx::query_scalar(
-            "INSERT INTO ingestion_jobs (document_id, status, max_attempts) \
-             VALUES ($1, 'queued', $2) RETURNING id",
-        )
-        .bind(document_id)
-        .bind(max_attempts)
-        .fetch_one(&mut *tx)
-        .await
-        .map_err(|err| {
-            if is_unique_violation(&err) {
-                RepoError::Conflict
-            } else {
-                map_db_error(err)
-            }
-        })?;
+        let exists: Option<(Uuid,)> = sqlx::query_as("SELECT id FROM documents WHERE id = $1")
+            .bind(document_id)
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(map_db_error)?;
+        if exists.is_none() {
+            return Err(RepoError::NotFound);
+        }
+
+        let job_id = insert_ingest_task(&mut tx, document_id, max_attempts).await?;
 
         sqlx::query(
             "UPDATE documents SET processing_status = 'uploaded', updated_at = now() WHERE id = $1",
@@ -455,6 +479,218 @@ impl KnowledgeRepo for SqlxKnowledgeRepo {
         tx.commit().await.map_err(map_db_error)?;
         Ok(job_id)
     }
+
+    async fn update_metadata(&self, input: &DocumentMetadataUpdate) -> RepoResult<StateOutcome> {
+        let pool = pool_or_unavailable(&self.pool)?;
+        let result = sqlx::query(
+            "UPDATE documents SET title = $2, category = $3, issuing_authority = $4, \
+                    document_no = $5, version_label = $6, effective_from = $7, effective_to = $8, \
+                    updated_at = now() \
+             WHERE id = $1",
+        )
+        .bind(input.document_id)
+        .bind(&input.title)
+        .bind(&input.category)
+        .bind(&input.issuing_authority)
+        .bind(input.document_no.as_deref())
+        .bind(input.version_label.as_deref())
+        .bind(input.effective_from)
+        .bind(input.effective_to)
+        .execute(pool)
+        .await;
+
+        match result {
+            Ok(done) if done.rows_affected() > 0 => Ok(StateOutcome::Applied),
+            Ok(_) => Ok(StateOutcome::NotFound),
+            Err(err) if is_unique_violation(&err) => Err(RepoError::Conflict),
+            Err(err) => Err(map_db_error(err)),
+        }
+    }
+
+    async fn delete_document(&self, document_id: Uuid) -> RepoResult<bool> {
+        let pool = pool_or_unavailable(&self.pool)?;
+        let mut tx = pool.begin().await.map_err(map_db_error)?;
+
+        sqlx::query("DELETE FROM document_chunks WHERE document_id = $1")
+            .bind(document_id)
+            .execute(&mut *tx)
+            .await
+            .map_err(map_db_error)?;
+        sqlx::query("DELETE FROM tasks WHERE type = 'knowledge_ingest' AND payload->>'document_id' = $1")
+            .bind(document_id.to_string())
+            .execute(&mut *tx)
+            .await
+            .map_err(map_db_error)?;
+        let done = sqlx::query("DELETE FROM documents WHERE id = $1")
+            .bind(document_id)
+            .execute(&mut *tx)
+            .await
+            .map_err(map_db_error)?;
+
+        tx.commit().await.map_err(map_db_error)?;
+        Ok(done.rows_affected() > 0)
+    }
+
+    async fn stats(&self) -> RepoResult<DocumentStats> {
+        let pool = pool_or_unavailable(&self.pool)?;
+        let counts: (i64, i64, i64, i64, i64, i64) = sqlx::query_as(
+            "SELECT COUNT(*), \
+                    COUNT(*) FILTER (WHERE processing_status = 'succeeded' AND publish_status = 'published'), \
+                    COUNT(*) FILTER (WHERE processing_status = 'succeeded' AND publish_status = 'pending_review'), \
+                    COUNT(*) FILTER (WHERE processing_status IN ('uploaded', 'processing')), \
+                    COUNT(*) FILTER (WHERE processing_status = 'failed'), \
+                    COUNT(*) FILTER (WHERE processing_status = 'succeeded' AND publish_status = 'archived') \
+             FROM documents",
+        )
+        .fetch_one(pool)
+        .await
+        .map_err(map_db_error)?;
+
+        let chunk_counts: (i64, i64) = sqlx::query_as(
+            "SELECT COUNT(*) FILTER (WHERE superseded_at IS NULL), \
+                    COUNT(*) FILTER (WHERE superseded_at IS NULL AND embedding IS NOT NULL) \
+             FROM document_chunks",
+        )
+        .fetch_one(pool)
+        .await
+        .map_err(map_db_error)?;
+
+        let rows: Vec<(String, i64, i64)> = sqlx::query_as(
+            "SELECT category, COUNT(*), \
+                    COUNT(*) FILTER (WHERE processing_status = 'succeeded' AND publish_status = 'published') \
+             FROM documents GROUP BY category ORDER BY COUNT(*) DESC, category",
+        )
+        .fetch_all(pool)
+        .await
+        .map_err(map_db_error)?;
+
+        Ok(DocumentStats {
+            total: counts.0,
+            published: counts.1,
+            pending_review: counts.2,
+            processing: counts.3,
+            failed: counts.4,
+            archived: counts.5,
+            chunk_total: chunk_counts.0,
+            embedded_chunk_total: chunk_counts.1,
+            by_category: rows
+                .into_iter()
+                .map(|(category, total, published)| CategoryCount {
+                    category,
+                    total,
+                    published,
+                })
+                .collect(),
+        })
+    }
+
+    async fn search_chunks(&self, filter: &RetrievalFilter) -> RepoResult<Vec<RetrievalHit>> {
+        let pool = pool_or_unavailable(&self.pool)?;
+        let categories = filter.categories.clone();
+
+        let rows = match filter.query_vec.as_ref() {
+            Some(vector) => {
+                let query_vec = Vector::from(vector.clone());
+                sqlx::query_as::<_, RetrievalHitRow>(
+                    "SELECT dc.id AS chunk_id, dc.document_id, d.title AS document_title, \
+                            d.category, d.source_type, dc.heading_path, \
+                            left(dc.content, 240) AS excerpt, \
+                            (1 - (dc.embedding <=> $1))::real AS score \
+                     FROM document_chunks dc \
+                     JOIN documents d ON d.id = dc.document_id \
+                     WHERE dc.superseded_at IS NULL AND dc.embedding IS NOT NULL \
+                       AND ($2 OR d.publish_status = 'published') \
+                       AND (cardinality($3::text[]) = 0 OR d.category = ANY($3)) \
+                     ORDER BY dc.embedding <=> $1 LIMIT $4",
+                )
+                .bind(query_vec)
+                .bind(filter.include_unpublished)
+                .bind(&categories)
+                .bind(filter.limit)
+                .fetch_all(pool)
+                .await
+            }
+            None => {
+                // 中文无分词器：4 字滑窗 + word_similarity 做召回（见 application::keyword_windows）。
+                let keyword = filter.keyword.clone().unwrap_or_default();
+                let windows = filter.keywords.clone();
+                sqlx::query_as::<_, RetrievalHitRow>(
+                    "SELECT dc.id AS chunk_id, dc.document_id, d.title AS document_title, \
+                            d.category, d.source_type, dc.heading_path, \
+                            left(dc.content, 240) AS excerpt, \
+                            GREATEST( \
+                                COALESCE((SELECT MAX(word_similarity(w, dc.content)) \
+                                          FROM unnest($5::text[]) AS w), 0), \
+                                COALESCE((SELECT MAX(word_similarity(w, d.title)) \
+                                          FROM unnest($5::text[]) AS w), 0) * 0.9, \
+                                similarity($1, d.title) \
+                            )::real AS score \
+                     FROM document_chunks dc \
+                     JOIN documents d ON d.id = dc.document_id \
+                     WHERE dc.superseded_at IS NULL \
+                       AND ($2 OR d.publish_status = 'published') \
+                       AND (cardinality($3::text[]) = 0 OR d.category = ANY($3)) \
+                       AND (EXISTS (SELECT 1 FROM unnest($5::text[]) AS w \
+                                    WHERE word_similarity(w, dc.content) > 0.5) \
+                            OR EXISTS (SELECT 1 FROM unnest($5::text[]) AS w \
+                                       WHERE word_similarity(w, d.title) > 0.5) \
+                            OR dc.content ILIKE ('%' || $1 || '%') \
+                            OR d.title ILIKE ('%' || $1 || '%') \
+                            OR d.title % $1) \
+                     ORDER BY score DESC, dc.chunk_index LIMIT $4",
+                )
+                .bind(keyword)
+                .bind(filter.include_unpublished)
+                .bind(&categories)
+                .bind(filter.limit)
+                .bind(&windows)
+                .fetch_all(pool)
+                .await
+            }
+        };
+
+        let rows = rows.map_err(map_db_error)?;
+        Ok(rows.into_iter().map(RetrievalHitRow::into_hit).collect())
+    }
+
+    async fn count_embedded_chunks(&self) -> RepoResult<i64> {
+        let pool = pool_or_unavailable(&self.pool)?;
+        sqlx::query_scalar(
+            "SELECT COUNT(*) FROM document_chunks \
+             WHERE superseded_at IS NULL AND embedding IS NOT NULL",
+        )
+        .fetch_one(pool)
+        .await
+        .map_err(map_db_error)
+    }
+}
+
+/// 插入入库任务：`idempotency_key` 保证同一文档同时只有一个进行中任务。
+async fn insert_ingest_task(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    document_id: Uuid,
+    max_attempts: i32,
+) -> RepoResult<Uuid> {
+    let payload = serde_json::json!({
+        "document_id": document_id.to_string(),
+        "max_attempts": max_attempts,
+    });
+
+    sqlx::query_scalar(
+        "INSERT INTO tasks (type, payload, status, idempotency_key) \
+         VALUES ('knowledge_ingest', $1, 'pending', 'ingest:' || $2) RETURNING id",
+    )
+    .bind(payload)
+    .bind(document_id.to_string())
+    .fetch_one(&mut **tx)
+    .await
+    .map_err(|err| {
+        if is_unique_violation(&err) {
+            RepoError::Conflict
+        } else {
+            map_db_error(err)
+        }
+    })
 }
 
 #[derive(sqlx::FromRow)]
@@ -496,7 +732,29 @@ impl JobRow {
     }
 }
 
-#[allow(dead_code)]
-fn _assert_document_columns_used() {
-    let _ = DOCUMENT_COLUMNS;
+#[derive(sqlx::FromRow)]
+struct RetrievalHitRow {
+    chunk_id: Uuid,
+    document_id: Uuid,
+    document_title: String,
+    category: String,
+    source_type: String,
+    heading_path: Option<String>,
+    excerpt: String,
+    score: f32,
+}
+
+impl RetrievalHitRow {
+    fn into_hit(self) -> RetrievalHit {
+        RetrievalHit {
+            chunk_id: self.chunk_id,
+            document_id: self.document_id,
+            document_title: self.document_title,
+            category: self.category,
+            source_type: self.source_type,
+            heading_path: self.heading_path,
+            excerpt: self.excerpt,
+            score: self.score,
+        }
+    }
 }

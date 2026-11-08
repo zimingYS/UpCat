@@ -107,8 +107,11 @@ impl IngestionService {
             .map_err(repo_failure)?
             .ok_or_else(|| IngestionFailure::new("INTERNAL_ERROR", "文档不存在", false))?;
 
+        // 未配置 Embedding 时降级为"只切分不向量化"：语料可检索（关键词模式），
+        // 配置好模型后点"重新入库"即可补齐向量。
+        let embedding_ready = !self.embedding.model_id().trim().is_empty();
         let dimensions = self.embedding.dimensions();
-        if dimensions != PROCESSING_DIMENSIONS {
+        if embedding_ready && dimensions != PROCESSING_DIMENSIONS {
             return Err(IngestionFailure::new(
                 "EMBEDDING_DIMENSION_MISMATCH",
                 "Embedding 维度与向量列维度不一致",
@@ -143,49 +146,64 @@ impl IngestionService {
         }
         self.heartbeat(job).await?;
 
-        self.stage(job, JobStage::Embedding).await?;
-        if self.embedding.model_id().trim().is_empty() {
-            return Err(IngestionFailure::new(
-                "MODEL_NOT_CONFIGURED",
-                "未配置 Embedding 模型",
-                false,
-            ));
-        }
-
-        let texts: Vec<String> = drafts.iter().map(|draft| draft.content.clone()).collect();
-        let vectors = self
-            .embedding
-            .embed(&texts)
-            .await
-            .map_err(provider_failure)?;
-        if vectors.len() != drafts.len() {
-            return Err(IngestionFailure::new(
-                "MODEL_PROVIDER_ERROR",
-                "Embedding 返回条数与片段数不一致",
-                false,
-            ));
-        }
-
-        let mut chunks = Vec::with_capacity(drafts.len());
-        for (draft, vector) in drafts.into_iter().zip(vectors) {
-            if vector.len() != dimensions {
+        let chunks = if embedding_ready {
+            self.stage(job, JobStage::Embedding).await?;
+            let texts: Vec<String> = drafts.iter().map(|draft| draft.content.clone()).collect();
+            let vectors = self
+                .embedding
+                .embed(&texts)
+                .await
+                .map_err(provider_failure)?;
+            if vectors.len() != drafts.len() {
                 return Err(IngestionFailure::new(
-                    "EMBEDDING_DIMENSION_MISMATCH",
-                    "Embedding 返回维度与配置不一致",
+                    "MODEL_PROVIDER_ERROR",
+                    "Embedding 返回条数与片段数不一致",
                     false,
                 ));
             }
-            chunks.push(NewChunk {
-                chunk_index: draft.chunk_index,
-                content: draft.content,
-                heading_path: draft.heading_path,
-                article_no: draft.article_no,
-                page_no: draft.page_no,
-                embedding: vector,
-                embedding_model: self.embedding.model_id().to_string(),
-                embedding_dimensions: dimensions as i32,
-            });
-        }
+
+            let mut chunks = Vec::with_capacity(drafts.len());
+            for (draft, vector) in drafts.into_iter().zip(vectors) {
+                if vector.len() != dimensions {
+                    return Err(IngestionFailure::new(
+                        "EMBEDDING_DIMENSION_MISMATCH",
+                        "Embedding 返回维度与配置不一致",
+                        false,
+                    ));
+                }
+                chunks.push(NewChunk {
+                    chunk_index: draft.chunk_index,
+                    content: draft.content,
+                    heading_path: draft.heading_path,
+                    article_no: draft.article_no,
+                    page_no: draft.page_no,
+                    embedding: Some(vector),
+                    embedding_model: Some(self.embedding.model_id().to_string()),
+                    embedding_dimensions: Some(dimensions as i32),
+                });
+            }
+            chunks
+        } else {
+            tracing::info!(
+                job_id = %job.id,
+                document_id = %document.id,
+                chunks = drafts.len(),
+                "未配置 Embedding 模型，本次仅切分入库（检索走关键词兜底）"
+            );
+            drafts
+                .into_iter()
+                .map(|draft| NewChunk {
+                    chunk_index: draft.chunk_index,
+                    content: draft.content,
+                    heading_path: draft.heading_path,
+                    article_no: draft.article_no,
+                    page_no: draft.page_no,
+                    embedding: None,
+                    embedding_model: None,
+                    embedding_dimensions: None,
+                })
+                .collect()
+        };
 
         self.stage(job, JobStage::Finalizing).await?;
         self.jobs

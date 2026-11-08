@@ -29,7 +29,7 @@
         </div>
       </div>
       <div class="head-actions">
-        <button type="button" class="ghost" @click="router.back()">
+        <button type="button" class="ghost" @click="goBack">
           <el-icon><ArrowLeft /></el-icon>{{ $t("views.schools.back") }}
         </button>
         <button
@@ -125,6 +125,15 @@ const userStore = useUserStore();
 
 const isStudent = computed(() => (userStore.roles || []).includes("student"));
 const schoolId = computed(() => route.params.id as string);
+
+/** 本端院校列表：按 URL 前缀判断，教师端详情返回时不落到学生端 */
+const listPath = computed(() => (route.path.startsWith("/teacher") ? "/teacher/schools" : "/schools"));
+
+const goBack = () => {
+  const from = (window.history.state as { back?: string } | null)?.back;
+  if (typeof from === "string" && from && from !== route.fullPath) router.back();
+  else void router.push(listPath.value);
+};
 
 const levelLabel = (level: string) => {
   if (level === "985" || level === "211") return level;

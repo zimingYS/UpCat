@@ -206,7 +206,7 @@
 
 <script setup lang="ts">
 import { ref, computed, onMounted } from "vue";
-import { useRouter } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 import { useI18n } from "vue-i18n";
 import { Search, Star, Location } from "@element-plus/icons-vue";
 import { institutionApi, type InstitutionSummary } from "@/api/school.ts";
@@ -214,6 +214,7 @@ import { tagApi } from "@/api/tag.ts";
 import useUserStore from "@/stores/modules/user.ts";
 
 const router = useRouter();
+const route = useRoute();
 const { t } = useI18n();
 const userStore = useUserStore();
 
@@ -237,25 +238,27 @@ const activeRecTag = ref<RecTag>("stable");
 
 const regions = ["北京", "上海", "杭州", "南京", "武汉", "成都", "西安", "广州"];
 
-/** 类型页签由后端标签字典驱动（管理端可维护），加载失败时退化为仅「全部」 */
+/** 类型页签与层级页签由后端标签字典驱动（管理端可维护），加载失败时退化为仅「全部」 */
 const tagTabs = ref<{ key: string; label: string }[]>([]);
+const levelTags = ref<{ slug: string; name: string }[]>([]);
 const fetchTagTabs = async () => {
   try {
-    const list = await tagApi.list(false);
-    tagTabs.value = list.map((tg) => ({ key: tg.slug, label: tg.name }));
+    const [instTags, lvTags] = await Promise.all([
+      tagApi.list(false, "institution_tag"),
+      tagApi.list(false, "level")
+    ]);
+    tagTabs.value = instTags.map((tg) => ({ key: tg.slug, label: tg.name }));
+    levelTags.value = lvTags.map((tg) => ({ slug: tg.slug, name: tg.name }));
   } catch (e) {
     console.error("标签加载失败", e);
     tagTabs.value = [];
+    levelTags.value = [];
   }
 };
 
 const levels = computed(() => [
   { key: "all", label: t("views.portal.schools.level.all"), count: null as number | null },
-  { key: "985", label: t("views.portal.schools.level.l985"), count: countByLevel("985") },
-  { key: "211", label: t("views.portal.schools.level.l211"), count: countByLevel("211") },
-  { key: "double_first_class", label: t("views.portal.schools.level.doubleFirst"), count: countByLevel("double_first_class") },
-  { key: "undergraduate", label: t("views.portal.schools.level.nonDouble"), count: countByLevel("undergraduate") },
-  { key: "overseas", label: t("views.portal.schools.level.overseas"), count: countByLevel("overseas") }
+  ...levelTags.value.map((lv) => ({ key: lv.slug, label: lv.name, count: countByLevel(lv.slug) }))
 ]);
 
 const types = computed(() => [
@@ -407,7 +410,9 @@ const toggleFav = async (s: InstitutionSummary) => {
   }
 };
 
-const goDetail = (id: string) => router.push(`/schools/${id}`);
+/** 按当前所在端拼详情路径：教师端复用本页时不跳出 /teacher 布局 */
+const endpoint = () => (route.path.startsWith("/teacher") ? "/teacher" : route.path.startsWith("/admin") ? "/admin" : "");
+const goDetail = (id: string) => router.push(`${endpoint()}/schools/${id}`);
 
 onMounted(() => {
   fetchTagTabs();

@@ -549,12 +549,69 @@ export default {
         title: "职位广场",
         subtitle: "共 {n} 个在招职位，按匹配度优先推荐",
         search: "搜索职位 / 公司 / 技能",
-        match: "匹配",
+
         apply: "投递",
         applied: "已投递「{title}」",
         filter: { city: "城市", allCity: "全部城市" },
-        sort: { match: "按匹配度", salary: "按薪资", newest: "最新发布" },
-        cat: { all: "全部", backend: "后端", frontend: "前端", algo: "算法", data: "数据", test: "测试", devops: "运维", pm: "产品" }
+        facets: {
+          filter: "筛选",
+          category: "岗位类目",
+          allCategory: "全部类目",
+          city: "工作城市",
+          allCity: "全部城市",
+          salary: "月薪范围",
+          salaryAny: "薪资不限",
+          type: "职位类型",
+          typeAny: "全部类型",
+          totalTitle: "共 {n} 个在招职位"
+        },
+        daysLeft: "剩 {n} 天",
+        sort: { match: "按匹配度", salary: "薪资最高", newest: "最新发布", hot: "热度优先" },
+        cat: { all: "全部", backend: "后端", frontend: "前端", algo: "算法", data: "数据", test: "测试", devops: "运维", pm: "产品" },
+        match: { high: "高匹配", mid: "中匹配", low: "待提升" },
+        detail: {
+          back: "返回职位广场",
+          favorited: "已收藏",
+          favorite: "收藏",
+          applied: "已投递",
+          hire: "招{n}人",
+          desc: "职位描述",
+          work: "工作内容",
+          require: "任职条件",
+          skillRequire: "技能要求",
+          process: "招聘流程",
+          growth: "协作与成长",
+          matchTitle: "岗位匹配度",
+          matchHigh: "匹配度高，建议投递",
+          scoreUnit: "分",
+          skillHit: "技能命中",
+          majorMatch: "专业背景",
+          holland: "霍兰德",
+          mySkills: "已具备技能",
+          companyIntro: "公司简介",
+          otherJobs: "该公司其他在招职位",
+          noSkill: "暂无技能数据"
+        }
+      },
+      jobBoard: {
+        summary: "职位信息",
+        salary: "薪资",
+        degree: "学历",
+        type: "类型",
+        location: "地点",
+        category: "职位分类",
+        skills: "技能要求",
+        deadline: "截止日期",
+        publishedAt: "发布于",
+        longTerm: "长期有效",
+        any: "不限",
+        apply: "投递简历",
+        applyHint: "投递功能将随「我的简历」模块开放",
+        viewDetail: "查看详情",
+        empty: "暂无符合条件的职位",
+        notFound: "职位不存在或已下架",
+        noDesc: "暂无职位描述",
+        noSkills: "未填写技能要求"
       },
       resume: {
         title: "我的简历",
@@ -923,15 +980,131 @@ export default {
       },
       knowledgeManage: {
         title: "知识库管理",
-        subtitle: "智能体检索语料（RAG）的维护入口：文档保存后自动向量化，供升学就业问答引用",
-        add: "新增文档",
-        stats: { doc: "文档", vectorized: "已向量化", pending: "待生成" },
-        filter: { vectorStatus: "向量状态", search: "搜索标题 / 来源" },
-        status: { done: "已生成", pending: "待生成" },
-        table: { doc: "文档", category: "分类", source: "来源", words: "字数", vector: "向量", operation: "操作" },
-        op: { edit: "编辑", revector: "重新向量", delete: "删除" },
-        distribution: { title: "语料分布", coverage: "向量覆盖 {pct}% ({done}/{total})" },
-        test: { title: "检索测试", tip: "输入一个学生可能的问题，验证命中的语料", placeholder: "如：面试被问项目难点怎么回答", btn: "测试" }
+        subtitle: "智能体检索语料（RAG）：上传后自动解析切分入库，发布后进入问答召回池",
+        add: "上传语料",
+        empty: "暂无语料，先上传一份文件",
+        stats: {
+          doc: "文档",
+          published: "已发布",
+          chunk: "片段",
+          vectorized: "已向量化"
+        },
+        filter: {
+          status: "全部状态",
+          search: "搜索标题 / 文号 / 发文单位"
+        },
+        cat: {
+          all: "全部",
+          general: "综合",
+          resume: "简历指南",
+          employ: "就业政策",
+          postgrad: "考研政策",
+          interview: "面试题库",
+          abroad: "留学指南"
+        },
+        status: {
+          uploaded: "待处理",
+          processing: "处理中",
+          pending_review: "待发布",
+          published: "已发布",
+          failed: "失败",
+          archived: "已归档"
+        },
+        source: {
+          upload: "上传",
+          article: "文章同步"
+        },
+        table: {
+          doc: "文档",
+          category: "分类",
+          source: "来源",
+          words: "字数",
+          chunks: "片段",
+          status: "状态",
+          operation: "操作"
+        },
+        op: {
+          chunks: "片段",
+          publish: "发布",
+          archive: "归档",
+          more: "更多",
+          edit: "编辑",
+          reprocess: "重新入库",
+          delete: "删除",
+          published: "已发布，学生端可检索",
+          archived: "已归档",
+          requeued: "已重新排队入库",
+          deleted: "已删除"
+        },
+        confirm: {
+          delete: "删除后该文档的全部片段与文件将一并清除，且不可恢复，确认删除？",
+          archive: "归档后该文档将从学生端检索池撤下，确认归档？"
+        },
+        distribution: {
+          title: "语料分布",
+          total: "共 {n} 篇"
+        },
+        vector: {
+          title: "检索模式",
+          ready: "向量检索",
+          keyword: "关键词检索",
+          readyTip: "已有 {n} 个片段带向量，召回按余弦相似度排序",
+          keywordTip: "尚无向量，召回退化为标题/正文关键词匹配",
+          noKey: "未配置 Embedding 服务，配置后可点「重新入库」补向量",
+          model: "模型"
+        },
+        test: {
+          title: "检索测试",
+          tip: "输入学生可能问的问题，验证 RAG 召回的片段",
+          placeholder: "如：面试被问项目难点怎么回答",
+          btn: "测试",
+          mode: {
+            vector: "向量检索",
+            keyword: "关键词检索"
+          },
+          took: "{ms}ms",
+          empty: "没有命中片段，可调整问法或补充语料",
+          includeDraft: "含未发布"
+        },
+        upload: {
+          title: "上传语料",
+          file: "文件",
+          drag: "拖拽文件到此处，或点击选择",
+          tip: "支持 txt / md，单文件不超过 {size}（PDF 解析待接入）",
+          docTitle: "标题",
+          category: "分类",
+          authority: "发文单位",
+          docNo: "文号",
+          version: "版本",
+          range: "有效期",
+          from: "生效日期",
+          to: "失效日期",
+          submit: "上传并入库",
+          cancel: "取消",
+          required: "标题与发文单位必填",
+          needFile: "请先选择文件",
+          success: "已上传，后台正在切分入库"
+        },
+        edit: {
+          title: "编辑文档信息",
+          submit: "保存",
+          success: "已保存"
+        },
+        chunkDrawer: {
+          title: "文档片段",
+          tip: "共 {n} 段（切分粒度为文本块，标题与条款优先）",
+          embedded: "已向量化",
+          notEmbedded: "未向量化",
+          empty: "该文档暂无片段"
+        },
+        job: {
+          stage: {
+            parsing: "解析中",
+            chunking: "切分中",
+            embedding: "向量化中",
+            finalizing: "写入中"
+          }
+        }
       },
       settings: {
         title: "系统设置",
@@ -962,7 +1135,8 @@ export default {
         stats: { published: "已发布", reads: "累计阅读" },
         filter: { status: "全部状态", allStatus: "全部", search: "搜索文章标题/摘要" },
         status: { published: "已发布", draft: "草稿", offline: "已下架" },
-        table: { article: "文章", category: "分类", author: "作者", reads: "阅读量", status: "状态", publishTime: "发布时间", operation: "操作" },
+        cat: { all: "全部", employ: "就业政策", postgrad: "考研政策", abroad: "留学资讯", guide: "指导文章" },
+        table: { cover: "封面", article: "文章", category: "分类", author: "作者", reads: "阅读量", status: "状态", publishTime: "发布时间", operation: "操作" },
         op: { edit: "编辑", preview: "预览", more: "更多" }
       }
     },

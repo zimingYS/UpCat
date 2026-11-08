@@ -6,8 +6,8 @@ use uuid::Uuid;
 
 use crate::domain::auth::{Account, NewAccount, NewSession, Session};
 use crate::domain::knowledge::{
-    ChunkRecord, DetectedFileType, DocumentFilter, DocumentRecord, DocumentScope, JobRecord,
-    JobStage, ParsedDocument,
+    ChunkRecord, DetectedFileType, DocumentFilter, DocumentRecord, DocumentScope, DocumentStats,
+    JobRecord, JobStage, ParsedDocument, RetrievalHit,
 };
 use crate::domain::user::{Profile, RoleAssignment};
 
@@ -196,8 +196,9 @@ pub trait DocumentHasher: Send + Sync {
 #[derive(Debug, Clone)]
 pub struct NewDocument {
     pub school_id: Uuid,
-    pub campus_id: Option<Uuid>,
     pub title: String,
+    /// 语料分类 slug（见 `domain::knowledge::normalize_category`）。
+    pub category: String,
     pub document_no: Option<String>,
     pub issuing_authority: String,
     pub version_label: Option<String>,
@@ -219,7 +220,10 @@ pub struct CreatedDocument {
     pub job_id: Uuid,
 }
 
-/// 新建片段（含向量）。
+/// 新建片段。
+///
+/// 向量三元组同时为 `Some` 或同时为 `None`：未配置 Embedding 服务时先只切分不向量化，
+/// 检索走关键词兜底，之后可通过"重新入库"补向量。
 #[derive(Debug, Clone)]
 pub struct NewChunk {
     pub chunk_index: i32,
@@ -227,9 +231,9 @@ pub struct NewChunk {
     pub heading_path: Option<String>,
     pub article_no: Option<String>,
     pub page_no: Option<i32>,
-    pub embedding: Vec<f32>,
-    pub embedding_model: String,
-    pub embedding_dimensions: i32,
+    pub embedding: Option<Vec<f32>>,
+    pub embedding_model: Option<String>,
+    pub embedding_dimensions: Option<i32>,
 }
 
 /// 入库成功写入命令：软失效旧片段 + 插入新片段 + 任务成功（单事务）。
@@ -239,6 +243,44 @@ pub struct SucceededIngestion {
     pub document_id: Uuid,
     pub document_version: Option<String>,
     pub chunks: Vec<NewChunk>,
+}
+
+/// 文档 + 片段统计（列表页一次查询取回，避免 N+1）。
+#[derive(Debug, Clone)]
+pub struct DocumentWithStats {
+    pub document: DocumentRecord,
+    pub chunk_count: i64,
+    pub char_count: i64,
+    /// 已带向量的片段数（0 表示待向量化）。
+    pub embedded_count: i64,
+}
+
+/// 文档元数据更新命令（文件本体不可改，只改描述字段）。
+#[derive(Debug, Clone)]
+pub struct DocumentMetadataUpdate {
+    pub document_id: Uuid,
+    pub title: String,
+    pub category: String,
+    pub issuing_authority: String,
+    pub document_no: Option<String>,
+    pub version_label: Option<String>,
+    pub effective_from: Option<NaiveDate>,
+    pub effective_to: Option<NaiveDate>,
+}
+
+/// 片段检索过滤条件。
+///
+/// `query_vec = Some` 走向量检索（pgvector 余弦），`None` 走关键词兜底（trigram / ILIKE）。
+#[derive(Debug, Clone)]
+pub struct RetrievalFilter {
+    pub query_vec: Option<Vec<f32>>,
+    /// 原始查询串（ILIKE 全串匹配用）
+    pub keyword: Option<String>,
+    /// 查询串的滑窗候选词（中文无分词器的关键词召回兜底）
+    pub keywords: Vec<String>,
+    pub categories: Vec<String>,
+    pub include_unpublished: bool,
+    pub limit: i64,
 }
 
 /// 条件更新结果（发布/归档）。
@@ -282,7 +324,7 @@ pub trait KnowledgeRepo: Send + Sync {
         scope: &DocumentScope,
         filter: &DocumentFilter,
         page: Page,
-    ) -> RepoResult<PageResult<DocumentRecord>>;
+    ) -> RepoResult<PageResult<DocumentWithStats>>;
     async fn count_active_chunks(&self, document_id: Uuid) -> RepoResult<i64>;
     async fn list_chunks(&self, document_id: Uuid) -> RepoResult<Vec<ChunkRecord>>;
     async fn latest_job(&self, document_id: Uuid) -> RepoResult<Option<JobRecord>>;
@@ -290,6 +332,16 @@ pub trait KnowledgeRepo: Send + Sync {
     async fn apply_archive(&self, document_id: Uuid, actor_id: Uuid) -> RepoResult<StateOutcome>;
     /// 为文档创建新任务（进行中唯一）；冲突返回 `RepoError::Conflict`。
     async fn create_reprocess_job(&self, document_id: Uuid, max_attempts: i32) -> RepoResult<Uuid>;
+    /// 更新文档描述字段；文档不存在返回 `StateOutcome::NotFound`。
+    async fn update_metadata(&self, input: &DocumentMetadataUpdate) -> RepoResult<StateOutcome>;
+    /// 删除文档及其全部片段（物理删除，文件本体由用例另行清理）。
+    async fn delete_document(&self, document_id: Uuid) -> RepoResult<bool>;
+    /// 知识库看板统计（全库口径，权限由用例校验）。
+    async fn stats(&self) -> RepoResult<DocumentStats>;
+    /// 片段级检索。
+    async fn search_chunks(&self, filter: &RetrievalFilter) -> RepoResult<Vec<RetrievalHit>>;
+    /// 已带向量的有效片段总数。
+    async fn count_embedded_chunks(&self) -> RepoResult<i64>;
 }
 
 /// 入库任务仓储。

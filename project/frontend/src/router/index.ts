@@ -1,10 +1,40 @@
 import { createRouter, createWebHistory } from 'vue-router'
+import type { RouteLocationNormalized } from 'vue-router'
 import { getToken } from '@/utils/storage.ts'
 import useUserStore from '@/stores/modules/user.ts'
 import { LOGIN_URL, HOME_URL, REGISTER_URL, ROUTER_WHITE_LIST } from '@/config/index.ts'
 
 
 const blankPage = () => import('@/views/blank/index.vue')
+
+/**
+ * 各角色默认落地页：教师 / 管理员各自回本端，避免被送回学生端页面。
+ * （必须在 pinia 已安装后调用，因此写成函数而非常量。）
+ */
+const roleHome = () => {
+  const userStore = useUserStore()
+  if (userStore.isAdmin) return '/admin/dashboard'
+  if ((userStore.roles || []).includes('teacher')) return '/teacher/board'
+  return HOME_URL
+}
+
+/**
+ * 端归属：三个布局各自成端，账号只能在所属端内活动。
+ * 任何跨端跳转（含手改地址栏、旧书签、历史记录）都会被守卫送回本端首页。
+ */
+type Portal = 'student' | 'admin' | 'teacher'
+
+const portalOf = (to: RouteLocationNormalized): Portal | undefined =>
+  to.matched.map((record) => record.meta?.portal as Portal | undefined).find(Boolean)
+
+/** 当前账号能否进入该端：管理端仅 admin，教师端 teacher + admin，学生端仅 student */
+const canEnterPortal = (portal: Portal) => {
+  const userStore = useUserStore()
+  const roles = userStore.roles || []
+  if (portal === 'admin') return userStore.isAdmin
+  if (portal === 'teacher') return roles.includes('teacher') || userStore.isAdmin
+  return roles.includes('student')
+}
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -14,8 +44,7 @@ const router = createRouter({
       redirect: () => {
         const token = getToken()
         if (!token) return LOGIN_URL
-        const userStore = useUserStore()
-        return userStore.isAdmin ? '/admin/dashboard' : HOME_URL
+        return roleHome()
       }
     },
     {
@@ -34,6 +63,7 @@ const router = createRouter({
     {
       path: '/',
       component: () => import('@/layouts/Layout.vue'),
+      meta: { portal: 'student' },
       children: [
         {
           path: HOME_URL,
@@ -69,6 +99,12 @@ const router = createRouter({
           path: '/jobs',
           name: 'jobs',
           component: () => import('@/views/jobs/index.vue'),
+          meta: { title: 'menu.portal.side.jobs' }
+        },
+        {
+          path: '/jobs/:id',
+          name: 'jobDetail',
+          component: () => import('@/views/jobs/detail.vue'),
           meta: { title: 'menu.portal.side.jobs' }
         },
         {
@@ -126,6 +162,7 @@ const router = createRouter({
       path: '/admin',
       component: () => import('@/layouts/AdminLayout.vue'),
       redirect: '/admin/dashboard',
+      meta: { portal: 'admin' },
       children: [
         {
           path: 'dashboard',
@@ -148,7 +185,14 @@ const router = createRouter({
         {
           path: 'jobs',
           name: 'admin-jobs',
-          component: blankPage,
+          component: () => import('@/views/admin/JobsPage.vue'),
+          meta: { title: 'menu.admin.side.jobs', requireAdmin: true }
+        },
+        {
+          // 端内职位详情：复用学生端详情视图，但保留管理端布局与返回路径
+          path: 'jobs/:id',
+          name: 'admin-job-detail',
+          component: () => import('@/views/jobs/detail.vue'),
           meta: { title: 'menu.admin.side.jobs', requireAdmin: true }
         },
         {
@@ -206,6 +250,7 @@ const router = createRouter({
       path: '/teacher',
       component: () => import('@/layouts/TeacherLayout.vue'),
       redirect: '/teacher/board',
+      meta: { portal: 'teacher' },
       children: [
         {
           path: 'board',
@@ -223,6 +268,14 @@ const router = createRouter({
           path: 'jobs',
           name: 'teacher-jobs',
           component: () => import('@/views/teacher/jobs/index.vue'),
+          // requireAdmin 语义为「端内特权页」：guard 对 /teacher 前缀放行教师与管理员
+          meta: { title: 'menu.teacher.side.jobs', requireAdmin: true }
+        },
+        {
+          // 端内职位详情：复用学生端详情视图，不跳出教师端布局
+          path: 'jobs/:id',
+          name: 'teacher-job-detail',
+          component: () => import('@/views/jobs/detail.vue'),
           meta: { title: 'menu.teacher.side.jobs', requireAdmin: true }
         },
         {
@@ -230,6 +283,13 @@ const router = createRouter({
           name: 'teacher-schools',
           // 复用学生端院校库页面：教师只读浏览（收藏按钮仅对学生显示）
           component: () => import('@/views/schools/list.vue'),
+          meta: { title: 'menu.teacher.side.schools', requireAdmin: true }
+        },
+        {
+          // 端内院校详情：返回键回 /teacher/schools，不会再落到学生端
+          path: 'schools/:id',
+          name: 'teacher-school-detail',
+          component: () => import('@/views/schools/index.vue'),
           meta: { title: 'menu.teacher.side.schools', requireAdmin: true }
         },
         {
@@ -281,14 +341,19 @@ router.beforeEach((to, _from, next) => {
   if (ROUTER_WHITE_LIST.includes(to.path)) {
     // 已登录访问登录页 → 按角色跳工作台
     if (token && to.path === LOGIN_URL) {
-      const userStore = useUserStore()
-      return next(userStore.isAdmin ? '/admin/dashboard' : HOME_URL)
+      return next(roleHome())
     }
     return next()
   }
   // 需鉴权页面
   if (!token) {
-    return next({ path: LOGIN_URL, query: { redirect: to.fullPath } })
+    // replace：被拦截的页面不留在历史里，登录后按返回键不会回到登录前的学生端页面
+    return next({ path: LOGIN_URL, query: { redirect: to.fullPath }, replace: true })
+  }
+  // 端归属校验：先于页面权限，保证不会出现「教师打开学生端页面后无路可退」
+  const portal = portalOf(to)
+  if (portal && !canEnterPortal(portal)) {
+    return next(roleHome())
   }
   // 管理端/教师端权限校验：requireAdmin 标记需特权角色
   if (to.meta?.requireAdmin) {
@@ -296,15 +361,16 @@ router.beforeEach((to, _from, next) => {
     // /teacher/* 路由：teacher 或 admin 可访问；/admin/* 路由：仅 admin
     if (to.path.startsWith('/teacher')) {
       if (!userStore.roles.includes('teacher') && !userStore.isAdmin) {
-        return next(HOME_URL)
+        return next(roleHome())
       }
     } else if (!userStore.isAdmin) {
-      return next(HOME_URL)
+      // 教师误入 /admin/* → 回教师端首页（而不是学生端）
+      return next(roleHome())
     }
     // 细粒度角色校验：meta.roles 为空表示全部管理员可访问
     const allowedRoles = (to.meta.roles as string[]) || []
     if (allowedRoles.length > 0 && !allowedRoles.some(r => userStore.roles.includes(r))) {
-      return next('/admin/dashboard')
+      return next(roleHome())
     }
     return next()
   }

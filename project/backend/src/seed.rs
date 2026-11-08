@@ -74,6 +74,7 @@ pub async fn seed_demo(pool: &PgPool, hasher: &Argon2PasswordHasher) -> Result<S
 
     let tag_ids = seed_tags(&mut tx).await?;
     seed_institutions(&mut tx, student_id, &tag_ids).await?;
+    seed_knowledge_docs(&mut tx, school_id, _admin_id).await?;
 
     tx.commit().await.context("提交数据库事务失败")?;
 
@@ -119,6 +120,17 @@ const DEMO_TAGS: &[(&str, &str, &str, i32, &str)] = &[
     ("留学", "liuxue", "#E6A23C", 30, "海外及港澳院校申请方向"),
 ];
 
+/// 演示职位分类标签：(名称, slug, 颜色, 排序, 备注)
+const DEMO_JOB_CATEGORIES: &[(&str, &str, &str, i32, &str)] = &[
+    ("后端", "backend", "#409EFF", 10, "后端开发职位"),
+    ("前端", "frontend", "#67C23A", 20, "前端开发职位"),
+    ("算法", "algo", "#E6A23C", 30, "算法研究职位"),
+    ("数据", "data", "#F56C6C", 40, "数据分析职位"),
+    ("测试", "test", "#909399", 50, "测试开发职位"),
+    ("运维", "devops", "#9C27B0", 60, "运维开发职位"),
+    ("产品", "pm", "#00BCD4", 70, "产品经理职位"),
+];
+
 /// 写入演示标签，返回 slug → id 映射。
 async fn seed_tags(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
@@ -126,8 +138,8 @@ async fn seed_tags(
     let mut map = std::collections::HashMap::new();
     for (name, slug, color, sort, remark) in DEMO_TAGS {
         let inserted: Option<Uuid> = sqlx::query_scalar(
-            "INSERT INTO tags (name, slug, color, sort, remark) VALUES ($1, $2, $3, $4, $5)
-             ON CONFLICT (slug) DO NOTHING
+            "INSERT INTO tags (name, slug, kind, color, sort, remark) VALUES ($1, $2, 'institution_tag', $3, $4, $5)
+             ON CONFLICT (kind, slug) DO NOTHING
              RETURNING id",
         )
         .bind(name)
@@ -150,6 +162,22 @@ async fn seed_tags(
         };
         map.insert(*slug, id);
     }
+
+    for (name, slug, color, sort, remark) in DEMO_JOB_CATEGORIES {
+        sqlx::query(
+            "INSERT INTO tags (name, slug, kind, color, sort, remark) VALUES ($1, $2, 'job_category', $3, $4, $5)
+             ON CONFLICT (kind, slug) DO NOTHING",
+        )
+        .bind(name)
+        .bind(slug)
+        .bind(color)
+        .bind(sort)
+        .bind(remark)
+        .execute(&mut **tx)
+        .await
+        .with_context(|| format!("写入职位分类标签 {name} 失败"))?;
+    }
+
     Ok(map)
 }
 
@@ -565,5 +593,164 @@ async fn seed_institutions(
             .with_context(|| format!("写入演示收藏 {name} 失败"))?;
         }
     }
+    Ok(())
+}
+
+/// 演示语料：(标题, 分类 slug, 发文单位, 文号, 片段列表)
+///
+/// 片段手工按语义切好，模拟"解析 → 切分"结果；不写 `embedding`，
+/// 因此开箱即走关键词检索；配置 Embedding 后点"重新入库"即可补齐向量。
+const DEMO_DOCS: &[(&str, &str, &str, &str, &[&str])] = &[
+    (
+        "考研报名与网上确认操作指南",
+        "postgrad",
+        "研究生院",
+        "YJS-2026-01",
+        &[
+            "一、报名时间与入口\n预报名一般在 9 月下旬，正式报名为 10 月 5 日至 10 月 25 日，每天 9:00-22:00，入口为中国研究生招生信息网。逾期不再补报，也不得修改报名信息。",
+            "二、网上确认材料\n应届生需上传学生证或在读证明、身份证正反面；往届生需上传毕业证、学位证与工作或户籍证明。所有材料要求 JPG/PNG，单张不超过 5MB，模糊或遮挡会被退回重传。",
+            "三、常见退回原因\n照片背景非纯色、身份证边缘被裁切、学生证注册章缺失、报考点选择与户籍/学籍不符。退回后须在报考点规定时间内重新提交，错过即报名无效。",
+        ],
+    ),
+    (
+        "推免（保研）材料准备清单",
+        "postgrad",
+        "教务处",
+        "JW-2025-18",
+        &[
+            "一、核心材料\n成绩单（教务处盖章）、专业排名证明、英语四六级成绩单、科研与竞赛证明、个人陈述、两封副教授以上推荐信。部分院校要求提交本科培养方案对照表。",
+            "二、个人陈述写法\n结构建议：研究兴趣来源 → 已完成的科研训练 → 目标方向的理解 → 未来研究计划。避免写成简历复述，篇幅控制在 1500 字以内。",
+            "三、时间节点\n夏令营集中在 6-7 月，预推免为 9 月，系统填报在 9 月 28 日开放。拿到多个 offer 后须在规定时间内确认接收，一旦确认不可更改。",
+        ],
+    ),
+    (
+        "考研择校：把冲稳保建立在位次上",
+        "postgrad",
+        "学生发展中心",
+        "XS-2026-03",
+        &[
+            "一、用位次而不是分数比较\n不同年份试题难度不同，分数线会漂移，但招生位次相对稳定。建议取目标院校专业近三年录取最低位次的中位数作为基准。",
+            "二、冲稳保三档\n冲刺院校：位次比自身预估高 10%-20%；稳妥院校：与自身位次基本持平；保底院校：位次低于自身 20% 以上。三档各准备 2-3 所，避免只盯一所。",
+            "三、避开只看分数线的坑\n部分院校公布的是复试线而非录取线，且存在单科线、差额复试比例等隐性门槛，需要同时看招生人数与复试比例。",
+        ],
+    ),
+    (
+        "简历项目经历怎么写：STAR 法",
+        "resume",
+        "就业指导中心",
+        "JY-2026-06",
+        &[
+            "一、STAR 结构\nSituation（背景）→ Task（任务）→ Action（你做了什么）→ Result（结果）。校招简历每条经历控制在 3 行以内，重点写 Action 与 Result。",
+            "二、量化结果\n把“提升了系统性能”改成“把接口 P99 从 800ms 降到 120ms，支撑日均 20 万次调用”。没有精确数据时可用区间估计并说明口径。",
+            "三、常见问题\n只写职责不写结果、堆砌技术名词、项目描述与岗位无关。投递前按岗位 JD 调整关键词顺序，但不要编造未做过的内容。",
+        ],
+    ),
+    (
+        "秋招信息核验：识别收费陷阱",
+        "employ",
+        "就业指导中心",
+        "JY-2026-09",
+        &[
+            "一、三条红线\n任何以“培训费、押金、服装费、体检费”名义向学生收费的招聘均属违规；要求上交身份证原件、毕业证原件的需警惕；承诺“包过、包分配”的多为虚假宣传。",
+            "二、核验企业资质\n通过国家企业信用信息公示系统查询营业执照、经营状态与行政处罚；核对招聘邮箱域名是否与企业官网一致，警惕个人邮箱收简历。",
+            "三、遇到问题怎么办\n保留聊天记录、转账凭证与招聘页面截图，第一时间联系学校就业指导中心，并向当地人社部门或 12333 投诉举报。",
+        ],
+    ),
+    (
+        "面试被问项目难点怎么回答",
+        "interview",
+        "就业指导中心",
+        "JY-2026-12",
+        &[
+            "一、先讲清难点是什么\n把难点具体化为技术约束或协作约束，例如“并发写入导致数据不一致”“历史数据无法回滚”，而不是笼统地说“时间紧任务重”。",
+            "二、讲你的判断过程\n面试官更关心你怎么权衡：列出 2-3 个候选方案，说明取舍依据（改造成本、风险、可回滚性），再讲最终选择。",
+            "三、讲结果与复盘\n给出可验证的结果，并说明如果重做会怎么改。承认边界与不足比强行包装更加分。",
+        ],
+    ),
+    (
+        "留学申请文书：个人陈述开篇三法",
+        "abroad",
+        "国际交流处",
+        "GJ-2026-02",
+        &[
+            "一、场景切入\n用一个具体场景或细节开场，代替“从小我就热爱”式表述。场景要与申请方向相关，并能自然引出后续动机。",
+            "二、问题切入\n提出一个你真正想解决的问题，说明为什么现有方法不够，再讲你为这个问题做过什么准备。",
+            "三、避免的写法\n空泛的价值宣言、复制模板的成长故事、与项目无关的家庭叙事。整篇控制在 800-1000 词，每个段落只讲一件事。",
+        ],
+    ),
+];
+
+/// 写入演示语料（文档 + 已切分片段）。幂等：按 `storage_key` 判重。
+async fn seed_knowledge_docs(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    school_id: Uuid,
+    admin_id: Uuid,
+) -> Result<()> {
+    use sha2::{Digest, Sha256};
+
+    for (index, (title, category, authority, doc_no, chunks)) in DEMO_DOCS.iter().enumerate() {
+        let full_text = chunks.join("\n");
+        let file_hash = format!("{:x}", Sha256::digest(full_text.as_bytes()));
+        let storage_key = format!("documents/demo/{:02}.txt", index + 1);
+
+        let document_id: Option<Uuid> = sqlx::query_scalar(
+            "WITH ins AS ( \
+                 INSERT INTO documents \
+                 (school_id, title, category, source_type, document_no, issuing_authority, \
+                  original_file_name, storage_key, file_hash, mime_type, file_ext, size_bytes, \
+                  processing_status, publish_status, uploaded_by, published_at) \
+                 VALUES ($1, $2, $3, 'upload', $4, $5, $6, $7, $8, 'text/plain', 'txt', $9, \
+                         'succeeded', 'published', $10, now()) \
+                 ON CONFLICT DO NOTHING \
+                 RETURNING id \
+             ) \
+             SELECT id FROM ins \
+             UNION ALL SELECT id FROM documents WHERE storage_key = $7 \
+             LIMIT 1",
+        )
+        .bind(school_id)
+        .bind(*title)
+        .bind(*category)
+        .bind(*doc_no)
+        .bind(*authority)
+        .bind(format!("{:02}-{}.txt", index + 1, category))
+        .bind(&storage_key)
+        .bind(&file_hash)
+        .bind(full_text.chars().count() as i64)
+        .bind(admin_id)
+        .fetch_optional(&mut **tx)
+        .await
+        .with_context(|| format!("写入演示语料 {title} 失败"))?;
+
+        let Some(document_id) = document_id else {
+            continue;
+        };
+
+        let existing: i64 =
+            sqlx::query_scalar("SELECT COUNT(*) FROM document_chunks WHERE document_id = $1")
+                .bind(document_id)
+                .fetch_one(&mut **tx)
+                .await
+                .with_context(|| format!("统计演示语料片段 {title} 失败"))?;
+        if existing > 0 {
+            continue;
+        }
+
+        for (chunk_index, content) in chunks.iter().enumerate() {
+            sqlx::query(
+                "INSERT INTO document_chunks \
+                 (document_id, chunk_index, content, heading_path) \
+                 VALUES ($1, $2, $3, $4)",
+            )
+            .bind(document_id)
+            .bind(chunk_index as i32)
+            .bind(*content)
+            .bind(content.split('\n').next().unwrap_or(""))
+            .execute(&mut **tx)
+            .await
+            .with_context(|| format!("写入演示语料片段 {title}#{chunk_index} 失败"))?;
+        }
+    }
+
     Ok(())
 }

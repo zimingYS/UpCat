@@ -28,7 +28,8 @@ use crate::state::AppState;
 pub struct DocumentListQuery {
     pub status: Option<String>,
     pub school_id: Option<String>,
-    pub campus_id: Option<String>,
+    /// 语料分类 slug（general/resume/employ/postgrad/interview/abroad…）
+    pub category: Option<String>,
     pub keyword: Option<String>,
     pub effective_date: Option<String>,
     pub page: Option<u32>,
@@ -52,13 +53,19 @@ pub struct JobDto {
 pub struct DocumentDto {
     pub id: Uuid,
     pub title: String,
+    pub category: String,
+    /// 语料来源：upload（上传）/ article（文章同步）
+    pub source_type: String,
     pub document_no: Option<String>,
     pub issuing_authority: String,
     pub school_id: Uuid,
-    pub campus_id: Option<Uuid>,
     pub version_label: Option<String>,
     pub status: String,
     pub chunk_count: i64,
+    pub char_count: i64,
+    /// 已向量化片段数（0 且 chunk_count>0 表示待向量化）
+    pub embedded_count: i64,
+    pub original_file_name: String,
     pub file_type: String,
     pub file_size: i64,
     pub effective_from: Option<NaiveDate>,
@@ -125,6 +132,76 @@ pub struct StatusViewDto {
     pub archived_at: Option<DateTime<Utc>>,
 }
 
+/// 更新文档描述字段的请求体（标题/发文单位/分类必填，其余可空）。
+#[derive(Debug, Deserialize)]
+pub struct DocumentUpdateBody {
+    pub title: String,
+    pub category: String,
+    pub issuing_authority: String,
+    pub document_no: Option<String>,
+    pub version_label: Option<String>,
+    pub effective_from: Option<String>,
+    pub effective_to: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct CategoryCountDto {
+    pub category: String,
+    pub total: i64,
+    pub published: i64,
+}
+
+#[derive(Debug, Serialize)]
+pub struct DocumentStatsDto {
+    pub total: i64,
+    pub published: i64,
+    pub pending_review: i64,
+    pub processing: i64,
+    pub failed: i64,
+    pub archived: i64,
+    pub chunk_total: i64,
+    pub embedded_chunk_total: i64,
+    /// 是否存在向量（true 时检索走向量，否则关键词兜底）
+    pub vector_ready: bool,
+    /// 是否配置了 Embedding 服务（未配置时"重新入库"只切分不向量化）
+    pub embedding_configured: bool,
+    pub embedding_model: String,
+    pub by_category: Vec<CategoryCountDto>,
+}
+
+/// 检索测试请求体。
+#[derive(Debug, Deserialize)]
+pub struct RetrievalTestBody {
+    pub query: String,
+    #[serde(default)]
+    pub limit: Option<usize>,
+    #[serde(default)]
+    pub categories: Vec<String>,
+    #[serde(default)]
+    pub include_unpublished: bool,
+}
+
+#[derive(Debug, Serialize)]
+pub struct RetrievalHitDto {
+    pub chunk_id: Uuid,
+    pub document_id: Uuid,
+    pub document_title: String,
+    pub category: String,
+    pub source_type: String,
+    pub heading_path: Option<String>,
+    pub excerpt: String,
+    pub score: f32,
+}
+
+#[derive(Debug, Serialize)]
+pub struct RetrievalTestDto {
+    /// vector / keyword
+    pub mode: String,
+    pub took_ms: u64,
+    pub vector_ready: bool,
+    pub hits: Vec<RetrievalHitDto>,
+}
+
 /// `POST /api/v1/admin/documents` 上传（multipart）。
 pub async fn upload_document(
     State(state): State<AppState>,
@@ -183,8 +260,8 @@ pub async fn upload_document(
 
     let input = UploadInput {
         school_id: required_uuid(&meta, "school_id", &request_id)?,
-        campus_id: optional_uuid(&meta, "campus_id", &request_id)?,
         title: required_text(&meta, "title", &request_id)?,
+        category: meta.get("category").cloned().unwrap_or_default(),
         issuing_authority: required_text(&meta, "issuing_authority", &request_id)?,
         document_no: optional_text(&meta, "document_no"),
         version_label: optional_text(&meta, "version_label"),
@@ -236,15 +313,7 @@ pub async fn list_documents(
             })
             .transpose()
             .map_err(|err| err.into_api(request_id.clone()))?,
-        campus_id: query
-            .campus_id
-            .as_deref()
-            .map(|value| {
-                Uuid::parse_str(value)
-                    .map_err(|_| validation_field("campus_id", "必须是合法的 UUID"))
-            })
-            .transpose()
-            .map_err(|err| err.into_api(request_id.clone()))?,
+        category: query.category.filter(|value| !value.trim().is_empty()),
         keyword: query.keyword.filter(|value| !value.trim().is_empty()),
         effective_date: query
             .effective_date
@@ -388,9 +457,162 @@ pub async fn archive_document(
     )))
 }
 
-/// `DELETE /api/v1/admin/documents/{document_id}` 本轮不实现：显式返回统一 404。
-pub async fn delete_not_implemented(Extension(request_id): Extension<RequestId>) -> ApiError {
-    AppError::not_found("接口不存在").into_api(request_id)
+/// `PUT /api/v1/admin/documents/{document_id}` 更新描述字段（文件与片段不变）。
+pub async fn update_document(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    context: AuthContext,
+    Path(document_id): Path<String>,
+    Json(body): Json<DocumentUpdateBody>,
+) -> Result<Json<ApiResponse<DocumentDetailDto>>, ApiError> {
+    let document_id = parse_document_id(&document_id, &request_id)?;
+    state
+        .knowledge
+        .update_metadata(
+            document_id,
+            body.title,
+            body.category,
+            body.issuing_authority,
+            body.document_no,
+            body.version_label,
+            parse_optional_date(body.effective_from.as_deref(), &request_id)?,
+            parse_optional_date(body.effective_to.as_deref(), &request_id)?,
+            &context.user,
+            Some(request_id.as_str().to_string()),
+        )
+        .await
+        .map_err(|err| err.into_api(request_id.clone()))?;
+
+    let detail = state
+        .knowledge
+        .detail(document_id, &context.user)
+        .await
+        .map_err(|err| err.into_api(request_id.clone()))?;
+
+    Ok(Json(ApiResponse::ok(
+        to_detail_dto(detail),
+        &request_id,
+        "保存成功",
+    )))
+}
+
+/// `DELETE /api/v1/admin/documents/{document_id}`
+pub async fn delete_document(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    context: AuthContext,
+    Path(document_id): Path<String>,
+) -> Result<Json<ApiResponse<serde_json::Value>>, ApiError> {
+    let document_id = parse_document_id(&document_id, &request_id)?;
+    state
+        .knowledge
+        .delete(
+            document_id,
+            &context.user,
+            Some(request_id.as_str().to_string()),
+        )
+        .await
+        .map_err(|err| err.into_api(request_id.clone()))?;
+
+    Ok(Json(ApiResponse::ok(
+        serde_json::json!({ "deleted": true }),
+        &request_id,
+        "已删除",
+    )))
+}
+
+/// `GET /api/v1/admin/documents/stats` 看板统计。
+pub async fn document_stats(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    context: AuthContext,
+) -> Result<Json<ApiResponse<DocumentStatsDto>>, ApiError> {
+    let stats = state
+        .knowledge
+        .stats(&context.user)
+        .await
+        .map_err(|err| err.into_api(request_id.clone()))?;
+
+    let embedding_configured = !state.config.ai_embedding_model.trim().is_empty()
+        && !state.config.ai_api_key.trim().is_empty();
+
+    Ok(Json(ApiResponse::ok(
+        DocumentStatsDto {
+            total: stats.total,
+            published: stats.published,
+            pending_review: stats.pending_review,
+            processing: stats.processing,
+            failed: stats.failed,
+            archived: stats.archived,
+            chunk_total: stats.chunk_total,
+            embedded_chunk_total: stats.embedded_chunk_total,
+            vector_ready: stats.embedded_chunk_total > 0,
+            embedding_configured,
+            embedding_model: if embedding_configured {
+                state.config.ai_embedding_model.clone()
+            } else {
+                String::new()
+            },
+            by_category: stats
+                .by_category
+                .into_iter()
+                .map(|item| CategoryCountDto {
+                    category: item.category,
+                    total: item.total,
+                    published: item.published,
+                })
+                .collect(),
+        },
+        &request_id,
+        "请求成功",
+    )))
+}
+
+/// `POST /api/v1/admin/documents/search` 检索测试（RAG 召回验证）。
+pub async fn search_documents(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    context: AuthContext,
+    Json(body): Json<RetrievalTestBody>,
+) -> Result<Json<ApiResponse<RetrievalTestDto>>, ApiError> {
+    let limit = body.limit.unwrap_or(8);
+    let outcome = state
+        .knowledge
+        .search(
+            crate::domain::knowledge::RetrievalQuery {
+                text: body.query,
+                limit,
+                categories: body.categories,
+                include_unpublished: body.include_unpublished,
+            },
+            &context.user,
+        )
+        .await
+        .map_err(|err| err.into_api(request_id.clone()))?;
+
+    Ok(Json(ApiResponse::ok(
+        RetrievalTestDto {
+            mode: outcome.mode.as_str().to_string(),
+            took_ms: outcome.took_ms,
+            vector_ready: outcome.vector_ready,
+            hits: outcome
+                .hits
+                .into_iter()
+                .map(|hit| RetrievalHitDto {
+                    chunk_id: hit.chunk_id,
+                    document_id: hit.document_id,
+                    document_title: hit.document_title,
+                    category: hit.category,
+                    source_type: hit.source_type,
+                    heading_path: hit.heading_path,
+                    excerpt: hit.excerpt,
+                    score: hit.score,
+                })
+                .collect(),
+        },
+        &request_id,
+        "请求成功",
+    )))
 }
 
 /// 前置校验：路径 UUID / `status` 枚举 / 分页边界 / 日期格式；非法参数在鉴权前 400。
@@ -398,6 +620,8 @@ pub fn validate_document_parts(path: &str, query: Option<&str>) -> Result<(), Ap
     let segments: Vec<&str> = path.trim_matches('/').split('/').collect();
     if let Some(index) = segments.iter().position(|segment| *segment == "documents")
         && let Some(candidate) = segments.get(index + 1)
+        // `stats` / `search` 是保留字路由，不按 UUID 校验。
+        && !matches!(*candidate, "stats" | "search")
     {
         Uuid::parse_str(candidate)
             .map_err(|_| validation_field("document_id", "必须是合法的 UUID"))?;
@@ -432,9 +656,14 @@ pub fn validate_document_parts(path: &str, query: Option<&str>) -> Result<(), Ap
                     return Err(validation_field("page_size", "必须在 1..=100"));
                 }
             }
-            "school_id" | "campus_id" => {
+            "school_id" => {
                 Uuid::parse_str(value)
                     .map_err(|_| validation_field("school_id", "必须是合法的 UUID"))?;
+            }
+            "category" => {
+                if value.chars().count() > 32 {
+                    return Err(validation_field("category", "不得超过 32 字符"));
+                }
             }
             "effective_date" => {
                 NaiveDate::parse_from_str(value, "%Y-%m-%d")
@@ -470,29 +699,48 @@ fn to_upload_dto(accepted: UploadAccepted) -> UploadAcceptedDto {
 
 fn to_list_item_dto(item: DocumentSummary) -> DocumentListItemDto {
     DocumentListItemDto {
-        document: to_document_dto(&item.document, item.chunk_count),
+        document: to_document_dto(
+            &item.document,
+            item.chunk_count,
+            item.char_count,
+            item.embedded_count,
+        ),
         job: item.job.as_ref().map(to_job_dto),
     }
 }
 
 fn to_detail_dto(detail: DocumentDetail) -> DocumentDetailDto {
     DocumentDetailDto {
-        document: to_document_dto(&detail.document, detail.chunk_count),
+        document: to_document_dto(
+            &detail.document,
+            detail.chunk_count,
+            detail.char_count,
+            detail.embedded_count,
+        ),
         job: detail.job.as_ref().map(to_job_dto),
     }
 }
 
-fn to_document_dto(document: &DocumentRecord, chunk_count: i64) -> DocumentDto {
+fn to_document_dto(
+    document: &DocumentRecord,
+    chunk_count: i64,
+    char_count: i64,
+    embedded_count: i64,
+) -> DocumentDto {
     DocumentDto {
         id: document.id,
         title: document.title.clone(),
+        category: document.category.clone(),
+        source_type: document.source_type.clone(),
         document_no: document.document_no.clone(),
         issuing_authority: document.issuing_authority.clone(),
         school_id: document.school_id,
-        campus_id: document.campus_id,
         version_label: document.version_label.clone(),
         status: document.display_status().as_str().to_string(),
         chunk_count,
+        char_count,
+        embedded_count,
+        original_file_name: document.original_file_name.clone(),
         file_type: document.file_ext.clone(),
         file_size: document.size_bytes,
         effective_from: document.effective_from,
@@ -524,7 +772,8 @@ fn to_chunk_dto(chunk: ChunkRecord) -> ChunkDto {
         heading_path: chunk.heading_path,
         article_no: chunk.article_no,
         page_no: chunk.page_no,
-        excerpt: excerpt(&chunk.content, 120),
+        // 片段列表用于人工校验切分质量，给足上下文（240 字 + 省略号）。
+        excerpt: excerpt(&chunk.content, 240),
         embedding_model: chunk.embedding_model,
         embedding_dimensions: chunk.embedding_dimensions,
     }
@@ -603,19 +852,6 @@ fn required_uuid(
         .map_err(|_| validation_field(key, "必须是合法的 UUID").into_api(request_id.clone()))
 }
 
-fn optional_uuid(
-    meta: &std::collections::HashMap<String, String>,
-    key: &'static str,
-    request_id: &RequestId,
-) -> Result<Option<Uuid>, ApiError> {
-    match optional_text(meta, key) {
-        None => Ok(None),
-        Some(raw) => Uuid::parse_str(&raw)
-            .map(Some)
-            .map_err(|_| validation_field(key, "必须是合法的 UUID").into_api(request_id.clone())),
-    }
-}
-
 fn optional_date(
     meta: &std::collections::HashMap<String, String>,
     key: &'static str,
@@ -626,6 +862,18 @@ fn optional_date(
         Some(raw) => NaiveDate::parse_from_str(&raw, "%Y-%m-%d")
             .map(Some)
             .map_err(|_| validation_field(key, "必须是 YYYY-MM-DD").into_api(request_id.clone())),
+    }
+}
+
+fn parse_optional_date(
+    value: Option<&str>,
+    request_id: &RequestId,
+) -> Result<Option<NaiveDate>, ApiError> {
+    match value.map(str::trim).filter(|raw| !raw.is_empty()) {
+        None => Ok(None),
+        Some(raw) => NaiveDate::parse_from_str(raw, "%Y-%m-%d")
+            .map(Some)
+            .map_err(|_| validation_field("effective_date", "必须是 YYYY-MM-DD").into_api(request_id.clone())),
     }
 }
 

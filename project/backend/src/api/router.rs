@@ -13,8 +13,8 @@ use tower_http::trace::TraceLayer;
 use crate::api::auth_middleware::auth_guard;
 use crate::api::middleware::request_id;
 use crate::api::{
-    auth, dashboard, health, institution, knowledge, notice, notification, regulation,
-    school, tag, user_manage,
+    auth, dashboard, health, institution, job, knowledge, notification, school, tag,
+    user_manage,
 };
 use crate::error::{ApiError, AppError, ErrorCode, RequestId};
 use crate::state::AppState;
@@ -41,10 +41,6 @@ pub fn build_router(state: AppState) -> Router {
         .route("/auth/register", post(auth::register))
         .route("/me", patch(auth::me_patch_not_implemented))
         .route(
-            "/admin/documents/{document_id}",
-            delete(knowledge::delete_not_implemented),
-        )
-        .route(
             "/me/dashboard",
             post(dashboard::method_not_implemented).patch(dashboard::method_not_implemented),
         );
@@ -65,9 +61,16 @@ pub fn build_router(state: AppState) -> Router {
             "/admin/documents",
             get(knowledge::list_documents).post(knowledge::upload_document),
         )
+        .route("/admin/documents/stats", get(knowledge::document_stats))
+        .route(
+            "/admin/documents/search",
+            axum::routing::post(knowledge::search_documents),
+        )
         .route(
             "/admin/documents/{document_id}",
-            get(knowledge::get_document),
+            get(knowledge::get_document)
+                .put(knowledge::update_document)
+                .delete(knowledge::delete_document),
         )
         .route(
             "/admin/documents/{document_id}/chunks",
@@ -104,38 +107,15 @@ pub fn build_router(state: AppState) -> Router {
             auth_guard,
         ));
 
-    let regulation_routes = Router::new()
-        .route("/regulations", get(regulation::list_regulations))
-        .route(
-            "/regulations/categories",
-            get(regulation::regulation_categories),
-        )
-        .route("/regulations/{id}", get(regulation::get_regulation))
-        .route_layer(axum::middleware::from_fn_with_state(
-            state.clone(),
-            auth_guard,
-        ));
-
-    let notice_routes = Router::new()
-        .route("/notices", get(notice::list_notices))
-        .route("/notices/publishers", get(notice::list_publishers))
-        .route("/notices/{id}", get(notice::get_notice))
-        .route("/notices/{id}/read", post(notice::mark_notice_read))
-        .route_layer(axum::middleware::from_fn_with_state(
-            state.clone(),
-            auth_guard,
-        ));
-
     let api = Router::new()
         .merge(protected)
         .merge(public)
         .merge(dashboard_routes)
         .merge(document_routes)
-        .merge(regulation_routes)
-        .merge(notice_routes)
         .merge(notification_routes)
         .merge(institution_routes(state.clone()))
         .merge(tag_routes(state.clone()))
+        .merge(job_routes(state.clone()))
         .merge(user_manage_routes(state.clone()));
 
     Router::new()
@@ -162,6 +142,52 @@ fn tag_routes(state: AppState) -> Router<AppState> {
         .route(
             "/admin/institutions/{id}/tags",
             axum::routing::put(tag::set_institution_tags),
+        )
+        .route_layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            auth_guard,
+        ))
+        .with_state(state)
+}
+
+/// 招聘路由：学生端只读已发布职位；教师端管本人职位；管理端管全站（权限在 application 层校验）。
+#[allow(clippy::needless_pass_by_value)]
+fn job_routes(state: AppState) -> Router<AppState> {
+    Router::new()
+        .route("/jobs", get(job::list_jobs))
+        // 静态段优先于 {id} 参数段，二者不冲突
+        .route("/jobs/facets", get(job::job_facets))
+        .route("/jobs/{id}", get(job::get_job))
+        .route(
+            "/admin/jobs",
+            get(job::list_managed_jobs).post(job::create_job),
+        )
+        .route("/admin/jobs/stats", get(job::job_stats))
+        .route(
+            "/admin/jobs/{id}",
+            axum::routing::put(job::update_job).delete(job::delete_job),
+        )
+        .route("/admin/jobs/{id}/publish", post(job::publish_job))
+        .route("/admin/jobs/{id}/close", post(job::close_job))
+        .route(
+            "/admin/jobs/{id}/tags",
+            axum::routing::put(job::set_job_tags),
+        )
+        // 教师端：同一组 handler，服务层按角色把范围收窄到「本人发布的职位」
+        .route(
+            "/teacher/jobs",
+            get(job::list_managed_jobs).post(job::create_job),
+        )
+        .route("/teacher/jobs/stats", get(job::job_stats))
+        .route(
+            "/teacher/jobs/{id}",
+            axum::routing::put(job::update_job).delete(job::delete_job),
+        )
+        .route("/teacher/jobs/{id}/publish", post(job::publish_job))
+        .route("/teacher/jobs/{id}/close", post(job::close_job))
+        .route(
+            "/teacher/jobs/{id}/tags",
+            axum::routing::put(job::set_job_tags),
         )
         .route_layer(axum::middleware::from_fn_with_state(
             state.clone(),
