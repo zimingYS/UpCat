@@ -76,8 +76,8 @@ npm run build
 涉及迁移（`project/backend/migrations/`）或任何后端改动：
 
 ```powershell
-.\scripts\sync.ps1            # 起数据库 -> 构建镜像 -> MIGRATE_ONLY 显式迁移 -> 起全栈
-.\scripts\sync.ps1 -Action db-sync   # 只同步数据库结构
+.\project\scripts\sync.ps1            # 起数据库 -> 构建镜像 -> MIGRATE_ONLY 显式迁移 -> 起全栈
+.\project\scripts\sync.ps1 -Action db-sync   # 只同步数据库结构
 ```
 
 要点：
@@ -85,7 +85,7 @@ npm run build
 - 迁移经 `sqlx::migrate!` **编译期嵌入二进制**，改 `migrations/*.sql` 后**必须重建镜像**才生效。
 - `MIGRATE_ONLY=1` 一次性容器只执行迁移后退出，失败即以非 0 码中断，不会带病起服务。
 - 数据库快照（`project/backend/test-data/snapshots/`）用于团队同步演示数据；导出用 `-Action db-dump`，恢复用 `-Action db-restore -File <dump>`（**覆盖现有数据**）。
-- 排障顺序见 `deploy/README.md`「数据库迁移排障」节。
+- 排障顺序见 `project/deploy/README.md`「数据库迁移排障」节。
 
 ## 6. Pull Request 规则
 

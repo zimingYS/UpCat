@@ -1,0 +1,80 @@
+<Slide style={{
+    width: '1280px', height: '720px', padding: '60px',
+    background: '#FFFFFF',
+    fontFamily: '"Microsoft YaHei", "微软雅黑", Arial, sans-serif'
+}}>
+    <Box style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+        <Box style={{ width: 8, height: 8, borderRadius: 4, background: '#2563EB' }} />
+        <Text style={{ fontSize: 14, color: '#2563EB', fontWeight: 'bold', letterSpacing: 1 }}>02 · 模型推理</Text>
+    </Box>
+    <Text style={{ fontSize: 32, fontWeight: 'bold', color: '#1E293B', lineHeight: 1.25, marginTop: 10 }}>
+        知识库 RAG 链路：从上传到引用，每一步都可观测
+    </Text>
+    <Box style={{ width: '100%', height: 1, background: '#E2E8F0', marginTop: 14, marginBottom: 20 }} />
+
+    <Box style={{ flexDirection: 'row', alignItems: 'stretch' }}>
+        {[
+            { t: '文档上传', lines: ['multipart 表单', '大小 / 类型校验', 'SHA-256 去重'] },
+            { t: '解析切分', lines: ['Rust 文档解析', '按条款切分片段', '页码 / 条目号保留'] },
+            { t: '向量化', lines: ['Embedding Provider', '1024 维（BGE 类）', '批量 + 指数退避'] },
+            { t: 'pgvector 入库', lines: ['向量列 + HNSW', '模型标识留痕', '后台 worker 异步'] },
+            { t: '语义检索', lines: ['Top-K 相似度', '阈值过滤', '关键词兜底'] },
+            { t: '引用返回', lines: ['片段卡片', '来源与页码', '无依据明确拒答'] }
+        ].map((node, idx) => (
+            <Box key={idx} style={{ flexDirection: 'row', alignItems: 'stretch', flex: 1 }}>
+                <Box style={{
+                    flex: 1, background: '#EFF6FF', borderRadius: 8, padding: 13,
+                    flexDirection: 'column', alignItems: 'center', minHeight: 148
+                }}>
+                    <Box style={{
+                        width: 26, height: 26, borderRadius: 13, background: '#2563EB',
+                        justifyContent: 'center', alignItems: 'center'
+                    }}>
+                        <Text style={{ fontSize: 14, fontWeight: 'bold', color: '#FFFFFF' }}>{idx + 1}</Text>
+                    </Box>
+                    <Text style={{ fontSize: 16, fontWeight: 'bold', color: '#1E293B', marginTop: 8, textAlign: 'center' }}>{node.t}</Text>
+                    <Box style={{ flexDirection: 'column', gap: 2, marginTop: 8, alignItems: 'center' }}>
+                        {node.lines.map((line, li) => (
+                            <Text key={li} style={{ fontSize: 12, color: '#64748B', lineHeight: 1.5, textAlign: 'center' }}>{line}</Text>
+                        ))}
+                    </Box>
+                </Box>
+                {idx < 5 ? (
+                    <Box style={{ width: 18, justifyContent: 'center', alignItems: 'center' }}>
+                        <Text style={{ fontSize: 16, color: '#2563EB', fontWeight: 'bold' }}>→</Text>
+                    </Box>
+                ) : null}
+            </Box>
+        ))}
+    </Box>
+
+    <Box style={{
+        background: '#FFFBEB', borderRadius: 8, padding: 14, marginTop: 18,
+        borderLeft: '4px solid #F59E0B', flexDirection: 'row', alignItems: 'center', gap: 14
+    }}>
+        <Text style={{ fontSize: 17, fontWeight: 'bold', color: '#1E293B' }}>降级链</Text>
+        <Text style={{ fontSize: 16, color: '#1E293B', lineHeight: 1.45, flex: 1 }}>
+            未配置 AI 密钥时：入库仍完成解析与切分，检索自动切换关键词匹配——模型是能力，降级是底线，服务不因缺 key 而瘫痪。
+        </Text>
+    </Box>
+
+    <Box style={{ flexDirection: 'row', gap: 12, marginTop: 14 }}>
+        {[
+            { t: '指数退避重试', d: '429 / 5xx / 超时按次退避，有界重试' },
+            { t: '错误分类', d: '401 / 403 / 429 / 5xx / 超时分别映射，不糊成一片 500' },
+            { t: '密钥脱敏', d: '日志与 Debug 输出只记分类与耗时，key 打码' }
+        ].map((item, idx) => (
+            <Box key={idx} style={{
+                flex: 1, background: '#F8FAFC', borderRadius: 8, padding: 12,
+                flexDirection: 'column'
+            }}>
+                <Text style={{ fontSize: 16, fontWeight: 'bold', color: '#2563EB' }}>{item.t}</Text>
+                <Text style={{ fontSize: 14, color: '#64748B', lineHeight: 1.45, marginTop: 5 }}>{item.d}</Text>
+            </Box>
+        ))}
+    </Box>
+
+    <Text style={{ fontSize: 15, color: '#94A3B8', lineHeight: 1.5, marginTop: 10 }}>
+        多 Agent 对话与联网搜索为设计规划（LangGraph 表位已留），属路线图——本页全部链路已在仓库落地并有测试覆盖。
+    </Text>
+</Slide>

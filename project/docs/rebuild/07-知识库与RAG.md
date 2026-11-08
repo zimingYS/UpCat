@@ -200,7 +200,7 @@ LIMIT $4
 ### 6.1 配置
 
 ```yaml
-# deploy/compose.yaml → backend.environment
+# project/deploy/compose.yaml → backend.environment
 INGESTION_WORKER_ENABLED: "true"     # 关掉就永远卡在「待处理」
 AI_BASE_URL: "https://api.siliconflow.cn/v1"
 AI_API_KEY: "sk-xxx"

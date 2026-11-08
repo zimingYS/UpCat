@@ -74,18 +74,18 @@ cargo run              # 监听 127.0.0.1:8080
 推荐直接用仓库根的统一工作流（自动起数据库、构建、迁移）：
 
 ```powershell
-.\scripts\sync.ps1            # 全栈
-.\scripts\sync.ps1 -Action db-sync   # 只同步数据库
+.\project\scripts\sync.ps1            # 全栈
+.\project\scripts\sync.ps1 -Action db-sync   # 只同步数据库
 ```
 
 ## 5. 数据库迁移
 
 - 唯一入口：启动时 `sqlx::migrate!("./migrations")`（编译期嵌入二进制，**改 SQL 必须重建镜像**）。
-- 17 个迁移；`0010/0011` 为重构升级（新增表 + 清理旧表），须与重构代码同批合并。
-- 独立迁移模式：`MIGRATE_ONLY=1` 启动只跑迁移并退出，失败即非 0 码（`scripts/sync.ps1` 的
+- 14 个迁移；`0010/0011` 为重构升级（新增表 + 清理旧表），须与重构代码同批合并。
+- 独立迁移模式：`MIGRATE_ONLY=1` 启动只跑迁移并退出，失败即非 0 码（`project/scripts/sync.ps1` 的
   db-sync 用它做 fail-fast）。
 - 排障：`docker logs campuslife-backend | grep 迁移`；核对
-  `SELECT version, success FROM _sqlx_migrations ORDER BY version;`。详见 `../../deploy/README.md`。
+  `SELECT version, success FROM _sqlx_migrations ORDER BY version;`。详见 `../deploy/README.md`。
 
 ## 6. 测试与质量门槛
 
@@ -101,6 +101,6 @@ cargo test --locked                      # 约 49 个用例
 
 ## 7. 镜像
 
-多阶段构建（`deploy/Dockerfile.backend`）：builder 用 `rust:1.98-slim-bookworm`（sqlx 0.9 MSRV
+多阶段构建（`project/deploy/Dockerfile.backend`）：builder 用 `rust:1.98-slim-bookworm`（sqlx 0.9 MSRV
 下限 1.94），runtime 为 `debian:bookworm-slim` 非 root（uid 10001）。占位编译层防 mtime 陷阱，
 改 Dockerfile 时勿改回 `src/main.rs` 占位。构建验证红线：日志须出现 `Compiling backend v0.1.0`。

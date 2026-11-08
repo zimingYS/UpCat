@@ -1,0 +1,114 @@
+<Slide style={{
+    width: '1280px', height: '720px', padding: '60px',
+    background: '#FFFFFF',
+    fontFamily: '"Microsoft YaHei", "微软雅黑", Arial, sans-serif'
+}}>
+    <Box style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+        <Box style={{ width: 8, height: 8, borderRadius: 4, background: '#2563EB' }} />
+        <Text style={{ fontSize: 14, color: '#2563EB', fontWeight: 'bold', letterSpacing: 1 }}>01 · 产品定位</Text>
+    </Box>
+    <Text style={{ fontSize: 32, fontWeight: 'bold', color: '#1E293B', lineHeight: 1.25, marginTop: 10 }}>
+        三类角色，一个平台：菜单按角色分发，数据按权限隔离
+    </Text>
+    <Box style={{ width: '100%', height: 1, background: '#E2E8F0', marginTop: 14, marginBottom: 20 }} />
+
+    <Box style={{ flexDirection: 'row', gap: 20, flex: 1, alignItems: 'stretch' }}>
+        <Box style={{
+            width: 560, background: '#EFF6FF', borderRadius: 8, padding: 20,
+            flexDirection: 'column'
+        }}>
+            <Box style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                <Box style={{
+                    width: 44, height: 44, borderRadius: 10, background: '#2563EB',
+                    justifyContent: 'center', alignItems: 'center'
+                }}>
+                    <FAIcon name='user-graduate' style={{ fill: '#FFFFFF', width: 24, height: 24 }} />
+                </Box>
+                <Box>
+                    <Text style={{ fontSize: 22, fontWeight: 'bold', color: '#1E293B' }}>学生</Text>
+                    <Text style={{ fontSize: 14, color: '#64748B', marginTop: 2 }}>升学与求职的主人</Text>
+                </Box>
+            </Box>
+            <Box style={{ flexDirection: 'column', gap: 9, marginTop: 16 }}>
+                {[
+                    '院校专业库：35 所院校检索、冲稳保参考、升学目标管理',
+                    '求职闭环：岗位检索与分面筛选、投递状态跟踪、面试确认',
+                    '简历中心：多版本在线编辑、中英版式、PDF 导出',
+                    '备考执行：AI 规划版本、阶段打卡、模考记录',
+                    '办事助手：知识库检索、站内咨询、通知已读管理'
+                ].map((f, idx) => (
+                    <Box key={idx} style={{ flexDirection: 'row', gap: 10, alignItems: 'flex-start' }}>
+                        <Box style={{ width: 6, height: 6, borderRadius: 3, background: '#2563EB', marginTop: 8 }} />
+                        <Text style={{ fontSize: 16, color: '#1E293B', lineHeight: 1.45, flex: 1 }}>{f}</Text>
+                    </Box>
+                ))}
+            </Box>
+        </Box>
+
+        <Box style={{
+            width: 340, background: '#F0FDFA', borderRadius: 8, padding: 20,
+            flexDirection: 'column'
+        }}>
+            <Box style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                <Box style={{
+                    width: 44, height: 44, borderRadius: 10, background: '#06B6D4',
+                    justifyContent: 'center', alignItems: 'center'
+                }}>
+                    <FAIcon name='chalkboard-teacher' style={{ fill: '#FFFFFF', width: 24, height: 24 }} />
+                </Box>
+                <Box>
+                    <Text style={{ fontSize: 22, fontWeight: 'bold', color: '#1E293B' }}>教师</Text>
+                    <Text style={{ fontSize: 14, color: '#64748B', marginTop: 2 }}>就业指导者</Text>
+                </Box>
+            </Box>
+            <Box style={{ flexDirection: 'column', gap: 9, marginTop: 16 }}>
+                {[
+                    '简历审核：通过 / 需修改结论与具体批注',
+                    '招聘管理：职位发布、投递处理、面试安排与反馈',
+                    'Offer 发放与去向确认',
+                    '学生进展查看与班级统计'
+                ].map((f, idx) => (
+                    <Box key={idx} style={{ flexDirection: 'row', gap: 10, alignItems: 'flex-start' }}>
+                        <Box style={{ width: 6, height: 6, borderRadius: 3, background: '#06B6D4', marginTop: 8 }} />
+                        <Text style={{ fontSize: 16, color: '#1E293B', lineHeight: 1.45, flex: 1 }}>{f}</Text>
+                    </Box>
+                ))}
+            </Box>
+        </Box>
+
+        <Box style={{
+            width: 220, background: '#F8FAFC', borderRadius: 8, padding: 20,
+            flexDirection: 'column'
+        }}>
+            <Box style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                <Box style={{
+                    width: 44, height: 44, borderRadius: 10, background: '#64748B',
+                    justifyContent: 'center', alignItems: 'center'
+                }}>
+                    <FAIcon name='user-shield' style={{ fill: '#FFFFFF', width: 24, height: 24 }} />
+                </Box>
+                <Box>
+                    <Text style={{ fontSize: 22, fontWeight: 'bold', color: '#1E293B' }}>管理员</Text>
+                    <Text style={{ fontSize: 14, color: '#64748B', marginTop: 2 }}>平台运维</Text>
+                </Box>
+            </Box>
+            <Box style={{ flexDirection: 'column', gap: 9, marginTop: 16 }}>
+                {[
+                    '账号与角色管理',
+                    '院校专业与分数线维护',
+                    '知识库与向量维护',
+                    '服务状态与缓存监控'
+                ].map((f, idx) => (
+                    <Box key={idx} style={{ flexDirection: 'row', gap: 10, alignItems: 'flex-start' }}>
+                        <Box style={{ width: 6, height: 6, borderRadius: 3, background: '#64748B', marginTop: 8 }} />
+                        <Text style={{ fontSize: 16, color: '#1E293B', lineHeight: 1.45, flex: 1 }}>{f}</Text>
+                    </Box>
+                ))}
+            </Box>
+        </Box>
+    </Box>
+
+    <Text style={{ fontSize: 16, color: '#64748B', lineHeight: 1.5, marginTop: 16 }}>
+        同一套数据三种视图：角色决定菜单与操作范围，权限决定行级可见范围——鉴权在服务端强制，不信前端传来的身份字段。
+    </Text>
+</Slide>

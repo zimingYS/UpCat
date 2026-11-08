@@ -1,0 +1,48 @@
+<Slide style={{
+    width: '1280px', height: '720px', padding: '60px',
+    background: '#0F172A',
+    fontFamily: '"Microsoft YaHei", "微软雅黑", Arial, sans-serif'
+}}>
+    <Box style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+        <Box style={{ width: 8, height: 8, borderRadius: 4, background: '#06B6D4' }} />
+        <Text style={{ fontSize: 14, color: '#06B6D4', fontWeight: 'bold', letterSpacing: 1 }}>02 · 工程基座</Text>
+    </Box>
+    <Text style={{ fontSize: 32, fontWeight: 'bold', color: '#FFFFFF', lineHeight: 1.25, marginTop: 10 }}>
+        可复现的质量门槛：每一行变更都要过同一道闸
+    </Text>
+    <Box style={{ width: '100%', height: 1, background: '#334155', marginTop: 14, marginBottom: 26 }} />
+
+    <Box style={{ flexDirection: 'row', gap: 28, flex: 1, alignItems: 'flex-start' }}>
+        {[
+            { n: '38', u: '张', t: '业务表', d: '2026-11-08 实测；结构变更只走 SQLx 迁移，编译期嵌入二进制', accent: false },
+            { n: '14', u: '个', t: '数据库迁移', d: '启动时事务内按序执行，失败即中止后续，不带病起服务', accent: false },
+            { n: '126', u: '个', t: '测试 0 失败', d: '97 单元 + 29 集成；集成测试不依赖真实库，验证降级行为', accent: true },
+            { n: '4', u: '道', t: 'CI 门槛', d: 'fmt / clippy -D warnings / type-check·lint·build / compose config', accent: false }
+        ].map((item, idx) => (
+            <Box key={idx} style={{ flex: 1, flexDirection: 'column' }}>
+                <Box style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6 }}>
+                    <Text style={{
+                        fontSize: 76, fontWeight: 'bold', lineHeight: 1,
+                        color: item.accent ? '#F59E0B' : '#FFFFFF'
+                    }}>{item.n}</Text>
+                    <Text style={{ fontSize: 20, color: '#94A3B8' }}>{item.u}</Text>
+                </Box>
+                <Text style={{
+                    fontSize: 20, fontWeight: 'bold', marginTop: 10,
+                    color: item.accent ? '#F59E0B' : '#06B6D4'
+                }}>{item.t}</Text>
+                <Text style={{ fontSize: 14, color: '#CBD5E1', lineHeight: 1.55, marginTop: 8 }}>{item.d}</Text>
+            </Box>
+        ))}
+    </Box>
+
+    <Box style={{
+        background: '#1E293B', borderRadius: 8, paddingTop: 14, paddingBottom: 14,
+        paddingLeft: 18, paddingRight: 18, marginTop: 20,
+        borderLeft: '4px solid #F59E0B'
+    }}>
+        <Text style={{ fontSize: 17, color: '#FFFFFF', lineHeight: 1.45 }}>
+            质量门槛不是跑一次就算：CI 对每次 push / PR 强制执行，「先同步数据库再构建」由 sync.ps1 固化为一步命令——复现成本低，评审才能现场验证。
+        </Text>
+    </Box>
+</Slide>

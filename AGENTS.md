@@ -9,7 +9,7 @@
 3. `project/docs/rebuild/06-功能实现方案.md`（产品定位、功能范围）
 4. `project/docs/rebuild/01-开发流程.md`（开发流程与规范）
 5. `project/docs/contract/01-接口通用约定.md` + `project/docs/contract/openapi.yaml`（接口唯一事实来源）
-6. 与当前任务相关的：`project/docs/rebuild/02-数据库设计.md`（建表顺序与关系）、`project/docs/rebuild/05-前端页面清单与优先级.md`（页面清单）、`project/docs/rebuild/08-后续使用与完善路线.md`（后续路线）、`deploy/README.md`（容器化与迁移排障）
+6. 与当前任务相关的：`project/docs/rebuild/02-数据库设计.md`（建表顺序与关系）、`project/docs/rebuild/05-前端页面清单与优先级.md`（页面清单）、`project/docs/rebuild/08-后续使用与完善路线.md`（后续路线）、`project/deploy/README.md`（容器化与迁移排障）
 
 如果以上文件与当前代码不一致，先报告差异，不要擅自选择一个版本继续大规模修改。
 
@@ -63,7 +63,7 @@
 3. 检查现有实现后再修改。
 4. 只修改完成当前任务所需的文件。
 5. 添加或更新相应测试和文档。
-6. 执行实际可运行的格式检查、编译、测试或构建（本地或 `scripts/sync.ps1` / CI）。
+6. 执行实际可运行的格式检查、编译、测试或构建（本地或 `project/scripts/sync.ps1` / CI）。
 7. 检查 Git diff，说明变更是否超出范围。
 8. 汇报修改文件、实现内容、实际执行的命令及结果、未解决问题。
 
@@ -71,7 +71,7 @@
 
 ## 7. 工程入口（务必使用）
 
-- **同步构建**：`.\scripts\sync.ps1`（起数据库 → 构建镜像 → 显式执行迁移 → 起全栈）。所有 `docker compose` 命令必须在 `deploy/` 目录执行，仓库根执行必失败（include 相对路径按 CWD 解析）。
+- **同步构建**：`.\project\scripts\sync.ps1`（起数据库 → 构建镜像 → 显式执行迁移 → 起全栈）。所有 `docker compose` 命令必须在 `project/deploy/` 目录执行，仓库根执行必失败（include 相对路径按 CWD 解析）。
 - **CI 门槛**（`.github/workflows/ci.yml`，PR 必须通过）：后端 `cargo fmt --all --check`、`cargo clippy --all-targets -- -D warnings`、`cargo test --locked`；前端 `npm run type-check`、`npm run lint`、`npm run build`；`docker compose config -q` 校验编排文件。
 
 ## 8. 项目协作

@@ -1,0 +1,72 @@
+<Slide style={{
+    width: '1280px', height: '720px', padding: '60px',
+    background: '#FFFFFF',
+    fontFamily: '"Microsoft YaHei", "微软雅黑", Arial, sans-serif'
+}}>
+    <Box style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+        <Box style={{ width: 8, height: 8, borderRadius: 4, background: '#2563EB' }} />
+        <Text style={{ fontSize: 14, color: '#2563EB', fontWeight: 'bold', letterSpacing: 1 }}>03 · 核心亮点</Text>
+    </Box>
+    <Text style={{ fontSize: 32, fontWeight: 'bold', color: '#1E293B', lineHeight: 1.25, marginTop: 10 }}>
+        四个核心亮点：把可靠性做进细节里
+    </Text>
+    <Box style={{ width: '100%', height: 1, background: '#E2E8F0', marginTop: 14, marginBottom: 16 }} />
+
+    <Box style={{ flexDirection: 'row', gap: 10, marginBottom: 10 }}>
+        <Box style={{ width: 44 }} />
+        <Box style={{ flex: 1, flexDirection: 'row', justifyContent: 'space-around' }}>
+            <Text style={{ fontSize: 14, fontWeight: 'bold', color: '#64748B', letterSpacing: 2 }}>对 用 户</Text>
+            <Text style={{ fontSize: 14, fontWeight: 'bold', color: '#64748B', letterSpacing: 2 }}>对 系 统</Text>
+        </Box>
+    </Box>
+
+    <Box style={{ flexDirection: 'row', gap: 10, flex: 1 }}>
+        <Box style={{ width: 44, flexDirection: 'column', justifyContent: 'space-around', alignItems: 'center' }}>
+            <Text style={{ fontSize: 14, fontWeight: 'bold', color: '#64748B', letterSpacing: 2 }}>运行时</Text>
+            <Text style={{ fontSize: 14, fontWeight: 'bold', color: '#64748B', letterSpacing: 2 }}>开发期</Text>
+        </Box>
+
+        <Box style={{ flex: 1, flexDirection: 'column', gap: 14 }}>
+            <Box style={{ flexDirection: 'row', gap: 14, flex: 1 }}>
+                <Box style={{
+                    flex: 1, background: '#EFF6FF', borderRadius: 8, padding: 16,
+                    flexDirection: 'column', borderTop: '3px solid #2563EB'
+                }}>
+                    <Text style={{ fontSize: 19, fontWeight: 'bold', color: '#1E293B' }}>可观察的降级链</Text>
+                    <Text style={{ fontSize: 14, color: '#64748B', lineHeight: 1.5, marginTop: 8 }}>
+                        未配 AI 密钥时检索自动切换关键词匹配；每个外部依赖都有明确降级路径，用户侧永远得到可用结果，而不是一堵 500 墙。
+                    </Text>
+                </Box>
+                <Box style={{
+                    flex: 1, background: '#F8FAFC', borderRadius: 8, padding: 16,
+                    flexDirection: 'column', borderTop: '3px solid #06B6D4'
+                }}>
+                    <Text style={{ fontSize: 19, fontWeight: 'bold', color: '#1E293B' }}>错误分类与密钥脱敏</Text>
+                    <Text style={{ fontSize: 14, color: '#64748B', lineHeight: 1.5, marginTop: 8 }}>
+                        401 / 429 / 5xx / 超时分别映射、按类重试；日志只记分类与耗时，Debug 输出中 API key 打码——故障可诊断，密钥不外泄。
+                    </Text>
+                </Box>
+            </Box>
+            <Box style={{ flexDirection: 'row', gap: 14, flex: 1 }}>
+                <Box style={{
+                    flex: 1, background: '#FFFBEB', borderRadius: 8, padding: 16,
+                    flexDirection: 'column', borderTop: '3px solid #F59E0B'
+                }}>
+                    <Text style={{ fontSize: 19, fontWeight: 'bold', color: '#1E293B' }}>先同步数据库，再构建</Text>
+                    <Text style={{ fontSize: 14, color: '#64748B', lineHeight: 1.5, marginTop: 8 }}>
+                        sync.ps1 把「起库 → 构建 → 显式迁移 → 起栈」固化为一步命令，迁移失败即中断——杜绝「带着旧 schema 起新服务」的事故。
+                    </Text>
+                </Box>
+                <Box style={{
+                    flex: 1, background: '#F0FDFA', borderRadius: 8, padding: 16,
+                    flexDirection: 'column', borderTop: '3px solid #64748B'
+                }}>
+                    <Text style={{ fontSize: 19, fontWeight: 'bold', color: '#1E293B' }}>规格即可审查</Text>
+                    <Text style={{ fontSize: 14, color: '#64748B', lineHeight: 1.5, marginTop: 8 }}>
+                        每个特性先有 Spec / Design / Tasks 三件套，职责边界与硬约束写在编码之前；未执行的验证项如实标注阻塞，不填充「通过」。
+                    </Text>
+                </Box>
+            </Box>
+        </Box>
+    </Box>
+</Slide>

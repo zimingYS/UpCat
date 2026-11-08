@@ -31,14 +31,14 @@
 - 口令以 Argon2id 哈希落库，**不存明文**；首次部署后应按部署说明修改初始口令。
 - 种子=代码权威的初始数据（随仓库走）；快照=调测现状的传递（见下）。
 
-## 快照工作流（统一入口：仓库根 scripts/sync.ps1）
+## 快照工作流（统一入口：仓库根 project/scripts/sync.ps1）
 
 ```powershell
 # 导出当前数据库为快照
-.\scripts\sync.ps1 -Action db-dump
+.\project\scripts\sync.ps1 -Action db-dump
 
 # 用快照覆盖本地数据库（破坏性！现有数据全部丢失）
-.\scripts\sync.ps1 -Action db-restore -File project\backend\test-data\snapshots\<文件名>.dump
+.\project\scripts\sync.ps1 -Action db-restore -File project\backend\test-data\snapshots\<文件名>.dump
 ```
 
 - 导出产物自动带时间戳：`campuslife_yyyyMMdd_HHMMSS.dump`。

@@ -1,0 +1,96 @@
+<Slide style={{
+    width: '1280px', height: '720px', padding: '60px',
+    background: '#FFFFFF',
+    fontFamily: '"Microsoft YaHei", "微软雅黑", Arial, sans-serif'
+}}>
+    <Box style={{ flexDirection: 'row', gap: 24, flex: 1, alignItems: 'stretch' }}>
+        <Box style={{
+            width: 350, background: '#2563EB', borderRadius: 8, padding: 24,
+            flexDirection: 'column', justifyContent: 'space-between'
+        }}>
+            <Box>
+                <Text style={{ fontSize: 14, color: '#BFDBFE', letterSpacing: 2, fontWeight: 'bold' }}>04 · 码道应用</Text>
+                <Text style={{ fontSize: 34, fontWeight: 'bold', color: '#FFFFFF', lineHeight: 1.25, marginTop: 14 }}>9 个特性<br />26 份规格</Text>
+                <Box style={{ width: 56, height: 3, background: '#06B6D4', borderRadius: 2, marginTop: 16 }} />
+            </Box>
+            <Box>
+                <Text style={{ fontSize: 15, color: '#DBEAFE', lineHeight: 1.6 }}>
+                    约 1.6 MB 规格文档，覆盖认证、看板、容器化、知识库、报修、课表等全部重构模块。
+                </Text>
+                <Text style={{ fontSize: 14, color: '#93C5FD', lineHeight: 1.6, marginTop: 12 }}>
+                    每个特性都有 Spec / Design / Tasks 三件套，与代码同批演进、可追溯。
+                </Text>
+            </Box>
+        </Box>
+
+        <Box style={{
+            flex: 1, border: '1px solid #E2E8F0', borderRadius: 8, padding: 16,
+            flexDirection: 'column'
+        }}>
+            <Table
+                style={{ width: '100%', height: '100%' }}
+                defaultTextStyle={{ fontSize: 16, textAlign: 'left', color: '#1E293B' }}
+                defaultCellStyle={{
+                    border: {
+                        left: { width: 1, color: '#E2E8F0' },
+                        right: { width: 1, color: '#E2E8F0' },
+                        top: { width: 1, color: '#E2E8F0' },
+                        bottom: { width: 1, color: '#E2E8F0' }
+                    }
+                }}
+                cells={[
+                    [
+                        { text: '特性标识', textStyle: { bold: true, color: '#FFFFFF' }, cellStyle: { background: { color: '#1E293B' } } },
+                        { text: '内容与规模', textStyle: { bold: true, color: '#FFFFFF' }, cellStyle: { background: { color: '#1E293B' } } },
+                        { text: '落地产物（示例）', textStyle: { bold: true, color: '#FFFFFF' }, cellStyle: { background: { color: '#1E293B' } } }
+                    ],
+                    [
+                        { text: 'backend_foundation', textStyle: { bold: true, color: '#2563EB' } },
+                        '后端基础框架 · 2 份 / 69KB',
+                        '四层结构、迁移机制、健康检查'
+                    ],
+                    [
+                        { text: 'auth_and_permission', textStyle: { bold: true, color: '#2563EB' }, cellStyle: { background: { color: '#F8FAFC' } } },
+                        { text: '认证与权限 · 3 份 / 146KB', cellStyle: { background: { color: '#F8FAFC' } } },
+                        { text: '验证码、会话、角色范围、DB 沙箱', cellStyle: { background: { color: '#F8FAFC' } } }
+                    ],
+                    [
+                        { text: 'dashboard_summary', textStyle: { bold: true, color: '#2563EB' } },
+                        '看板汇总 · 3 份 / 190KB',
+                        '个人 / 管理端数据看板'
+                    ],
+                    [
+                        { text: 'docker_configuration', textStyle: { bold: true, color: '#2563EB' }, cellStyle: { background: { color: '#F8FAFC' } } },
+                        { text: '容器化 · 3 份 / 144KB', cellStyle: { background: { color: '#F8FAFC' } } },
+                        { text: '双镜像、分层 Compose、健康探针', cellStyle: { background: { color: '#F8FAFC' } } }
+                    ],
+                    [
+                        { text: 'infra_hardening', textStyle: { bold: true, color: '#2563EB' } },
+                        '基础设施加固 · 3 份 / 61KB',
+                        '错误模型、审计日志、上传约束'
+                    ],
+                    [
+                        { text: 'knowledge_ingestion', textStyle: { bold: true, color: '#2563EB' }, cellStyle: { background: { color: '#F8FAFC' } } },
+                        { text: '知识库与 AI Provider · 3 份 / 209KB', cellStyle: { background: { color: '#F8FAFC' } } },
+                        { text: 'AI Client、入库 worker、向量迁移', cellStyle: { background: { color: '#F8FAFC' } } }
+                    ],
+                    [
+                        { text: 'repair_ticket', textStyle: { bold: true, color: '#2563EB' } },
+                        '报修工单 · 3 份 / 247KB',
+                        '工单状态机与事件表'
+                    ],
+                    [
+                        { text: 'repair_workflow_p1', textStyle: { bold: true, color: '#2563EB' }, cellStyle: { background: { color: '#F8FAFC' } } },
+                        { text: '报修流程 P1 · 3 份 / 218KB', cellStyle: { background: { color: '#F8FAFC' } } },
+                        { text: '处理、派单与闭环', cellStyle: { background: { color: '#F8FAFC' } } }
+                    ],
+                    [
+                        { text: 'schedule_query', textStyle: { bold: true, color: '#2563EB' } },
+                        '课表查询 · 3 份 / 166KB',
+                        '学期 / 节次 / 课程三表'
+                    ]
+                ]}
+            />
+        </Box>
+    </Box>
+</Slide>

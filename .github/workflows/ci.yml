@@ -76,6 +76,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: 校验 compose（无需 daemon；必须在 deploy/ 下执行）
-        working-directory: deploy
+      - name: 校验 compose（无需 daemon；必须在 project/deploy/ 下执行）
+        working-directory: project/deploy
         run: docker compose config -q

@@ -1,4 +1,4 @@
-# CampusLife 容器化交付说明（deploy/）
+# CampusLife 容器化交付说明（project/deploy/）
 
 > 特性：`docker_configuration`。文档基线：`spec.md` / `design.md` / `tasks.md`（`.codeartsdoer/specs/docker_configuration/`）。
 
@@ -6,17 +6,17 @@
 
 | 文件 | 作用 |
 |---|---|
-| `deploy/Dockerfile.backend` | 后端多阶段镜像（builder 编译 release；runtime 仅二进制、非 root） |
-| `deploy/Dockerfile.frontend` | 前端多阶段镜像（build → `dist/`；serve 为非 root Nginx） |
-| `deploy/compose.yaml` | 全栈编排（开发/基础层），`include` 复用数据库沙箱 |
-| `deploy/compose.prod.yaml` | 生产覆盖层（固定镜像、非 root、只读 + tmpfs、不暴露 DB 端口） |
+| `project/deploy/Dockerfile.backend` | 后端多阶段镜像（builder 编译 release；runtime 仅二进制、非 root） |
+| `project/deploy/Dockerfile.frontend` | 前端多阶段镜像（build → `dist/`；serve 为非 root Nginx） |
+| `project/deploy/compose.yaml` | 全栈编排（开发/基础层），`include` 复用数据库沙箱 |
+| `project/deploy/compose.prod.yaml` | 生产覆盖层（固定镜像、非 root、只读 + tmpfs、不暴露 DB 端口） |
 | `project/backend/.dockerignore` | 后端构建上下文治理（保留 `migrations/`） |
 | `project/frontend/.dockerignore` | 前端构建上下文治理 |
 | `project/frontend/nginx/default.conf` | 静态服务配置（SPA 回退 + `/api` 反代 + 缓存） |
 
 > 说明（偏离 C6 默认）：Nginx 配置放在**前端构建上下文内**（`project/frontend/nginx/default.conf`），
-> 因为 Docker `COPY` 只能读取构建上下文内的文件，`deploy/nginx/` 无法被 `project/frontend` 上下文的镜像 COPY。
-> Dockerfile 仍按 C6 默认放在 `deploy/`。
+> 因为 Docker `COPY` 只能读取构建上下文内的文件，`project/deploy/nginx/` 无法被 `project/frontend` 上下文的镜像 COPY。
+> Dockerfile 仍按 C6 默认放在 `project/deploy/`。
 
 ## 运行命令
 
@@ -24,26 +24,26 @@
 # 仅数据库沙箱（沿用既有，语义不变；在仓库根执行）
 docker compose --env-file project/backend/database/.env -f project/backend/database/compose.yaml up -d
 
-# 全栈（开发/基础层）——必须在 deploy/ 目录执行（build 的 include 相对路径按 CWD 解析）
-cd deploy
+# 全栈（开发/基础层）——必须在 project/deploy/ 目录执行（build 的 include 相对路径按 CWD 解析）
+cd project/deploy
 docker compose -f compose.yaml up -d --build
 
-# 全栈（生产覆盖层：使用已构建镜像，不重新构建；同样在 deploy/ 下执行）
+# 全栈（生产覆盖层：使用已构建镜像，不重新构建；同样在 project/deploy/ 下执行）
 docker compose -f compose.yaml -f compose.prod.yaml up -d --no-build
 
-# 状态 / 日志 / 停止（在 deploy/ 下执行）
+# 状态 / 日志 / 停止（在 project/deploy/ 下执行）
 docker compose -f compose.yaml ps
 docker compose -f compose.yaml logs --no-log-prefix
 docker compose -f compose.yaml down
 ```
 
-> 日常同步推荐 `..\scripts\sync.ps1`（仓库根执行）：起数据库 → 构建镜像 → `MIGRATE_ONLY=1`
+> 日常同步推荐 `.\project\scripts\sync.ps1`（仓库根执行）：起数据库 → 构建镜像 → `MIGRATE_ONLY=1`
 > 显式执行迁移 → 起全栈，把"先同步数据库再构建"固化为一步命令。
 
-若 Compose 版本不支持 `include`，退化为多文件叠加（在 `deploy/` 下执行）：
+若 Compose 版本不支持 `include`，退化为多文件叠加（在 `project/deploy/` 下执行）：
 
 ```powershell
-docker compose -f ../project/backend/database/compose.yaml -f compose.yaml up -d
+docker compose -f ../backend/database/compose.yaml -f compose.yaml up -d
 ```
 
 ## 命名约定与互斥
@@ -82,11 +82,11 @@ docker compose -f ../project/backend/database/compose.yaml -f compose.yaml up -d
 | 阻塞/未执行 | 镜像体积/缓存实测、端到端业务联调（课表/报修等业务未实现）、非 root/只读生产层生效验证、干净机器首次 clone、镜像仓库分发、多架构镜像 |
 
 > 未执行项不得报告为"已通过"。完整使用文档（新人配置、日常循环、故障排查）以本文件与
-> `../README.md` 为准；数据库设计见 `../project/docs/rebuild/02-数据库设计.md`。
+> `../../README.md` 为准；数据库设计见 `../docs/rebuild/02-数据库设计.md`。
 
 ## 待确认决策点（保持"待确认"，未擅自定稿）
 
-C1 镜像命名/仓库；C2 对外端口；C4 前端静态托管方式；C5 是否纳入 DB 容器（当前**已纳入**并复用沙箱）；C6 编排/Dockerfile 位置（当前 `deploy/`，Nginx 配置例外见上）；C7 前端 API 寻址（当前**反代 `/api`**）；C8 基础镜像具体版本与 runtime 变体（当前 Rust **`1.98-slim-bookworm`**——满足 sqlx 0.9 MSRV 1.94 的下限之上取当前稳定版，1.89 构建失败；Node `24-bookworm-slim`、Nginx `nginxinc/nginx-unprivileged:1.27-alpine`）；C9 依赖缓存方式（分层复制清单 + **`src/bin/placeholder.rs` 占位编译**——2026-10-31 实测：占位 `src/main.rs` 会因 COPY 保留旧 mtime 导致 cargo 跳过真实编译，打出占位二进制）；C10 生产资源上限/重启策略；C11 开发热重载；C12 是否引入健康等待脚本；后端健康检查宽限期；生产密钥来源；D13 部署平台与域名/HTTPS。
+C1 镜像命名/仓库；C2 对外端口；C4 前端静态托管方式；C5 是否纳入 DB 容器（当前**已纳入**并复用沙箱）；C6 编排/Dockerfile 位置（当前 `project/deploy/`，Nginx 配置例外见上）；C7 前端 API 寻址（当前**反代 `/api`**）；C8 基础镜像具体版本与 runtime 变体（当前 Rust **`1.98-slim-bookworm`**——满足 sqlx 0.9 MSRV 1.94 的下限之上取当前稳定版，1.89 构建失败；Node `24-bookworm-slim`、Nginx `nginxinc/nginx-unprivileged:1.27-alpine`）；C9 依赖缓存方式（分层复制清单 + **`src/bin/placeholder.rs` 占位编译**——2026-10-31 实测：占位 `src/main.rs` 会因 COPY 保留旧 mtime 导致 cargo 跳过真实编译，打出占位二进制）；C10 生产资源上限/重启策略；C11 开发热重载；C12 是否引入健康等待脚本；后端健康检查宽限期；生产密钥来源；D13 部署平台与域名/HTTPS。
 
 ## 构建期网络契约（2026-11-06 实测）
 
@@ -97,9 +97,9 @@ C1 镜像命名/仓库；C2 对外端口；C4 前端静态托管方式；C5 是�
 | `npm ci` | 仅缓存缺失时联网 | `RUN --mount=type=cache,target=/root/.npm` + **offline-first**：缓存命中走 `npm ci --offline`（零请求），未命中才回退 `--prefer-offline --fetch-retries=5`；`--no-audit --no-fund --update-notifier=false` 关掉额外出站 |
 | `npm run build`（vite + vue-tsc） | **强制断网** | `RUN --network=none`，任何插件偷偷联网会立即失败而非挂起 |
 
-可选加速：在 `deploy/.env` 设 `NPM_REGISTRY=<镜像源>`（经 `compose.yaml` 的 `build.args` 注入），只影响 `npm ci` 一层；默认官方源，不改锁文件。
+可选加速：在 `project/deploy/.env` 设 `NPM_REGISTRY=<镜像源>`（经 `compose.yaml` 的 `build.args` 注入），只影响 `npm ci` 一层；默认官方源，不改锁文件。
 
-**实测记录（Docker 29.9.2 / buildx 0.38.1 / BuildKit，均在 `deploy/` 下执行）**：
+**实测记录（Docker 29.9.2 / buildx 0.38.1 / BuildKit，均在 `project/deploy/` 下执行）**：
 
 | 场景 | `npm ci` | `npm run build`（断网） | 结果 |
 |---|---|---|---|
@@ -123,7 +123,7 @@ C1 镜像命名/仓库；C2 对外端口；C4 前端静态托管方式；C5 是�
 
 ## 重构升级迁移（2026-11-08，0010/0011）
 
-`migrations/` 新增两个追加迁移，把既有库**原地升级**为重构后的表结构（29 张业务表）：
+`migrations/` 新增两个追加迁移，把既有库**原地升级**为重构后的表结构（业务表规模 2026-11-08 实测 38 张）：
 
 | 迁移 | 内容 |
 |---|---|
@@ -134,7 +134,7 @@ C1 镜像命名/仓库；C2 对外端口；C4 前端静态托管方式；C5 是�
 
 ```powershell
 git pull
-cd deploy
+cd project/deploy
 docker compose -f compose.yaml up -d --build backend   # 重启时迁移自动执行
 ```
 

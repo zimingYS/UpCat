@@ -1,0 +1,38 @@
+<Slide style={{
+    width: '1280px', height: '720px', padding: '60px',
+    background: '#FFFFFF',
+    fontFamily: '"Microsoft YaHei", "微软雅黑", Arial, sans-serif'
+}}>
+    <Box style={{ flexDirection: 'row', height: '100%', gap: 60 }}>
+        <Box style={{ width: 360, flexDirection: 'column', justifyContent: 'space-between' }}>
+            <Box>
+                <Text style={{ fontSize: 44, fontWeight: 'bold', color: '#1E293B', lineHeight: 1.2 }}>目录</Text>
+                <Text style={{ fontSize: 15, color: '#64748B', letterSpacing: 4, marginTop: 8 }}>CONTENTS</Text>
+                <Box style={{ width: 56, height: 4, background: '#2563EB', borderRadius: 2, marginTop: 20 }} />
+            </Box>
+            <Box>
+                <Text style={{ fontSize: 15, color: '#64748B', lineHeight: 1.6 }}>校智通 CampusLife</Text>
+                <Text style={{ fontSize: 15, color: '#64748B', lineHeight: 1.6 }}>一站式 AI 智慧校园服务平台</Text>
+                <Text style={{ fontSize: 14, color: '#94A3B8', marginTop: 10 }}>2026-11 · 作品介绍</Text>
+            </Box>
+        </Box>
+        <Box style={{ flex: 1, flexDirection: 'column', justifyContent: 'center', gap: 0 }}>
+            {[
+                { no: '01', name: '项目背景与产品定位', page: 'P03 – P05' },
+                { no: '02', name: '功能架构与技术实现', page: 'P06 – P09' },
+                { no: '03', name: '核心亮点', page: 'P10 – P11' },
+                { no: '04', name: '码道应用与工程化', page: 'P12 – P15' }
+            ].map((item, idx) => (
+                <Box key={idx} style={{
+                    flexDirection: 'row', alignItems: 'baseline', gap: 24,
+                    paddingTop: 26, paddingBottom: 26,
+                    borderBottom: idx < 3 ? '1px solid #E2E8F0' : 'none'
+                }}>
+                    <Text style={{ fontSize: 26, fontWeight: 'bold', color: '#2563EB', width: 56 }}>{item.no}</Text>
+                    <Text style={{ fontSize: 22, color: '#1E293B', flex: 1, fontWeight: 'bold' }}>{item.name}</Text>
+                    <Text style={{ fontSize: 15, color: '#94A3B8' }}>{item.page}</Text>
+                </Box>
+            ))}
+        </Box>
+    </Box>
+</Slide>

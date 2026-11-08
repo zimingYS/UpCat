@@ -1,0 +1,18 @@
+<Slide style={{
+    width: '1280px', height: '720px', padding: '60px',
+    background: '#F8FAFC',
+    fontFamily: '"Microsoft YaHei", "微软雅黑", Arial, sans-serif'
+}}>
+    <Box style={{ height: '100%', flexDirection: 'column', justifyContent: 'center' }}>
+        <Box style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 28 }}>
+            <Text style={{ fontSize: 120, fontWeight: 'bold', color: '#2563EB', lineHeight: 1 }}>02</Text>
+            <Box style={{ paddingBottom: 14 }}>
+                <Text style={{ fontSize: 40, fontWeight: 'bold', color: '#1E293B', lineHeight: 1.2 }}>功能架构与技术实现</Text>
+                <Box style={{ width: 120, height: 3, background: '#06B6D4', borderRadius: 2, marginTop: 16 }} />
+            </Box>
+        </Box>
+        <Text style={{ fontSize: 20, color: '#64748B', lineHeight: 1.6, marginTop: 36, maxWidth: 820 }}>
+            Rust + Vue 3 + PostgreSQL/pgvector 的分层实现，模型推理能力与可降级的知识库检索链路
+        </Text>
+    </Box>
+</Slide>

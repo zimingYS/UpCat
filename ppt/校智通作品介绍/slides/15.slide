@@ -1,0 +1,80 @@
+<Slide style={{
+    width: '1280px', height: '720px', padding: '60px',
+    background: '#FFFFFF',
+    fontFamily: '"Microsoft YaHei", "微软雅黑", Arial, sans-serif'
+}}>
+    <Box style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+        <Box style={{ width: 8, height: 8, borderRadius: 4, background: '#2563EB' }} />
+        <Text style={{ fontSize: 14, color: '#2563EB', fontWeight: 'bold', letterSpacing: 1 }}>04 · 成效与证据</Text>
+    </Box>
+    <Text style={{ fontSize: 32, fontWeight: 'bold', color: '#1E293B', lineHeight: 1.25, marginTop: 10 }}>
+        码道带来的改变：可审查、少返工、文档与实测一致
+    </Text>
+    <Box style={{ width: '100%', height: 1, background: '#E2E8F0', marginTop: 14, marginBottom: 18 }} />
+
+    <Box style={{ flexDirection: 'row', gap: 28, flex: 1 }}>
+        <Box style={{ width: 560, flexDirection: 'column' }}>
+            <Box style={{ flexDirection: 'row', alignItems: 'baseline', gap: 10 }}>
+                <Text style={{ fontSize: 84, fontWeight: 'bold', color: '#2563EB', lineHeight: 1 }}>26</Text>
+                <Text style={{ fontSize: 20, color: '#64748B' }}>份规格文档 · 约 1.6 MB</Text>
+            </Box>
+            <Text style={{ fontSize: 15, color: '#64748B', lineHeight: 1.5, marginTop: 6 }}>
+                从「想到哪写到哪」到「先规格后编码」：AI 的每次动手都有边界、有基线、有验收口径。
+            </Text>
+            <Box style={{ flexDirection: 'column', gap: 12, marginTop: 18 }}>
+                {[
+                    { t: '变更边界清晰', d: 'In Scope / Out of Scope 写在规格里，review 时逐条对照，不靠记忆' },
+                    { t: '返工显著减少', d: '现状复核表提前排除「仓库里已有什么」的误判，容器化一轮交付即通过构建' },
+                    { t: '文档即实测', d: '「阻塞 / 未执行」标注纪律被规格固定，交付文档与真实状态一致' }
+                ].map((item, idx) => (
+                    <Box key={idx} style={{ flexDirection: 'row', gap: 12, alignItems: 'flex-start' }}>
+                        <Box style={{ width: 8, height: 8, borderRadius: 2, background: '#2563EB', marginTop: 7 }} />
+                        <Box style={{ flex: 1 }}>
+                            <Text style={{ fontSize: 17, fontWeight: 'bold', color: '#1E293B', lineHeight: 1.3 }}>{item.t}</Text>
+                            <Text style={{ fontSize: 14, color: '#64748B', lineHeight: 1.5, marginTop: 3 }}>{item.d}</Text>
+                        </Box>
+                    </Box>
+                ))}
+            </Box>
+        </Box>
+
+        <Box style={{
+            flex: 1, background: '#F8FAFC', borderRadius: 8, padding: 18,
+            flexDirection: 'column', border: '1px solid #E2E8F0'
+        }}>
+            <Text style={{ fontSize: 18, fontWeight: 'bold', color: '#1E293B' }}>参赛证据索引（codedao_proof/）</Text>
+            <Box style={{ flexDirection: 'column', gap: 10, marginTop: 12 }}>
+                {[
+                    { no: '①', t: 'IDE 插件使用记录截图', d: '码道插件在 VS Code 中的会话与编辑记录' },
+                    { no: '②', t: 'AI 交互对话与 Prompt 截图', d: '核心功能开发对话；规格三件套为 Prompt 的耐久产物' },
+                    { no: '③', t: '代码生成 / 重构 / 排错过程记录', d: '9 特性规格摘录 + Git 提交轨迹' },
+                    { no: '④', t: '码道控制台使用数据截图', d: '个人用量热力图与 Token 消耗趋势' }
+                ].map((item, idx) => (
+                    <Box key={idx} style={{
+                        background: '#FFFFFF', borderRadius: 6, padding: 10,
+                        flexDirection: 'row', gap: 10, alignItems: 'flex-start',
+                        border: '1px solid #E2E8F0'
+                    }}>
+                        <Text style={{ fontSize: 16, color: '#2563EB', fontWeight: 'bold' }}>{item.no}</Text>
+                        <Box style={{ flex: 1 }}>
+                            <Text style={{ fontSize: 15, fontWeight: 'bold', color: '#1E293B', lineHeight: 1.3 }}>{item.t}</Text>
+                            <Text style={{ fontSize: 13, color: '#64748B', lineHeight: 1.45, marginTop: 2 }}>{item.d}</Text>
+                        </Box>
+                    </Box>
+                ))}
+            </Box>
+            <Text style={{ fontSize: 13, color: '#94A3B8', lineHeight: 1.5, marginTop: 12 }}>
+                截图类证据由团队成员按 codedao_proof/README.md 指南采集；规格与过程记录已随仓库提交。
+            </Text>
+        </Box>
+    </Box>
+
+    <Box style={{
+        background: '#EFF6FF', borderRadius: 8, paddingTop: 12, paddingBottom: 12,
+        paddingLeft: 18, paddingRight: 18, marginTop: 16
+    }}>
+        <Text style={{ fontSize: 16, color: '#1E293B', lineHeight: 1.45 }}>
+            对 AI 编程工具的定位：码道负责「想清楚与写顺畅」，人负责「定边界与验真伪」——规格是可审查的中间产物，这是人机协作不失控的关键。
+        </Text>
+    </Box>
+</Slide>

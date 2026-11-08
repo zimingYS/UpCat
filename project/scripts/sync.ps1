@@ -6,7 +6,7 @@
 
 .DESCRIPTION
   铁律：先同步数据库（迁移显式落地、失败即中断），再构建镜像，最后起服务。
-  所有 docker compose 命令都在 deploy/ 目录执行——compose 的 include 与
+  所有 docker compose 命令都在 project/deploy/ 目录执行——compose 的 include 与
   build 相对路径按 CWD 解析，在仓库根执行必失败。
 
 .PARAMETER Action
@@ -25,11 +25,11 @@
   db-restore 使用的 .dump 文件路径。
 
 .EXAMPLE
-  .\scripts\sync.ps1
+  .\project\scripts\sync.ps1
 .EXAMPLE
-  .\scripts\sync.ps1 -Action db-sync
+  .\project\scripts\sync.ps1 -Action db-sync
 .EXAMPLE
-  .\scripts\sync.ps1 -Action db-restore -File project\backend\test-data\snapshots\campuslife_20261104_234221.dump
+  .\project\scripts\sync.ps1 -Action db-restore -File project\backend\test-data\snapshots\campuslife_20261104_234221.dump
 #>
 [CmdletBinding()]
 param(
@@ -46,7 +46,7 @@ if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
 
 $RepoRoot = Split-Path -Parent $PSScriptRoot
 $DeployDir = Join-Path $RepoRoot 'deploy'
-$SnapshotDir = Join-Path $RepoRoot 'project\backend\test-data\snapshots'
+$SnapshotDir = Join-Path $RepoRoot 'backend\test-data\snapshots'
 
 # 注意：本函数必须是「简单函数 + $args」形式，不能加 param() 参数块。
 # 实测坑：若用 param([Parameter(ValueFromRemainingArguments)][string[]]$ComposeArgs)，
@@ -140,7 +140,7 @@ switch ($Action) {
         & docker cp campuslife-db:/tmp/snapshot.dump $out 2>&1
         if ($LASTEXITCODE -ne 0) { throw "docker cp 失败" }
         Write-Host "[OK] 快照已导出：$out" -ForegroundColor Green
-        Write-Host "     团队成员可用：.\scripts\sync.ps1 -Action db-restore -File $out"
+        Write-Host "     团队成员可用：.\project\scripts\sync.ps1 -Action db-restore -File $out"
     }
 
     'db-restore' {

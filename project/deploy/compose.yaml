@@ -1,26 +1,26 @@
 # CampusLife 全栈编排（开发 / 基础层）
 #
 # 单一数据库来源：include 既有沙箱，不复制其服务定义。
-# 运行（必须在 deploy/ 目录执行——include 相对路径按 CWD 解析，仓库根执行必失败）：
-#   cd deploy
+# 运行（必须在 project/deploy/ 目录执行——include 相对路径按 CWD 解析，仓库根执行必失败）：
+#   cd project/deploy
 #   docker compose up -d
-# 日常同步推荐仓库根一把梭（已内置 cd deploy）：
-#   ..\scripts\sync.ps1
-# 若 Compose 不支持 include，可退化为多文件叠加（同一 project，同样在 deploy/ 下执行）：
-#   docker compose -f ../project/backend/database/compose.yaml -f compose.yaml up -d
+# 日常同步推荐仓库根一把梭（已内置 cd project/deploy）：
+#   .\project\scripts\sync.ps1
+# 若 Compose 不支持 include，可退化为多文件叠加（同一 project，同样在 project/deploy/ 下执行）：
+#   docker compose -f ../backend/database/compose.yaml -f compose.yaml up -d
 #
 # 命名约定：服务 db/backend/frontend；容器 campuslife-db/campuslife-backend/campuslife-frontend；
 # 网络 campuslife；数据库卷 campuslife_pgdata（沿用沙箱）。
 # 注意：因 campuslife-db 为固定容器名，"仅数据库沙箱"与"全栈编排"不能同时运行。
 
 include:
-  - ../project/backend/database/compose.yaml
+  - ../backend/database/compose.yaml
 
 services:
   backend:
     build:
-      context: ../project/backend
-      dockerfile: ../../deploy/Dockerfile.backend
+      context: ../backend
+      dockerfile: ../deploy/Dockerfile.backend
     image: campuslife-backend:0.1.0
     container_name: campuslife-backend
     restart: unless-stopped
@@ -64,8 +64,8 @@ services:
 
   frontend:
     build:
-      context: ../project/frontend
-      dockerfile: ../../deploy/Dockerfile.frontend
+      context: ../frontend
+      dockerfile: ../deploy/Dockerfile.frontend
       args:
         # Vite 构建期注入（.env.* 被 .dockerignore 排除，不随上下文进镜像）
         VITE_WEB_TITLE: "校智通 · 校园规章与办事智能助手"
