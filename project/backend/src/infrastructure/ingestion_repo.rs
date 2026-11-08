@@ -15,18 +15,10 @@ use uuid::Uuid;
 
 use crate::domain::knowledge::{JobRecord, JobStage, JobStatus};
 use crate::domain::ports::{IngestionJobRepo, RepoError, RepoResult, SucceededIngestion};
+use crate::infrastructure::db_error::map_db_error;
 
 fn pool_or_unavailable(pool: &Option<PgPool>) -> RepoResult<&PgPool> {
     pool.as_ref().ok_or(RepoError::Unavailable)
-}
-
-fn map_db_error(err: sqlx::Error) -> RepoError {
-    match err {
-        sqlx::Error::PoolTimedOut | sqlx::Error::PoolClosed | sqlx::Error::Io(_) => {
-            RepoError::Unavailable
-        }
-        other => RepoError::Database(other.to_string()),
-    }
 }
 
 #[derive(sqlx::FromRow)]

@@ -14,6 +14,7 @@ use crate::domain::job::{
 };
 use crate::domain::ports::{PageResult, RepoError, RepoResult, StateOutcome};
 use crate::domain::tag::TagChip;
+use crate::infrastructure::db_error::map_db_error_conflict;
 
 /// 职位仓储（sqlx 实现）。
 #[derive(Clone)]
@@ -48,13 +49,6 @@ type JobRow = (
 
 fn pool_or_unavailable(pool: &Option<PgPool>) -> RepoResult<&PgPool> {
     pool.as_ref().ok_or(RepoError::Unavailable)
-}
-
-fn map_db_error(err: sqlx::Error) -> RepoError {
-    match &err {
-        sqlx::Error::Database(db) if db.constraint().is_some() => RepoError::Conflict,
-        _ => RepoError::Database(err.to_string()),
-    }
 }
 
 fn to_record(row: JobRow) -> JobRecord {
@@ -107,7 +101,7 @@ async fn replace_tags(
         .bind(job_id)
         .execute(&mut **tx)
         .await
-        .map_err(map_db_error)?;
+        .map_err(map_db_error_conflict)?;
 
     sqlx::query(
         "INSERT INTO job_tags (job_id, tag_id) \
@@ -118,7 +112,7 @@ async fn replace_tags(
     .bind(tag_ids)
     .execute(&mut **tx)
     .await
-    .map_err(map_db_error)?;
+    .map_err(map_db_error_conflict)?;
     Ok(())
 }
 
@@ -154,7 +148,7 @@ impl JobRepo for SqlxJobRepo {
         .bind(filter.salary_ceil)
         .fetch_one(pool)
         .await
-        .map_err(map_db_error)?;
+        .map_err(map_db_error_conflict)?;
 
         if total == 0 {
             return Ok(PageResult {
@@ -199,7 +193,7 @@ impl JobRepo for SqlxJobRepo {
         .bind(filter.salary_ceil)
         .fetch_all(pool)
         .await
-        .map_err(map_db_error)?;
+        .map_err(map_db_error_conflict)?;
 
         let mut items: Vec<JobRecord> = rows.into_iter().map(to_record).collect();
         let ids: Vec<Uuid> = items.iter().map(|j| j.id).collect();
@@ -214,7 +208,7 @@ impl JobRepo for SqlxJobRepo {
         .bind(&ids)
         .fetch_all(pool)
         .await
-        .map_err(map_db_error)?;
+        .map_err(map_db_error_conflict)?;
 
         let mut by_job: HashMap<Uuid, Vec<TagChip>> = HashMap::new();
         for (job_id, id, name, slug, color) in tag_rows {
@@ -245,7 +239,7 @@ impl JobRepo for SqlxJobRepo {
         .bind(id)
         .fetch_optional(pool)
         .await
-        .map_err(map_db_error)?;
+        .map_err(map_db_error_conflict)?;
 
         let Some(row) = row else {
             return Ok(None);
@@ -260,7 +254,7 @@ impl JobRepo for SqlxJobRepo {
         .bind(id)
         .fetch_all(pool)
         .await
-        .map_err(map_db_error)?;
+        .map_err(map_db_error_conflict)?;
         job.tags = tag_rows
             .into_iter()
             .map(|(id, name, slug, color)| TagChip {
@@ -281,7 +275,7 @@ impl JobRepo for SqlxJobRepo {
         status: &str,
     ) -> RepoResult<Uuid> {
         let pool = pool_or_unavailable(&self.pool)?;
-        let mut tx = pool.begin().await.map_err(map_db_error)?;
+        let mut tx = pool.begin().await.map_err(map_db_error_conflict)?;
 
         let id: Uuid = sqlx::query_scalar(
             "INSERT INTO jobs (publisher_id, title, company, employment_type, location, \
@@ -305,16 +299,16 @@ impl JobRepo for SqlxJobRepo {
         .bind(input.deadline)
         .fetch_one(&mut *tx)
         .await
-        .map_err(map_db_error)?;
+        .map_err(map_db_error_conflict)?;
 
         replace_tags(&mut tx, id, &input.tag_ids).await?;
-        tx.commit().await.map_err(map_db_error)?;
+        tx.commit().await.map_err(map_db_error_conflict)?;
         Ok(id)
     }
 
     async fn update_job(&self, id: Uuid, input: &JobInput) -> RepoResult<StateOutcome> {
         let pool = pool_or_unavailable(&self.pool)?;
-        let mut tx = pool.begin().await.map_err(map_db_error)?;
+        let mut tx = pool.begin().await.map_err(map_db_error_conflict)?;
 
         let affected = sqlx::query(
             "UPDATE jobs SET title = $2, company = $3, employment_type = $4, location = $5, \
@@ -335,7 +329,7 @@ impl JobRepo for SqlxJobRepo {
         .bind(input.deadline)
         .execute(&mut *tx)
         .await
-        .map_err(map_db_error)?
+        .map_err(map_db_error_conflict)?
         .rows_affected();
 
         if affected == 0 {
@@ -343,7 +337,7 @@ impl JobRepo for SqlxJobRepo {
         }
 
         replace_tags(&mut tx, id, &input.tag_ids).await?;
-        tx.commit().await.map_err(map_db_error)?;
+        tx.commit().await.map_err(map_db_error_conflict)?;
         Ok(StateOutcome::Applied)
     }
 
@@ -353,7 +347,7 @@ impl JobRepo for SqlxJobRepo {
             .bind(id)
             .fetch_optional(pool)
             .await
-            .map_err(map_db_error)?;
+            .map_err(map_db_error_conflict)?;
         let Some(current) = current else {
             return Ok(StateOutcome::NotFound);
         };
@@ -372,7 +366,7 @@ impl JobRepo for SqlxJobRepo {
         .bind(STATUS_PUBLISHED)
         .execute(pool)
         .await
-        .map_err(map_db_error)?;
+        .map_err(map_db_error_conflict)?;
         Ok(StateOutcome::Applied)
     }
 
@@ -382,7 +376,7 @@ impl JobRepo for SqlxJobRepo {
             .bind(id)
             .execute(pool)
             .await
-            .map_err(map_db_error)?
+            .map_err(map_db_error_conflict)?
             .rows_affected();
         Ok(affected > 0)
     }
@@ -408,7 +402,7 @@ impl JobRepo for SqlxJobRepo {
         .bind(visible_to)
         .fetch_one(pool)
         .await
-        .map_err(map_db_error)?;
+        .map_err(map_db_error_conflict)?;
         Ok(JobStats {
             total,
             published,
@@ -428,7 +422,7 @@ impl JobRepo for SqlxJobRepo {
         .bind(STATUS_PUBLISHED)
         .fetch_all(pool)
         .await
-        .map_err(map_db_error)?;
+        .map_err(map_db_error_conflict)?;
 
         let mut facets = JobFacets {
             total: rows.len() as i64,
@@ -465,7 +459,11 @@ impl JobRepo for SqlxJobRepo {
         facets.cities = {
             let mut v: Vec<FacetItem> = cities
                 .into_iter()
-                .map(|(name, count)| FacetItem { name: name.clone(), key: name, count })
+                .map(|(name, count)| FacetItem {
+                    name: name.clone(),
+                    key: name,
+                    count,
+                })
                 .collect();
             v.sort_by(|a, b| b.count.cmp(&a.count).then(a.name.cmp(&b.name)));
             v
@@ -473,7 +471,11 @@ impl JobRepo for SqlxJobRepo {
         facets.employment_types = {
             let mut v: Vec<FacetItem> = types
                 .into_iter()
-                .map(|(name, count)| FacetItem { name: name.clone(), key: name, count })
+                .map(|(name, count)| FacetItem {
+                    name: name.clone(),
+                    key: name,
+                    count,
+                })
                 .collect();
             v.sort_by(|a, b| b.count.cmp(&a.count).then(a.name.cmp(&b.name)));
             v
@@ -500,7 +502,7 @@ impl JobRepo for SqlxJobRepo {
         .bind(STATUS_PUBLISHED)
         .fetch_all(pool)
         .await
-        .map_err(map_db_error)?;
+        .map_err(map_db_error_conflict)?;
 
         facets.categories = {
             let mut v: Vec<FacetItem> = cat_rows

@@ -4,13 +4,12 @@
 
 ## 1. 开始任务前必须阅读
 
-1. `README.md`
-2. `project/docs/plans/文档体系总览.md`（权威文档体系导航）
-3. `project/docs/plans/总体设计方案.md`（产品、范围与技术总纲）
-4. `project/docs/plans/开发规范.md`
-5. `project/docs/plans/API接口契约.md`
-6. `project/docs/plans/任务看板与开发路线.md`
-7. 与当前任务相关的 `project/docs/plans/系统架构设计.md`、`project/docs/plans/数据库设计.md`、`project/docs/plans/测试计划与验收规范.md` 和 `project/docs/plans/待确认事项与决策记录.md`
+1. `README.md`（项目总览、状态基线与快速开始）
+2. `project/docs/contract/00-契约文档总索引.md`（契约体系总索引）
+3. `project/docs/rebuild/06-功能实现方案.md`（产品定位、功能范围）
+4. `project/docs/rebuild/01-开发流程.md`（开发流程与规范）
+5. `project/docs/contract/01-接口通用约定.md` + `project/docs/contract/openapi.yaml`（接口唯一事实来源）
+6. 与当前任务相关的：`project/docs/rebuild/02-数据库设计.md`（建表顺序与关系）、`project/docs/rebuild/05-前端页面清单与优先级.md`（页面清单）、`project/docs/rebuild/08-后续使用与完善路线.md`（后续路线）、`deploy/README.md`（容器化与迁移排障）
 
 如果以上文件与当前代码不一致，先报告差异，不要擅自选择一个版本继续大规模修改。
 
@@ -27,14 +26,14 @@
 - 前端：Vue 3 + TypeScript；页面、组件、API 客户端、状态和类型分离。
 - 后端：Rust + Axum；HTTP Handler 只做提取参数、校验、鉴权上下文读取、调用应用服务和响应转换。
 - Application：编排用例和业务流程。
-- Domain：表达核心业务实体、状态和规则，不依赖 HTTP 或具体数据库实现。
-- Infrastructure：实现数据库、模型 Provider、Embedding、文件解析、检索和存储等外部能力。
+- Domain：表达核心业务实体、状态和规则，不依赖 HTTP 或具体数据库实现。仓储端口（trait）统一定义在 `domain/ports.rs`。
+- Infrastructure：实现数据库、模型 Provider、Embedding、文件解析、检索和存储等外部能力。SQLx 错误统一经 `infrastructure/db_error.rs` 映射为 `RepoError`。
 - Agent：负责意图处理、受控工具选择、工具参数校验和结果组织；不得绕过业务服务直接访问数据库。
-- 数据库结构变更必须使用 SQLx migration。
+- 数据库结构变更必须使用 SQLx migration（`migrations/`，编译期嵌入二进制，改后必须重建镜像）。
 
 ## 4. 代码质量要求
 
-- 遵循 `project/docs/plans/开发规范.md` 的命名、模块化、注释、错误处理和测试规范。
+- 遵循 `project/docs/rebuild/01-开发流程.md` 的命名、模块化、注释、错误处理和测试规范。
 - 不把大量无关逻辑堆在一个文件、函数、Handler 或 Vue 页面中。
 - 注释解释业务原因、非显然约束和复杂算法，不重复描述代码表面行为。
 - Rust 不得对可预期错误随意使用 `unwrap()`、`expect()` 或 `panic!()`。
@@ -45,8 +44,8 @@
 
 ## 5. API、数据库与安全
 
-- API 前缀为 `/api/v1`，路径、请求、响应、错误码以 `project/docs/plans/API接口契约.md` 为准。
-- API 变更前先更新契约，并通知前端和测试负责人。
+- API 前缀为 `/api/v1`，路径、请求、响应、错误码以 `project/docs/contract/01-接口通用约定.md` 与 `openapi.yaml` 为准。
+- 改接口先改 `openapi.yaml`，再改代码，同一个 PR；合并后前端同步更新类型。
 - 不将数据库实体直接作为所有公开 API 响应；使用请求/响应 DTO。
 - 不信任请求体或模型输出中的 `user_id`、角色、`school_id` 等身份字段；从服务端认证上下文获取身份和授权范围。
 - 学生数据必须按当前用户隔离；学校和校区数据必须按授权范围隔离。
@@ -64,13 +63,18 @@
 3. 检查现有实现后再修改。
 4. 只修改完成当前任务所需的文件。
 5. 添加或更新相应测试和文档。
-6. 执行实际可运行的格式检查、编译、测试或构建。
+6. 执行实际可运行的格式检查、编译、测试或构建（本地或 `scripts/sync.ps1` / CI）。
 7. 检查 Git diff，说明变更是否超出范围。
 8. 汇报修改文件、实现内容、实际执行的命令及结果、未解决问题。
 
-不得在任务完成后自行扩展到其他任务。不得声称未实际执行的测试“通过”。
+不得在任务完成后自行扩展到其他任务。不得声称未实际执行的测试"通过"。
 
-## 7. 项目协作
+## 7. 工程入口（务必使用）
+
+- **同步构建**：`.\scripts\sync.ps1`（起数据库 → 构建镜像 → 显式执行迁移 → 起全栈）。所有 `docker compose` 命令必须在 `deploy/` 目录执行，仓库根执行必失败（include 相对路径按 CWD 解析）。
+- **CI 门槛**（`.github/workflows/ci.yml`，PR 必须通过）：后端 `cargo fmt --all --check`、`cargo clippy --all-targets -- -D warnings`、`cargo test --locked`；前端 `npm run type-check`、`npm run lint`、`npm run build`；`docker compose config -q` 校验编排文件。
+
+## 8. 项目协作
 
 - 不直接向 `main` 或 `develop` 推送，除非项目负责人明确要求。
 - 遵循当前任务指定的 feature 分支和 PR 流程。
@@ -78,7 +82,7 @@
 - migration 编号由后端负责人协调，避免多人生成相同编号。
 - 合并前保持 API 文档、前端类型、测试用例和实现一致。
 
-## 8. 本次任务输入模板
+## 9. 本次任务输入模板
 
 开发者应提供：任务编号、任务名称、目标、参考文档、负责目录、允许修改范围、禁止修改范围、依赖任务、验收标准和所需测试。
 

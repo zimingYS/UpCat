@@ -1,0 +1,81 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: 后端（Rust）
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 安装 Rust 工具链（stable，含 fmt/clippy）
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: 缓存 cargo 构建产物
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: project/backend
+
+      - name: 格式检查
+        working-directory: project/backend
+        run: cargo fmt --all --check
+
+      - name: Clippy（-D warnings）
+        working-directory: project/backend
+        run: cargo clippy --all-targets --locked -- -D warnings
+
+      - name: 测试
+        working-directory: project/backend
+        # 集成测试不依赖真实数据库（DATABASE_URL 指向未监听端口，验证降级行为）；
+        # 需要真实 PostgreSQL 的用例以 #[ignore] 标注，不随 CI 执行。
+        run: cargo test --locked
+
+  frontend:
+    name: 前端（Vue）
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 安装 Node（版本见 .nvmrc）
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: project/frontend/package-lock.json
+
+      - name: 安装依赖
+        working-directory: project/frontend
+        run: npm ci
+
+      - name: 类型检查
+        working-directory: project/frontend
+        run: npm run type-check
+
+      - name: Lint
+        working-directory: project/frontend
+        run: npm run lint
+
+      - name: 构建
+        working-directory: project/frontend
+        run: npm run build
+
+  compose-config:
+    name: 编排文件校验
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 校验 compose（无需 daemon；必须在 deploy/ 下执行）
+        working-directory: deploy
+        run: docker compose config -q

@@ -21,26 +21,29 @@
 ## 运行命令
 
 ```powershell
-# 仅数据库沙箱（沿用既有，语义不变）
+# 仅数据库沙箱（沿用既有，语义不变；在仓库根执行）
 docker compose --env-file project/backend/database/.env -f project/backend/database/compose.yaml up -d
 
 # 全栈（开发/基础层）——必须在 deploy/ 目录执行（build 的 include 相对路径按 CWD 解析）
 cd deploy
 docker compose -f compose.yaml up -d --build
 
-# 全栈（生产覆盖层：使用已构建镜像，不重新构建）
-docker compose -f deploy/compose.yaml -f deploy/compose.prod.yaml up -d --no-build
+# 全栈（生产覆盖层：使用已构建镜像，不重新构建；同样在 deploy/ 下执行）
+docker compose -f compose.yaml -f compose.prod.yaml up -d --no-build
 
-# 状态 / 日志 / 停止
-docker compose -f deploy/compose.yaml ps
-docker compose -f deploy/compose.yaml logs --no-log-prefix
-docker compose -f deploy/compose.yaml down
+# 状态 / 日志 / 停止（在 deploy/ 下执行）
+docker compose -f compose.yaml ps
+docker compose -f compose.yaml logs --no-log-prefix
+docker compose -f compose.yaml down
 ```
 
-若 Compose 版本不支持 `include`，退化为多文件叠加：
+> 日常同步推荐 `..\scripts\sync.ps1`（仓库根执行）：起数据库 → 构建镜像 → `MIGRATE_ONLY=1`
+> 显式执行迁移 → 起全栈，把"先同步数据库再构建"固化为一步命令。
+
+若 Compose 版本不支持 `include`，退化为多文件叠加（在 `deploy/` 下执行）：
 
 ```powershell
-docker compose -f project/backend/database/compose.yaml -f deploy/compose.yaml up -d
+docker compose -f ../project/backend/database/compose.yaml -f compose.yaml up -d
 ```
 
 ## 命名约定与互斥
@@ -78,11 +81,12 @@ docker compose -f project/backend/database/compose.yaml -f deploy/compose.yaml u
 | 容器实测通过 | **已通过（2026-10-31，后端负责人，Docker 29.9.2）**：`compose up -d` 全栈 db/backend healthy、frontend up；后端直连/经 Nginx 反代/SPA 首页均 200；空卷启动迁移自动落地 7 张表；`BACKEND_PORT`/`FRONTEND_PORT` 端口覆盖实测通过；`cargo test --locked` 49 通过 |
 | 阻塞/未执行 | 镜像体积/缓存实测、端到端业务联调（课表/报修等业务未实现）、非 root/只读生产层生效验证、干净机器首次 clone、镜像仓库分发、多架构镜像 |
 
-> 未执行项不得报告为"已通过"。完整使用文档（新人配置、日常循环、故障排查）见 `../project/docs/plans/环境配置与部署指南.md`。
+> 未执行项不得报告为"已通过"。完整使用文档（新人配置、日常循环、故障排查）以本文件与
+> `../README.md` 为准；数据库设计见 `../project/docs/rebuild/02-数据库设计.md`。
 
 ## 待确认决策点（保持"待确认"，未擅自定稿）
 
-C1 镜像命名/仓库；C2 对外端口；C4 前端静态托管方式；C5 是否纳入 DB 容器（当前**已纳入**并复用沙箱）；C6 编排/Dockerfile 位置（当前 `deploy/`，Nginx 配置例外见上）；C7 前端 API 寻址（当前**反代 `/api`**）；C8 基础镜像具体版本与 runtime 变体（当前 Rust **`1.94-slim-bookworm`**——2026-10-31 实测：sqlx 0.9 MSRV 1.94，1.89 构建失败；Node `24-bookworm-slim`、Nginx `nginxinc/nginx-unprivileged:1.27-alpine`）；C9 依赖缓存方式（分层复制清单 + **`src/bin/placeholder.rs` 占位编译**——2026-10-31 实测：占位 `src/main.rs` 会因 COPY 保留旧 mtime 导致 cargo 跳过真实编译，打出占位二进制）；C10 生产资源上限/重启策略；C11 开发热重载；C12 是否引入健康等待脚本；后端健康检查宽限期；生产密钥来源；D13 部署平台与域名/HTTPS。
+C1 镜像命名/仓库；C2 对外端口；C4 前端静态托管方式；C5 是否纳入 DB 容器（当前**已纳入**并复用沙箱）；C6 编排/Dockerfile 位置（当前 `deploy/`，Nginx 配置例外见上）；C7 前端 API 寻址（当前**反代 `/api`**）；C8 基础镜像具体版本与 runtime 变体（当前 Rust **`1.98-slim-bookworm`**——满足 sqlx 0.9 MSRV 1.94 的下限之上取当前稳定版，1.89 构建失败；Node `24-bookworm-slim`、Nginx `nginxinc/nginx-unprivileged:1.27-alpine`）；C9 依赖缓存方式（分层复制清单 + **`src/bin/placeholder.rs` 占位编译**——2026-10-31 实测：占位 `src/main.rs` 会因 COPY 保留旧 mtime 导致 cargo 跳过真实编译，打出占位二进制）；C10 生产资源上限/重启策略；C11 开发热重载；C12 是否引入健康等待脚本；后端健康检查宽限期；生产密钥来源；D13 部署平台与域名/HTTPS。
 
 ## 构建期网络契约（2026-11-06 实测）
 
@@ -152,7 +156,7 @@ docker compose -f compose.yaml up -d --build backend   # 重启时迁移自动�
 ## 契约偏差提请（已处理）
 
 原提请：`deployment.md` §5/§9 与 `architecture.md` §3 关于"`compose.yaml` 为空占位、Dockerfile 尚未创建"的描述，以及 `.env.example` 中"尚未配置 proxy"等表述，已随本轮交付而过时。
-**处理结果（2026-10-31）**：部署使用文档已由项目负责人按实测结果重写（后并入 plans/环境配置与部署指南.md），按实测结果重写（Docker 一键全栈、双 `.env` 配置、端口覆盖、日常开发循环、故障排查、逐项验证记录）；架构文档的同步修订已随 plans 体系落地。
+**处理结果（2026-10-31）**：部署使用文档已由项目负责人按实测结果重写并并入本文件（Docker 一键全栈、双 `.env` 配置、端口覆盖、日常开发循环、故障排查、逐项验证记录）；架构文档的同步修订已随 docs 体系重建落地（现行契约见 `../project/docs/contract/`）。
 
 ## 本轮不做
 

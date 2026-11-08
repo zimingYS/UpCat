@@ -9,7 +9,6 @@
 
 use uuid::Uuid;
 
-use crate::domain::ports::RepoResult;
 use crate::domain::tag::TagChip;
 
 /// 院校层次（对齐 `institutions.level` CHECK 约束）。
@@ -106,48 +105,7 @@ pub struct UpsertMajor {
     pub intro: Option<String>,
 }
 
-/// 院校专业库仓储端口。
-#[async_trait::async_trait]
-pub trait InstitutionRepo: Send + Sync {
-    /// 分页筛选院校列表；`viewer_id` 用于携带收藏状态（非学生可传 None）。
-    async fn list_institutions(
-        &self,
-        filter: &InstitutionFilter,
-        viewer_id: Option<Uuid>,
-    ) -> RepoResult<(Vec<InstitutionSummary>, i64)>;
-
-    /// 院校详情（含全部专业）。
-    async fn get_institution(
-        &self,
-        id: Uuid,
-        viewer_id: Option<Uuid>,
-    ) -> RepoResult<Option<InstitutionDetail>>;
-
-    /// 某专业历年录取数据（按年份倒序）。
-    async fn list_admissions(&self, major_id: Uuid) -> RepoResult<Vec<AdmissionRecord>>;
-
-    /// 管理员：新建院校（名称唯一，冲突返回 Conflict）。
-    async fn create_institution(&self, cmd: &UpsertInstitution) -> RepoResult<Uuid>;
-
-    /// 管理员：更新院校。
-    async fn update_institution(&self, id: Uuid, cmd: &UpsertInstitution) -> RepoResult<()>;
-
-    /// 管理员：删除院校（级联删除专业与录取数据）。
-    async fn delete_institution(&self, id: Uuid) -> RepoResult<()>;
-
-    /// 管理员：新建专业（同校同名冲突返回 Conflict）。
-    async fn create_major(&self, cmd: &UpsertMajor) -> RepoResult<Uuid>;
-
-    /// 管理员：删除专业。
-    async fn delete_major(&self, id: Uuid) -> RepoResult<()>;
-
-    /// 学生：收藏/取消收藏院校（toggle），返回操作后的收藏状态。
-    async fn toggle_favorite(&self, student_id: Uuid, institution_id: Uuid)
-        -> RepoResult<bool>;
-
-    /// 学生：收藏列表（升序按收藏时间）。
-    async fn list_favorites(&self, student_id: Uuid) -> RepoResult<Vec<InstitutionSummary>>;
-}
+pub use crate::domain::ports::InstitutionRepo;
 
 /// 院校详情：院校 + 全部专业（专业带最近一年最好位次摘要）。
 #[derive(Debug, Clone)]

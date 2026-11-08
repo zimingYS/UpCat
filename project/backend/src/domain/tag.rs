@@ -10,8 +10,6 @@
 
 use uuid::Uuid;
 
-use crate::domain::ports::RepoResult;
-
 /// 标签（管理端列表项，含引用计数）。
 #[derive(Debug, Clone)]
 pub struct Tag {
@@ -51,25 +49,4 @@ pub struct UpsertTag {
     pub remark: Option<String>,
 }
 
-/// 标签仓储端口。
-#[async_trait::async_trait]
-pub trait TagRepo: Send + Sync {
-    /// 标签列表；`include_disabled = false` 时仅返回启用中的标签（三端筛选用）。
-    /// `kind = None` 时返回所有分类，否则仅返回该分类下的标签。
-    async fn list_tags(&self, include_disabled: bool, kind: Option<&str>) -> RepoResult<Vec<Tag>>;
-
-    /// 新建标签（`slug` 唯一，冲突返回 Conflict）。
-    async fn create_tag(&self, cmd: &UpsertTag) -> RepoResult<Uuid>;
-
-    /// 更新标签（按 id）。
-    async fn update_tag(&self, id: Uuid, cmd: &UpsertTag) -> RepoResult<()>;
-
-    /// 删除标签（级联解除院校关联）。
-    async fn delete_tag(&self, id: Uuid) -> RepoResult<()>;
-
-    /// 覆盖式设置某院校的标签集合（先删后插，事务内完成）。
-    async fn set_institution_tags(&self, institution_id: Uuid, tag_ids: &[Uuid]) -> RepoResult<()>;
-
-    /// 某院校当前标签（按 sort、name 排序）。
-    async fn tags_of_institution(&self, institution_id: Uuid) -> RepoResult<Vec<TagChip>>;
-}
+pub use crate::domain::ports::TagRepo;

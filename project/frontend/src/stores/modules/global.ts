@@ -1,10 +1,10 @@
 // 全局配置仓库
 import { defineStore } from "pinia";
-import { CACHE_PREFIX, DEFAULT_THEME } from "@/config/index.ts";
+import { DEFAULT_THEME, GLOBAL_STORE_KEY } from "@/config/index.ts";
 
 const globalStore = defineStore("global", {
   persist: {
-    key: CACHE_PREFIX + "global",
+    key: GLOBAL_STORE_KEY,
     storage: localStorage
   },
   state: () => {

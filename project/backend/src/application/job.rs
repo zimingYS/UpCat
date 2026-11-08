@@ -13,12 +13,12 @@ use std::sync::Arc;
 use uuid::Uuid;
 
 use crate::domain::job::{
-    is_valid_status, JobFacets, JobFilter, JobInput, JobRecord, JobRepo, JobStats, STATUS_DRAFT,
-    STATUS_PUBLISHED,
+    JobFacets, JobFilter, JobInput, JobRecord, JobRepo, JobStats, STATUS_DRAFT, STATUS_PUBLISHED,
+    is_valid_status,
 };
 use crate::domain::ports::{PageResult, RepoError, StateOutcome};
 use crate::domain::user::CurrentUser;
-use crate::error::AppError;
+use crate::error::{AppError, repo_error_to_app};
 
 /// 管理范围：管理员看全站，教师只看本人发布的职位。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -73,10 +73,10 @@ impl JobService {
             }
         }
         let filter = filter.normalized();
-        if let Some(status) = filter.status.as_deref() {
-            if !is_valid_status(status) {
-                return Err(AppError::validation("状态取值非法"));
-            }
+        if let Some(status) = filter.status.as_deref()
+            && !is_valid_status(status)
+        {
+            return Err(AppError::validation("状态取值非法"));
         }
         self.repo.list_jobs(&filter).await.map_err(map_repo_error)
     }
@@ -123,12 +123,17 @@ impl JobService {
     ) -> Result<(), AppError> {
         self.load_owned(actor, id).await?;
         let input = normalize(input)?;
-        match self.repo.update_job(id, &input).await.map_err(map_repo_error)? {
+        match self
+            .repo
+            .update_job(id, &input)
+            .await
+            .map_err(map_repo_error)?
+        {
             StateOutcome::Applied | StateOutcome::AlreadyInState => Ok(()),
             StateOutcome::NotFound => Err(AppError::not_found("职位不存在")),
-            StateOutcome::Conflict => {
-                Err(AppError::business_rule_violation("职位状态已变化，请刷新后重试"))
-            }
+            StateOutcome::Conflict => Err(AppError::business_rule_violation(
+                "职位状态已变化，请刷新后重试",
+            )),
         }
     }
 
@@ -151,9 +156,9 @@ impl JobService {
         {
             StateOutcome::Applied | StateOutcome::AlreadyInState => Ok(()),
             StateOutcome::NotFound => Err(AppError::not_found("职位不存在")),
-            StateOutcome::Conflict => {
-                Err(AppError::business_rule_violation("职位状态已变化，请刷新后重试"))
-            }
+            StateOutcome::Conflict => Err(AppError::business_rule_violation(
+                "职位状态已变化，请刷新后重试",
+            )),
         }
     }
 
@@ -189,11 +194,7 @@ impl JobService {
     }
 
     /// 读取职位并校验归属：教师不能操作他人发布的职位。
-    async fn load_owned(
-        &self,
-        actor: &CurrentUser,
-        id: Uuid,
-    ) -> Result<JobRecord, AppError> {
+    async fn load_owned(&self, actor: &CurrentUser, id: Uuid) -> Result<JobRecord, AppError> {
         let scope = manage_scope(actor)?;
         let job = self
             .repo
@@ -201,15 +202,15 @@ impl JobService {
             .await
             .map_err(map_repo_error)?
             .ok_or_else(|| AppError::not_found("职位不存在"))?;
-        if let ManageScope::Owned(owner) = scope {
-            if job.publisher_id != owner {
-                tracing::warn!(
-                    user_id = %actor.user_id,
-                    job_id = %id,
-                    "teacher tried to manage another publisher's job"
-                );
-                return Err(AppError::forbidden("只能管理自己发布的职位"));
-            }
+        if let ManageScope::Owned(owner) = scope
+            && job.publisher_id != owner
+        {
+            tracing::warn!(
+                user_id = %actor.user_id,
+                job_id = %id,
+                "teacher tried to manage another publisher's job"
+            );
+            return Err(AppError::forbidden("只能管理自己发布的职位"));
         }
         Ok(job)
     }
@@ -232,15 +233,11 @@ fn can_see_unpublished(actor: &CurrentUser, job: &JobRecord) -> bool {
     actor.is_admin() || job.publisher_id == actor.user_id
 }
 
+/// 职位重名/状态冲突 → 422 业务规则错误；其余走统一映射。
 fn map_repo_error(err: RepoError) -> AppError {
     match err {
-        RepoError::Unavailable => AppError::service_unavailable("数据库不可用"),
         RepoError::Conflict => AppError::business_rule_violation("职位已存在或状态冲突"),
-        RepoError::NotFound => AppError::not_found("职位不存在"),
-        RepoError::Database(detail) => {
-            tracing::error!(error = %detail, "job database query failed");
-            AppError::internal("服务内部错误")
-        }
+        other => repo_error_to_app(other, "job"),
     }
 }
 
@@ -265,20 +262,20 @@ fn normalize(mut input: JobInput) -> Result<JobInput, AppError> {
     input.location = clean_optional(input.location, 40);
     input.degree_required = clean_optional(input.degree_required, 20);
 
-    if let Some(min) = input.salary_min {
-        if !(0..=1000).contains(&min) {
-            return Err(AppError::validation("最低薪资需在 0~1000 之间（单位 K）"));
-        }
+    if let Some(min) = input.salary_min
+        && !(0..=1000).contains(&min)
+    {
+        return Err(AppError::validation("最低薪资需在 0~1000 之间（单位 K）"));
     }
-    if let Some(max) = input.salary_max {
-        if !(0..=1000).contains(&max) {
-            return Err(AppError::validation("最高薪资需在 0~1000 之间（单位 K）"));
-        }
+    if let Some(max) = input.salary_max
+        && !(0..=1000).contains(&max)
+    {
+        return Err(AppError::validation("最高薪资需在 0~1000 之间（单位 K）"));
     }
-    if let (Some(min), Some(max)) = (input.salary_min, input.salary_max) {
-        if min > max {
-            return Err(AppError::validation("最低薪资不能高于最高薪资"));
-        }
+    if let (Some(min), Some(max)) = (input.salary_min, input.salary_max)
+        && min > max
+    {
+        return Err(AppError::validation("最低薪资不能高于最高薪资"));
     }
 
     let mut seen: HashSet<String> = HashSet::new();
@@ -370,7 +367,7 @@ mod tests {
             user_id,
             username: role.to_string(),
             roles: vec![RoleAssignment {
-                role: Role::from_str(role).expect("valid role"),
+                role: role.parse::<Role>().expect("valid role"),
                 scope: Scope {
                     scope_type: "global".into(),
                     scope_id: None,
@@ -393,7 +390,10 @@ mod tests {
     #[test]
     fn admin_scope_covers_all_publishers() {
         let id = Uuid::new_v4();
-        assert!(matches!(manage_scope(&actor("admin", id)), Ok(ManageScope::All)));
+        assert!(matches!(
+            manage_scope(&actor("admin", id)),
+            Ok(ManageScope::All)
+        ));
     }
 
     #[test]

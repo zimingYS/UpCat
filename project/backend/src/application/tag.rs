@@ -7,9 +7,10 @@ use std::sync::Arc;
 
 use uuid::Uuid;
 
+use crate::domain::ports::RepoError;
 use crate::domain::tag::{Tag, TagChip, TagRepo, UpsertTag};
 use crate::domain::user::CurrentUser;
-use crate::error::AppError;
+use crate::error::{AppError, repo_error_to_app};
 
 pub struct TagService {
     repo: Arc<dyn TagRepo>,
@@ -21,9 +22,17 @@ impl TagService {
     }
 
     /// 标签列表。非管理员只能看到启用中的标签。`kind` 为空时返回所有分类。
-    pub async fn list(&self, actor: &CurrentUser, include_disabled: bool, kind: Option<&str>) -> Result<Vec<Tag>, AppError> {
+    pub async fn list(
+        &self,
+        actor: &CurrentUser,
+        include_disabled: bool,
+        kind: Option<&str>,
+    ) -> Result<Vec<Tag>, AppError> {
         let include = include_disabled && actor.is_admin();
-        self.repo.list_tags(include, kind).await.map_err(map_repo_error)
+        self.repo
+            .list_tags(include, kind)
+            .await
+            .map_err(map_repo_error)
     }
 
     /// 管理员：新建标签。
@@ -34,7 +43,12 @@ impl TagService {
     }
 
     /// 管理员：更新标签。
-    pub async fn update(&self, actor: &CurrentUser, id: Uuid, cmd: UpsertTag) -> Result<(), AppError> {
+    pub async fn update(
+        &self,
+        actor: &CurrentUser,
+        id: Uuid,
+        cmd: UpsertTag,
+    ) -> Result<(), AppError> {
         require_admin(actor)?;
         let cmd = normalize(cmd)?;
         self.repo.update_tag(id, &cmd).await.map_err(map_repo_error)
@@ -125,15 +139,11 @@ fn normalize(cmd: UpsertTag) -> Result<UpsertTag, AppError> {
     })
 }
 
-fn map_repo_error(err: crate::domain::ports::RepoError) -> AppError {
+/// 标签标识重复 → 400 校验错误；其余走统一映射。
+fn map_repo_error(err: RepoError) -> AppError {
     match err {
-        crate::domain::ports::RepoError::Unavailable => AppError::service_unavailable("数据库不可用"),
-        crate::domain::ports::RepoError::Conflict => AppError::validation("标签标识已存在"),
-        crate::domain::ports::RepoError::NotFound => AppError::not_found("标签不存在"),
-        crate::domain::ports::RepoError::Database(detail) => {
-            tracing::error!(error = %detail, "tag database query failed");
-            AppError::internal("服务内部错误")
-        }
+        RepoError::Conflict => AppError::validation("标签标识已存在"),
+        other => repo_error_to_app(other, "tag"),
     }
 }
 

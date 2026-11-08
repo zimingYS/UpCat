@@ -135,6 +135,7 @@ import Dark from "@/layouts/components/Header/components/Dark.vue";
 import Language from "@/layouts/components/Header/components/Language.vue";
 import ThemeColor from "@/views/login/components/ThemeColor.vue";
 import { useI18n } from "vue-i18n";
+import { useAuthRules } from "@/composables/useAuthRules.ts";
 
 const { t } = useI18n();
 const router = useRouter();
@@ -161,34 +162,8 @@ const registerForm = reactive<IRegisterUser>({
   captchaPicture: ""
 });
 
-const registerRules: any = reactive<FormRules<IRegisterUser>>({
-  loginName: [
-    { required: true, message: t("menu.register.rules.loginName.required"), trigger: "blur" },
-    {
-      validator: (_rule: any, value: any, callback: any) => {
-        if (!/^[a-zA-Z0-9]+$/.test(value)) {
-          callback(new Error(t("menu.register.rules.loginName.validator")));
-        } else {
-          callback();
-        }
-      },
-      trigger: "blur"
-    }
-  ],
-  password: [
-    { required: true, message: t("menu.register.rules.password.required"), trigger: "blur" },
-    { min: 6, max: 20, message: t("menu.register.rules.password.validator1"), trigger: "blur" },
-    {
-      validator: (_rule: any, value: any, callback: any) => {
-        if (!/^(?=.*\d)(?=.*[a-zA-Z]).+$/.test(value)) {
-          callback(new Error(t("menu.register.rules.password.validator2")));
-        } else {
-          callback();
-        }
-      },
-      trigger: "blur"
-    }
-  ],
+const registerRules: FormRules<IRegisterUser> = {
+  ...useAuthRules<IRegisterUser>("register"),
   confirmPassword: [
     { required: true, message: t("menu.register.rules.confirmPassword.required"), trigger: "blur" },
     {
@@ -201,9 +176,8 @@ const registerRules: any = reactive<FormRules<IRegisterUser>>({
       },
       trigger: "blur"
     }
-  ],
-  securityCode: [{ required: true, message: t("menu.register.rules.securityCode.required"), trigger: "blur" }]
-});
+  ]
+};
 
 /** 获取验证码 */
 const handleCaptcha = async () => {

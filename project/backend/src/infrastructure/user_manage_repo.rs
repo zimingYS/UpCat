@@ -6,23 +6,13 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::domain::ports::{RepoError, RepoResult};
-use crate::domain::user_manage::{CreateUserCmd, UpdateUserCmd, UserListFilter, UserManageRepo, UserRecord};
+use crate::domain::user_manage::{
+    CreateUserCmd, UpdateUserCmd, UserListFilter, UserManageRepo, UserRecord,
+};
+use crate::infrastructure::db_error::{is_unique_violation, map_db_error};
 
 fn pool_or_unavailable(pool: &Option<PgPool>) -> RepoResult<&PgPool> {
     pool.as_ref().ok_or(RepoError::Unavailable)
-}
-
-fn map_db_error(err: sqlx::Error) -> RepoError {
-    match err {
-        sqlx::Error::PoolTimedOut | sqlx::Error::PoolClosed | sqlx::Error::Io(_) => {
-            RepoError::Unavailable
-        }
-        other => RepoError::Database(other.to_string()),
-    }
-}
-
-fn is_unique_violation(err: &sqlx::Error) -> bool {
-    matches!(err, sqlx::Error::Database(db) if db.code().as_deref() == Some("23505"))
 }
 
 const VALID_ROLES: &[&str] = &["student", "teacher", "admin"];
@@ -68,9 +58,34 @@ impl UserManageRepo for SqlxUserManageRepo {
         .await
         .map_err(map_db_error)?;
 
-        Ok(rows.into_iter().map(|(id, username, display_name, student_no, roles, school_id, school_name, status, created_at)| {
-            UserRecord { id, username, display_name, student_no, roles, school_id, school_name, status, created_at }
-        }).collect())
+        Ok(rows
+            .into_iter()
+            .map(
+                |(
+                    id,
+                    username,
+                    display_name,
+                    student_no,
+                    roles,
+                    school_id,
+                    school_name,
+                    status,
+                    created_at,
+                )| {
+                    UserRecord {
+                        id,
+                        username,
+                        display_name,
+                        student_no,
+                        roles,
+                        school_id,
+                        school_name,
+                        status,
+                        created_at,
+                    }
+                },
+            )
+            .collect())
     }
 
     async fn count(&self, filter: &UserListFilter) -> RepoResult<i64> {
@@ -109,7 +124,13 @@ impl UserManageRepo for SqlxUserManageRepo {
         .bind(primary_role)
         .fetch_one(&mut *tx)
         .await
-        .map_err(|e| if is_unique_violation(&e) { RepoError::Conflict } else { map_db_error(e) })?;
+        .map_err(|e| {
+            if is_unique_violation(&e) {
+                RepoError::Conflict
+            } else {
+                map_db_error(e)
+            }
+        })?;
 
         if let Some(student_no) = &cmd.student_no {
             sqlx::query(
@@ -236,9 +257,31 @@ impl SqlxUserManageRepo {
         .fetch_optional(pool)
         .await
         .map_err(map_db_error)?;
-        row.map(|(id, username, display_name, student_no, roles, school_id, school_name, status, created_at)| {
-            UserRecord { id, username, display_name, student_no, roles, school_id, school_name, status, created_at }
-        })
+        row.map(
+            |(
+                id,
+                username,
+                display_name,
+                student_no,
+                roles,
+                school_id,
+                school_name,
+                status,
+                created_at,
+            )| {
+                UserRecord {
+                    id,
+                    username,
+                    display_name,
+                    student_no,
+                    roles,
+                    school_id,
+                    school_name,
+                    status,
+                    created_at,
+                }
+            },
+        )
         .ok_or(RepoError::NotFound)
     }
 }

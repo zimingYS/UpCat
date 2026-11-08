@@ -16,15 +16,15 @@
 //! 教师默认可见「本人所有状态 + 他人已发布」（他人行只读，`mine=true` 只看本人）；
 //! 写操作始终受 `publisher_id` 约束：教师改不了别人的职位，管理员不受限制。
 
+use axum::Json;
 use axum::extract::{Extension, Path, Query, State};
 use axum::http::StatusCode;
-use axum::Json;
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::api::auth_middleware::AuthContext;
-use crate::domain::job::{salary_band_range, FacetItem, JobFilter, JobInput, JobRecord, JobStats};
+use crate::domain::job::{FacetItem, JobFilter, JobInput, JobRecord, JobStats, salary_band_range};
 use crate::error::{ApiError, ApiResponse, AppError, RequestId};
 use crate::state::AppState;
 
@@ -120,7 +120,11 @@ pub struct JobFacetsDto {
 fn facet_items(items: Vec<FacetItem>) -> Vec<JobFacetItemDto> {
     items
         .into_iter()
-        .map(|i| JobFacetItemDto { name: i.name, key: i.key, count: i.count })
+        .map(|i| JobFacetItemDto {
+            name: i.name,
+            key: i.key,
+            count: i.count,
+        })
         .collect()
 }
 
@@ -197,7 +201,10 @@ fn to_dto(job: JobRecord) -> JobDto {
 }
 
 /// 月薪档参数解析：非法取值返回 400（而不是静默忽略，避免「筛选了却没生效」）。
-fn parse_salary_band(band: Option<String>, request_id: &RequestId) -> Result<(Option<i32>, Option<i32>), ApiError> {
+fn parse_salary_band(
+    band: Option<String>,
+    request_id: &RequestId,
+) -> Result<(Option<i32>, Option<i32>), ApiError> {
     let Some(band) = band.map(|b| b.trim().to_string()).filter(|b| !b.is_empty()) else {
         return Ok((None, None));
     };
@@ -234,11 +241,9 @@ fn body_into_input(body: JobBody, request_id: &RequestId) -> Result<JobInput, Ap
         .filter(|raw| !raw.is_empty())
     {
         None => None,
-        Some(raw) => Some(
-            NaiveDate::parse_from_str(raw, "%Y-%m-%d").map_err(|_| {
-                AppError::validation("截止日期格式必须是 YYYY-MM-DD").into_api(request_id.clone())
-            })?,
-        ),
+        Some(raw) => Some(NaiveDate::parse_from_str(raw, "%Y-%m-%d").map_err(|_| {
+            AppError::validation("截止日期格式必须是 YYYY-MM-DD").into_api(request_id.clone())
+        })?),
     };
 
     Ok(JobInput {

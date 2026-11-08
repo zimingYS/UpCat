@@ -6,6 +6,7 @@ import { loginApi, getCaptchaApi } from "@/api/auth/index.ts";
 import useUserStore from "@/stores/modules/user.ts";
 import { HOME_URL, REGISTER_URL } from "@/config/index.ts";
 import { useI18n } from "vue-i18n";
+import { useAuthRules } from "@/composables/useAuthRules.ts";
 
 interface ILoginUser {
   loginName: string;
@@ -33,36 +34,7 @@ export function useLoginForm() {
     captchaPicture: ""
   });
 
-  const loginRules: any = reactive<FormRules<ILoginUser>>({
-    loginName: [
-      { required: true, message: t("menu.login.rules.loginName.required"), trigger: "blur" },
-      {
-        validator: (_rule: any, value: any, callback: any) => {
-          if (!/^[a-zA-Z0-9]+$/.test(value)) {
-            callback(new Error(t("menu.login.rules.loginName.validator")));
-          } else {
-            callback();
-          }
-        },
-        trigger: "blur"
-      }
-    ],
-    password: [
-      { required: true, message: t("menu.login.rules.password.required"), trigger: "blur" },
-      { min: 6, max: 20, message: t("menu.login.rules.password.validator1"), trigger: "blur" },
-      {
-        validator: (_rule: any, value: any, callback: any) => {
-          if (!/^(?=.*\d)(?=.*[a-zA-Z]).+$/.test(value)) {
-            callback(new Error(t("menu.login.rules.password.validator2")));
-          } else {
-            callback();
-          }
-        },
-        trigger: "blur"
-      }
-    ],
-    securityCode: [{ required: true, message: t("menu.login.rules.securityCode.required"), trigger: "blur" }]
-  });
+  const loginRules: FormRules<ILoginUser> = useAuthRules<ILoginUser>("login");
 
   /** 获取验证码 —— 调用 Rust 后端 */
   const handleCaptcha = async () => {

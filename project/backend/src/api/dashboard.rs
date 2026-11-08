@@ -149,6 +149,9 @@ pub struct AdminDashboardDto {
 }
 
 /// `GET /api/v1/admin/dashboard`
+///
+/// 薄 Handler：越权判断 + 调 `AdminDashboardService` 聚合 + DTO 转换；
+/// 统计 SQL 全部在 `infrastructure::dashboard_repo`，本文件不出现任何 SQL。
 pub async fn admin_dashboard(
     State(state): State<AppState>,
     Extension(request_id): Extension<RequestId>,
@@ -157,45 +160,28 @@ pub async fn admin_dashboard(
     if !context.user.is_admin() {
         return Err(AppError::forbidden("仅管理员可访问").into_api(request_id));
     }
-    let pool = state
-        .db
-        .as_ref()
-        .ok_or_else(|| AppError::service_unavailable("数据库不可用").into_api(request_id.clone()))?;
-
-    let stats: (i64, i64, i64, i64) = sqlx::query_as(
-        "SELECT \
-            (SELECT count(*) FROM documents), \
-            (SELECT count(*) FROM document_chunks WHERE superseded_at IS NULL), \
-            (SELECT count(*) FROM documents WHERE publish_status = 'pending_review'), \
-            (SELECT COALESCE(sum(message_count), 0)::bigint FROM chat_sessions)",
-    )
-    .fetch_one(pool)
-    .await
-    .map_err(|e| AppError::service_unavailable(&e.to_string()).into_api(request_id.clone()))?;
-
-    let recent_docs =
-        sqlx::query_as::<_, (uuid::Uuid, String, String, chrono::DateTime<chrono::Utc>)>(
-            "SELECT id, title, publish_status, created_at FROM documents ORDER BY created_at DESC LIMIT 5",
-        )
-        .fetch_all(pool)
+    let view = state
+        .admin_dashboard
+        .load()
         .await
-        .map_err(|e| AppError::service_unavailable(&e.to_string()).into_api(request_id.clone()))?;
+        .map_err(|err| err.into_api(request_id.clone()))?;
 
     Ok(Json(ApiResponse::ok(
         AdminDashboardDto {
             stats: AdminStatCardDto {
-                doc_total: stats.0,
-                chunk_count: stats.1,
-                pending_review: stats.2,
-                qa_count: stats.3,
+                doc_total: view.stats.doc_total,
+                chunk_count: view.stats.chunk_count,
+                pending_review: view.stats.pending_review,
+                qa_count: view.stats.qa_count,
             },
-            recent_documents: recent_docs
+            recent_documents: view
+                .recent_documents
                 .into_iter()
-                .map(|(id, title, publish_status, created_at)| AdminRecentDocDto {
-                    id: id.to_string(),
-                    title,
-                    publish_status,
-                    created_at: created_at.to_rfc3339(),
+                .map(|doc| AdminRecentDocDto {
+                    id: doc.id.to_string(),
+                    title: doc.title,
+                    publish_status: doc.publish_status,
+                    created_at: doc.created_at.to_rfc3339(),
                 })
                 .collect(),
         },

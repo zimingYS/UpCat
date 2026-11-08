@@ -2,9 +2,9 @@
 //!
 //! 查询接口对所有已登录用户开放；写接口仅 admin（权限在 application 层校验）。
 
-use axum::extract::{Path, Query, State};
-use axum::extract::Extension;
 use axum::Json;
+use axum::extract::Extension;
+use axum::extract::{Path, Query, State};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 

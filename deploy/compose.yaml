@@ -1,10 +1,13 @@
 # CampusLife 全栈编排（开发 / 基础层）
 #
 # 单一数据库来源：include 既有沙箱，不复制其服务定义。
-# 运行（仓库根）：
-#   docker compose -f deploy/compose.yaml up -d
-# 若 Compose 不支持 include，可退化为多文件叠加（同一 project）：
-#   docker compose -f project/backend/database/compose.yaml -f deploy/compose.yaml up -d
+# 运行（必须在 deploy/ 目录执行——include 相对路径按 CWD 解析，仓库根执行必失败）：
+#   cd deploy
+#   docker compose up -d
+# 日常同步推荐仓库根一把梭（已内置 cd deploy）：
+#   ..\scripts\sync.ps1
+# 若 Compose 不支持 include，可退化为多文件叠加（同一 project，同样在 deploy/ 下执行）：
+#   docker compose -f ../project/backend/database/compose.yaml -f compose.yaml up -d
 #
 # 命名约定：服务 db/backend/frontend；容器 campuslife-db/campuslife-backend/campuslife-frontend；
 # 网络 campuslife；数据库卷 campuslife_pgdata（沿用沙箱）。

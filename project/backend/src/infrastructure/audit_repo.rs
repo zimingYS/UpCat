@@ -4,15 +4,7 @@ use async_trait::async_trait;
 use sqlx::PgPool;
 
 use crate::domain::ports::{AuditEntry, AuditRepo, RepoError, RepoResult};
-
-fn map_db_error(err: sqlx::Error) -> RepoError {
-    match err {
-        sqlx::Error::PoolTimedOut | sqlx::Error::PoolClosed | sqlx::Error::Io(_) => {
-            RepoError::Unavailable
-        }
-        other => RepoError::Database(other.to_string()),
-    }
-}
+use crate::infrastructure::db_error::map_db_error;
 
 #[derive(Clone)]
 pub struct SqlxAuditRepo {

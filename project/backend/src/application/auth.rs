@@ -11,7 +11,7 @@ use crate::domain::ports::{
     TokenService,
 };
 use crate::domain::user::{CurrentUser, Profile};
-use crate::error::{AppError, ErrorCode};
+use crate::error::{AppError, ErrorCode, repo_error_to_app};
 
 /// 登录结果。
 pub struct LoginResult {
@@ -44,6 +44,8 @@ pub struct AuthService {
 }
 
 impl AuthService {
+    // 依赖注入构造器：7 个协作者 + 1 个开关，属装配边界而非业务参数，不拆结构体。
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         token_ttl_seconds: u64,
         hasher: Arc<dyn PasswordHasher>,
@@ -182,7 +184,9 @@ impl AuthService {
                 id,
                 username: username.to_string(),
                 password_hash,
-                display_name: display_name.map(|s| s.trim().to_string()).filter(|s| !s.is_empty()),
+                display_name: display_name
+                    .map(|s| s.trim().to_string())
+                    .filter(|s| !s.is_empty()),
             })
             .await
             .map_err(map_repo_error)?;
@@ -338,15 +342,10 @@ impl AuthService {
     }
 }
 
+/// 注册竞态：用户名唯一约束冲突 → 409 AUTH_USERNAME_TAKEN；其余走统一映射。
 fn map_repo_error(err: RepoError) -> AppError {
     match err {
-        RepoError::Unavailable => AppError::service_unavailable("数据库不可用"),
-        // 用户名唯一约束冲突（注册竞态）。
         RepoError::Conflict => AppError::coded(ErrorCode::AuthUsernameTaken, "用户名已被占用"),
-        RepoError::NotFound => AppError::not_found("资源不存在"),
-        RepoError::Database(detail) => {
-            tracing::error!(error = %detail, "database query failed");
-            AppError::internal("服务内部错误")
-        }
+        other => repo_error_to_app(other, "auth"),
     }
 }

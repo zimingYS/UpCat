@@ -7,6 +7,7 @@ use uuid::Uuid;
 
 use crate::domain::ports::{RepoError, RepoResult};
 use crate::domain::tag::{Tag, TagChip, TagRepo, UpsertTag};
+use crate::infrastructure::db_error::map_db_error_conflict;
 
 /// 标签仓储（sqlx 实现）。
 #[derive(Clone)]
@@ -24,20 +25,24 @@ fn pool_or_unavailable(pool: &Option<PgPool>) -> RepoResult<&PgPool> {
     pool.as_ref().ok_or(RepoError::Unavailable)
 }
 
-fn map_db_error(err: sqlx::Error) -> RepoError {
-    match &err {
-        sqlx::Error::Database(db) if db.constraint().is_some() => RepoError::Conflict,
-        _ => RepoError::Database(err.to_string()),
-    }
-}
-
 #[async_trait::async_trait]
 impl TagRepo for SqlxTagRepo {
     async fn list_tags(&self, include_disabled: bool, kind: Option<&str>) -> RepoResult<Vec<Tag>> {
         let pool = pool_or_unavailable(&self.pool)?;
-        let rows = sqlx::query_as::<_, (
-            Uuid, String, String, String, String, i32, bool, Option<String>, i64,
-        )>(
+        let rows = sqlx::query_as::<
+            _,
+            (
+                Uuid,
+                String,
+                String,
+                String,
+                String,
+                i32,
+                bool,
+                Option<String>,
+                i64,
+            ),
+        >(
             "SELECT t.id, t.name, t.slug, t.kind, t.color, t.sort, t.enabled, t.remark, \
                     COALESCE(cnt.n, 0)::bigint AS usage \
              FROM tags t \
@@ -56,21 +61,23 @@ impl TagRepo for SqlxTagRepo {
         .bind(kind)
         .fetch_all(pool)
         .await
-        .map_err(map_db_error)?;
+        .map_err(map_db_error_conflict)?;
 
         Ok(rows
             .into_iter()
-            .map(|(id, name, slug, kind, color, sort, enabled, remark, usage)| Tag {
-                id,
-                name,
-                slug,
-                kind,
-                color,
-                sort,
-                enabled,
-                remark,
-                usage,
-            })
+            .map(
+                |(id, name, slug, kind, color, sort, enabled, remark, usage)| Tag {
+                    id,
+                    name,
+                    slug,
+                    kind,
+                    color,
+                    sort,
+                    enabled,
+                    remark,
+                    usage,
+                },
+            )
             .collect())
     }
 
@@ -90,7 +97,7 @@ impl TagRepo for SqlxTagRepo {
         .bind(cmd.remark.as_deref())
         .fetch_optional(pool)
         .await
-        .map_err(map_db_error)?;
+        .map_err(map_db_error_conflict)?;
         id.ok_or(RepoError::Conflict)
     }
 
@@ -111,7 +118,7 @@ impl TagRepo for SqlxTagRepo {
         .bind(cmd.remark.as_deref())
         .execute(pool)
         .await
-        .map_err(map_db_error)?;
+        .map_err(map_db_error_conflict)?;
         if result.rows_affected() == 0 {
             return Err(RepoError::NotFound);
         }
@@ -124,7 +131,7 @@ impl TagRepo for SqlxTagRepo {
             .bind(id)
             .execute(pool)
             .await
-            .map_err(map_db_error)?;
+            .map_err(map_db_error_conflict)?;
         if result.rows_affected() == 0 {
             return Err(RepoError::NotFound);
         }
@@ -133,14 +140,15 @@ impl TagRepo for SqlxTagRepo {
 
     async fn set_institution_tags(&self, institution_id: Uuid, tag_ids: &[Uuid]) -> RepoResult<()> {
         let pool = pool_or_unavailable(&self.pool)?;
-        let mut tx = pool.begin().await.map_err(map_db_error)?;
+        let mut tx = pool.begin().await.map_err(map_db_error_conflict)?;
 
         // 院校必须存在，避免给已删除院校写脏关联。
-        let exists: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM institutions WHERE id = $1)")
-            .bind(institution_id)
-            .fetch_one(&mut *tx)
-            .await
-            .map_err(map_db_error)?;
+        let exists: bool =
+            sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM institutions WHERE id = $1)")
+                .bind(institution_id)
+                .fetch_one(&mut *tx)
+                .await
+                .map_err(map_db_error_conflict)?;
         if !exists {
             return Err(RepoError::NotFound);
         }
@@ -149,7 +157,7 @@ impl TagRepo for SqlxTagRepo {
             .bind(institution_id)
             .execute(&mut *tx)
             .await
-            .map_err(map_db_error)?;
+            .map_err(map_db_error_conflict)?;
 
         for tag_id in tag_ids {
             sqlx::query(
@@ -160,10 +168,10 @@ impl TagRepo for SqlxTagRepo {
             .bind(tag_id)
             .execute(&mut *tx)
             .await
-            .map_err(map_db_error)?;
+            .map_err(map_db_error_conflict)?;
         }
 
-        tx.commit().await.map_err(map_db_error)?;
+        tx.commit().await.map_err(map_db_error_conflict)?;
         Ok(())
     }
 
@@ -179,7 +187,7 @@ impl TagRepo for SqlxTagRepo {
         .bind(institution_id)
         .fetch_all(pool)
         .await
-        .map_err(map_db_error)?;
+        .map_err(map_db_error_conflict)?;
         Ok(rows
             .into_iter()
             .map(|(id, name, slug, color)| TagChip {

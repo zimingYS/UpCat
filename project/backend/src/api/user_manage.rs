@@ -1,8 +1,8 @@
 //! 用户管理 HTTP handler：仅 system_admin 可操作。
 
+use axum::Json;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
-use axum::Json;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -86,7 +86,10 @@ pub async fn list_users(
     let page = q.page.unwrap_or(1).max(1);
     let page_size = q.page_size.unwrap_or(10).clamp(1, 100);
     let filter = UserListFilter {
-        search: q.search.filter(|s| !s.trim().is_empty()).map(|s| s.trim().to_string()),
+        search: q
+            .search
+            .filter(|s| !s.trim().is_empty())
+            .map(|s| s.trim().to_string()),
         role: q.role.filter(|s| !s.trim().is_empty()),
         limit: page_size,
         offset: (page - 1) * page_size,
@@ -121,7 +124,9 @@ pub async fn create_user(
         return Err(crate::error::AppError::validation("用户名和密码不能为空").into_api(request_id));
     }
     if !body.username.chars().all(|c| c.is_ascii_alphanumeric()) {
-        return Err(crate::error::AppError::validation("用户名只允许数字和字母").into_api(request_id));
+        return Err(
+            crate::error::AppError::validation("用户名只允许数字和字母").into_api(request_id)
+        );
     }
     let cmd = CreateUserCmd {
         username: body.username.trim().to_string(),

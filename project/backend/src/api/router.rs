@@ -13,8 +13,7 @@ use tower_http::trace::TraceLayer;
 use crate::api::auth_middleware::auth_guard;
 use crate::api::middleware::request_id;
 use crate::api::{
-    auth, dashboard, health, institution, job, knowledge, notification, school, tag,
-    user_manage,
+    auth, dashboard, health, institution, job, knowledge, notification, school, tag, user_manage,
 };
 use crate::error::{ApiError, AppError, ErrorCode, RequestId};
 use crate::state::AppState;
@@ -200,14 +199,8 @@ fn job_routes(state: AppState) -> Router<AppState> {
 #[allow(clippy::needless_pass_by_value)]
 fn institution_routes(state: AppState) -> Router<AppState> {
     Router::new()
-        .route(
-            "/institutions",
-            get(institution::list_institutions),
-        )
-        .route(
-            "/institutions/{id}",
-            get(institution::get_institution),
-        )
+        .route("/institutions", get(institution::list_institutions))
+        .route("/institutions/{id}", get(institution::get_institution))
         .route(
             "/institutions/{id}/favorite",
             post(institution::toggle_favorite),
@@ -217,10 +210,7 @@ fn institution_routes(state: AppState) -> Router<AppState> {
             get(institution::list_major_admissions),
         )
         .route("/me/study-targets", get(institution::list_favorites))
-        .route(
-            "/admin/institutions",
-            post(institution::create_institution),
-        )
+        .route("/admin/institutions", post(institution::create_institution))
         .route(
             "/admin/institutions/{id}",
             axum::routing::put(institution::update_institution)
@@ -230,10 +220,7 @@ fn institution_routes(state: AppState) -> Router<AppState> {
             "/admin/institutions/{id}/majors",
             post(institution::create_major),
         )
-        .route(
-            "/admin/majors/{id}",
-            delete(institution::delete_major),
-        )
+        .route("/admin/majors/{id}", delete(institution::delete_major))
         .route_layer(axum::middleware::from_fn_with_state(
             state.clone(),
             auth_guard,

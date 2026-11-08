@@ -6,10 +6,10 @@ use std::sync::Arc;
 
 use chrono::NaiveDate;
 
-use crate::domain::dashboard::DashboardProfile;
-use crate::domain::ports::{RepoError, SchoolRepo};
+use crate::domain::dashboard::{AdminRecentDoc, AdminStats, DashboardProfile};
+use crate::domain::ports::{AdminDashboardRepo, SchoolRepo};
 use crate::domain::user::{CurrentUser, Profile};
-use crate::error::AppError;
+use crate::error::{AppError, repo_error_to_app};
 
 /// 首页聚合视图（领域视图，**非** SQLx 实体）。
 #[derive(Debug, Clone)]
@@ -47,7 +47,7 @@ impl DashboardService {
                 .schools
                 .find_name(school_id)
                 .await
-                .map_err(map_repo_error)?,
+                .map_err(|e| repo_error_to_app(e, "dashboard"))?,
             None => None,
         };
 
@@ -60,14 +60,41 @@ impl DashboardService {
     }
 }
 
-fn map_repo_error(err: RepoError) -> AppError {
-    match err {
-        RepoError::Unavailable => AppError::service_unavailable("数据库不可用"),
-        RepoError::Conflict => AppError::internal("服务内部错误"),
-        RepoError::NotFound => AppError::not_found("资源不存在"),
-        RepoError::Database(detail) => {
-            tracing::error!(error = %detail, "dashboard read failed");
-            AppError::internal("服务内部错误")
-        }
+/// 管理员工作台视图（领域视图，**非** SQLx 实体）。
+#[derive(Debug, Clone)]
+pub struct AdminDashboardView {
+    pub stats: AdminStats,
+    pub recent_documents: Vec<AdminRecentDoc>,
+}
+
+/// 工作台「最近文档」展示条数。
+const RECENT_DOCUMENT_LIMIT: i64 = 5;
+
+/// 管理员工作台服务（只读聚合；越权校验在 API 层先行）。
+pub struct AdminDashboardService {
+    repo: Arc<dyn AdminDashboardRepo>,
+}
+
+impl AdminDashboardService {
+    pub fn new(repo: Arc<dyn AdminDashboardRepo>) -> Self {
+        Self { repo }
+    }
+
+    /// 加载工作台统计卡片与最近入库文档。
+    pub async fn load(&self) -> Result<AdminDashboardView, AppError> {
+        let stats = self
+            .repo
+            .load_stats()
+            .await
+            .map_err(|e| repo_error_to_app(e, "admin_dashboard"))?;
+        let recent_documents = self
+            .repo
+            .recent_documents(RECENT_DOCUMENT_LIMIT)
+            .await
+            .map_err(|e| repo_error_to_app(e, "admin_dashboard"))?;
+        Ok(AdminDashboardView {
+            stats,
+            recent_documents,
+        })
     }
 }

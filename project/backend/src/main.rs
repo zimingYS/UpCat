@@ -26,6 +26,15 @@ async fn main() -> ExitCode {
 
     let state = AppState::new(config);
 
+    // 仅迁移模式（make db-sync）：执行迁移后立即退出，不播种、不起服务。
+    // sqlx 迁移编译期内嵌于二进制，「先同步数据库再构建」必须用最新后端镜像执行本模式。
+    if matches!(
+        std::env::var("MIGRATE_ONLY").as_deref(),
+        Ok("1") | Ok("true")
+    ) {
+        return migrate_only(&state).await;
+    }
+
     match state.db.as_ref() {
         Some(pool) => {
             match database::run_migrations(pool).await {
@@ -88,6 +97,26 @@ async fn main() -> ExitCode {
     }
 
     ExitCode::SUCCESS
+}
+
+/// 仅执行数据库迁移后退出（供编排层「先同步数据库再构建」调用）。
+///
+/// 退出码：0 = 同步成功；1 = 未配置数据库或迁移失败（调用方据此中断构建）。
+async fn migrate_only(state: &AppState) -> ExitCode {
+    let Some(pool) = state.db.as_ref() else {
+        eprintln!("MIGRATE_ONLY=1 但未配置 DATABASE_URL，无法同步数据库");
+        return ExitCode::from(1);
+    };
+    match database::run_migrations(pool).await {
+        Ok(()) => {
+            tracing::info!("数据库迁移同步完成（MIGRATE_ONLY）");
+            ExitCode::SUCCESS
+        }
+        Err(err) => {
+            tracing::error!(error = %err, "数据库迁移失败（MIGRATE_ONLY）");
+            ExitCode::from(1)
+        }
+    }
 }
 
 /// 按 `SEED_DEMO_ON_START` 开关装载演示初始数据（幂等；失败仅告警不阻断启动）。

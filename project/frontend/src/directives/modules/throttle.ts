@@ -12,7 +12,6 @@ interface ElType extends HTMLElement {
 */
 const throttle: Directive = {
   mounted(el: ElType, binding: DirectiveBinding) {
-    let timer = null;
     const delay = parseInt(binding.arg) || 500;
     const handler = binding.value;
     let lastExecTime = 0;

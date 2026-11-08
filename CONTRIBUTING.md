@@ -54,24 +54,40 @@ chore: update locked dependencies
 
 上例中的 `test` 提交应写为 `test(rag): ...`，不要在提交类型前加入空格。
 
-提交前检查：
+提交前检查（CI 同款，见 `.github/workflows/ci.yml`）：
 
 ```powershell
-# backend 改动
-cd project/backend
+# backend 改动（project/backend）
 cargo fmt --all --check
-cargo check --locked
+cargo clippy --all-targets -- -D warnings
 cargo test --locked
 
-# frontend 改动
-cd project/frontend
+# frontend 改动（project/frontend）
 npm ci
+npm run type-check
+npm run lint
 npm run build
 ```
 
 如果当前任务不涉及相应端，不必重复执行全部命令；但 PR 描述必须报告实际执行过的检查。
 
-## 5. Pull Request 规则
+## 5. 数据库与同步构建（先同步数据库，再构建）
+
+涉及迁移（`project/backend/migrations/`）或任何后端改动：
+
+```powershell
+.\scripts\sync.ps1            # 起数据库 -> 构建镜像 -> MIGRATE_ONLY 显式迁移 -> 起全栈
+.\scripts\sync.ps1 -Action db-sync   # 只同步数据库结构
+```
+
+要点：
+
+- 迁移经 `sqlx::migrate!` **编译期嵌入二进制**，改 `migrations/*.sql` 后**必须重建镜像**才生效。
+- `MIGRATE_ONLY=1` 一次性容器只执行迁移后退出，失败即以非 0 码中断，不会带病起服务。
+- 数据库快照（`project/backend/test-data/snapshots/`）用于团队同步演示数据；导出用 `-Action db-dump`，恢复用 `-Action db-restore -File <dump>`（**覆盖现有数据**）。
+- 排障顺序见 `deploy/README.md`「数据库迁移排障」节。
+
+## 6. Pull Request 规则
 
 PR 描述至少包含：
 
@@ -84,14 +100,14 @@ PR 描述至少包含：
 
 必须由非提交者审核关键变更。项目负责人重点审核：公共状态、路由、API DTO、错误结构、认证授权、数据库 migration、Agent 工具和依赖版本。
 
-## 6. 冲突处理
+## 7. 冲突处理
 
 - `Cargo.toml`、`Cargo.lock`、路由、共享 DTO 和 AppState 变更需先协调。
 - migration 编号由后端负责人分配；多人不能自行使用同一编号。
-- 前端不得私自改变接口字段，应先更新 `project/docs/plans/API接口契约.md` 并与后端确认。
+- 前端不得私自改变接口字段，应先更新 `project/docs/contract/openapi.yaml` 并与后端确认。
 - 发生冲突先更新 `develop`，再 rebase/merge 到个人分支；不要用 `git push --force` 覆盖他人共享分支。
-- 不确定的业务规则写入 `project/docs/plans/待确认事项与决策记录.md`，不要自行假定。
+- 不确定的业务规则在 PR 描述中明确提出，不要自行假定。
 
-## 7. 完成定义
+## 8. 完成定义
 
-任务完成必须满足 `project/docs/plans/开发规范.md` 的 Definition of Done，并由测试员按验收标准检查。代码已写完但尚未集成、尚未测试或有阻塞问题时，不得标记 Done。
+任务完成必须满足 `project/docs/rebuild/01-开发流程.md` 的 Definition of Done，并由测试员按验收标准检查。代码已写完但尚未集成、尚未测试或有阻塞问题时，不得标记 Done。

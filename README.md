@@ -1,72 +1,107 @@
-# CampusLife 项目文档入口
+# CampusLife 校智通
 
-> 一站式 AI 智慧校园服务平台｜Rust + Axum + Vue 3 + TypeScript + PostgreSQL + pgvector
+> 一站式 AI 智慧校园服务平台｜Rust + Axum + Vue 3 + PostgreSQL/pgvector
 
-本仓库文档用于统一产品范围、技术架构、API 契约、开发规范、任务分工、测试与比赛交付。**文档是开发约定，不代表其中所有功能已经实现。** 实际完成状态以代码、测试记录和任务看板为准。
+## 1. 项目状态（2026-11-08 体检基线）
 
-## 1. 必读顺序
+| 模块 | 状态 |
+|---|---|
+| 认证与权限 | ✅ 登录/注册/验证码/登出/会话，Bearer 鉴权 + 角色范围（student/teacher/admin） |
+| 院校库 | ✅ 院校/专业查询 |
+| 求职 | ✅ 岗位发布/关闭/检索/分面，投递状态机 |
+| 知识库 RAG | ✅ 文档上传→解析→切分→（可选）向量化，检索关键词兜底 |
+| 通知 / 标签 / 学习目标 / 管理看板 | ✅ |
+| 数据迁移 | ✅ 17 个迁移，启动时自动执行；支持 `MIGRATE_ONLY=1` 独立迁移模式 |
+| AI 对话链路 | ⚠️ **缺口**：前端已调 `/ai/*`（含 SSE 流式），后端路由未实现；`chat_sessions` 表已就绪，事件契约见 `project/docs/contract/02-事件契约.md` |
 
-所有成员和编程 Agent 开始任务前，按以下顺序阅读：
+接口总数与字段以 `project/docs/contract/openapi.yaml` 为准（当前覆盖 43 个路由操作，
+可用 `project/docs/contract/check_routes.py` 与 `src/api/router.rs` 双向比对）。
 
-1. [`AGENTS.md`](./AGENTS.md)：Agent 执行任务时必须遵守的项目指令。
-2. [`../project/docs/plans/文档体系总览.md`](../project/docs/plans/文档体系总览.md)：权威文档体系导航与阅读顺序。
-3. [`../project/docs/plans/总体设计方案.md`](../project/docs/plans/总体设计方案.md)：产品定位、功能范围和总体设计。
-4. [`../project/docs/plans/开发规范.md`](../project/docs/plans/开发规范.md)：团队代码与协作规范。
-5. [`../project/docs/plans/API接口契约.md`](../project/docs/plans/API接口契约.md)：前后端接口契约。
-6. [`../project/docs/plans/任务看板与开发路线.md`](../project/docs/plans/任务看板与开发路线.md)：当前开发任务、负责人、依赖和验收标准。
-
-## 2. 文档目录
-
-| 文件 | 用途 | 主要维护人 |
-|---|---|---|
-| `AGENTS.md` | 编程 Agent 项目级指令 | 项目负责人 |
-| `project/docs/文档清单.md` | 全仓库文档索引 | 项目负责人 |
-| `project/docs/plans/` | **权威文档体系**（设计/契约/规范/任务/测试/部署/演示，共 21 份，见 `plans/文档体系总览.md`） | 项目负责人 |
-| `project/docs/frontlog/` | 前端过程工作日志（历史归档，非权威） | 前端 |
-| `readme/` | 本目录：文档入口与协作指南 | 项目负责人 |
-| `codedao_proof/` | 码道开发过程证据（比赛材料，勿动） | 文档负责人 |
-| `.codeartsdoer/specs/` | AI 开发过程规格证据（比赛材料，勿动） | 全体成员 |
-
-## 3. 文档冲突时的处理顺序
-
-- 产品范围冲突：以最新批准的《总体设计方案》为准。
-- API 字段、路径或状态冲突：以最新批准的《API 接口契约》为准，但代码实现不一致时必须发起变更，不可私自偏离。
-- 代码风格和协作冲突：以《开发规范》为准。
-- 具体工作范围、负责人和优先级：以任务看板与开发路线为准。
-- 新的技术决定：记录在《待确认事项与决策记录》，确认后同步修改受影响文档。
-
-任何文档变更都应通过 Git 提交和 PR 审核。不得只在聊天中改变约定而不更新仓库文档。
-
-## 4. 项目当前边界
-
-- 学生服务端：校园首页、AI 助手、课表、报修、规章与办事、公告、个人中心。
-- 管理端：文档/知识库管理、报修工单管理、课程与公告管理、Agent 配置和评估（按初赛时间分阶段实现）。
-- AI：RAG 问答、可控工具调用、来源校验、无依据拒答。
-- 数据：演示数据必须明确标识；不得暗示已接入学校真实教务或后勤系统。
-- 外部依赖：模型 API、正式校规文件、学校接口和正式身份认证都必须在取得可用凭证或授权后才能声称已接入。
-
-## 5. 开发前快速检查
-
-在仓库根目录运行对应命令：
+## 2. 快速开始（先同步数据库 → 再构建 → 再起服务）
 
 ```powershell
-# Rust 后端
-cd project/backend
-cargo fmt --all --check
-cargo check --locked
-cargo test --locked
+# 日常同步（git pull 后执行）：起数据库 → 构建镜像 → 显式执行迁移 → 起全栈
+.\scripts\sync.ps1
 
-# Vue 前端
-cd project/frontend
-npm ci
-npm run build
+# 只同步数据库结构（不起业务服务）
+.\scripts\sync.ps1 -Action db-sync
 ```
 
-如果项目尚未配置某个脚本（例如 `type-check` 或 `lint`），先在 `package.json` 中真实配置后再将其加入 CI；不要把未运行的命令写成通过。
+首次 clone 如需演示数据，可从快照恢复（**覆盖现有数据**）：
 
-## 6. 版本信息
+```powershell
+.\scripts\sync.ps1 -Action db-restore -File project\backend\test-data\snapshots\campuslife_20261104_234221.dump
+```
 
-- 文档基线：2026-10-30
-- 产品：CampusLife
-- 初赛计划截止：2026-11-11（以赛事平台最终通知为准）
-- 技术选型：Rust 2024、Axum、Tokio、SQLx、PostgreSQL/pgvector、Vue 3、TypeScript、Vite
+| 入口 | 地址 | 说明 |
+|---|---|---|
+| 前端 | http://localhost | Nginx 静态服务，`/api` 反代到 backend |
+| 后端 | http://localhost:8080 | 直连调试用 |
+| 数据库 | localhost:15432 | 全栈编排端口；仅数据库沙箱为 5432 |
+
+演示账号（仅演示数据，`SEED_DEMO_ON_START=true` 时启动装载，幂等）：
+`student` / `teacher` / `admin`，口令 `abc123456`。
+
+> 所有 `docker compose` 命令**必须在 `deploy/` 目录执行**——compose 的 include 与
+> build 相对路径按 CWD 解析，在仓库根执行必失败。`scripts/sync.ps1` 已内置此规则。
+
+## 3. 仓库结构
+
+```text
+├── AGENTS.md                  # 编程 Agent 项目级指令
+├── CONTRIBUTING.md            # 分支/提交/PR 规范
+├── scripts/sync.ps1           # 统一同步构建工作流（先同步数据库再构建）
+├── .github/workflows/ci.yml   # CI：fmt/clippy/test + 类型/lint/构建 + compose 校验
+├── deploy/                    # Dockerfile、compose（开发/生产）、部署文档
+├── project/
+│   ├── backend/               # Rust 服务端
+│   │   ├── src/               #   api / application / domain / infrastructure 分层
+│   │   ├── migrations/        #   SQLx 迁移（编译期嵌入二进制）
+│   │   ├── tests/             #   集成测试（无需真实数据库）
+│   │   └── test-data/snapshots/  # 数据库快照（团队同步用，勿提交其他位置 .dump）
+│   ├── frontend/              # Vue 3 前端
+│   └── docs/                  # contract/（接口契约）+ rebuild/（重建系列设计）
+└── codedao_proof/             # 码道开发过程证据（比赛材料，勿动）
+```
+
+## 4. 开发命令
+
+```powershell
+# 后端（project/backend）
+cargo fmt --all --check     # 格式
+cargo clippy --all-targets -- -D warnings
+cargo test --locked         # 集成测试不依赖真实数据库；需真库用例以 #[ignore] 标注
+
+# 前端（project/frontend）
+npm ci
+npm run type-check          # vue-tsc
+npm run lint                # oxlint + eslint
+npm run build               # 类型检查 + vite build
+```
+
+> 本机 C: 盘空间紧张时，cargo 临时目录可指到其他盘：
+> `$env:TMP='E:\tmp'; $env:TEMP='E:\tmp'; cargo test`。
+
+## 5. 文档导航
+
+| 文档 | 内容 |
+|---|---|
+| `project/docs/contract/00-契约文档总索引.md` | 契约体系总索引（为什么需要 5 类契约） |
+| `project/docs/contract/01-接口通用约定.md` + `openapi.yaml` | 接口唯一事实来源；改接口先改这里 |
+| `project/docs/contract/02-事件契约.md` | SSE 七事件/WS/重连（AI 模块依据） |
+| `project/docs/contract/03-状态机契约.md` / `04-枚举字典.md` | 五类对象合法流转 / 枚举映射 |
+| `project/docs/rebuild/02-数据库设计.md` | 建表顺序与关系（29 张业务表） |
+| `project/docs/rebuild/06-功能实现方案.md` | 产品定位与功能范围 |
+| `deploy/README.md` | 容器化交付、迁移排障、实测记录 |
+
+## 6. 已知缺口
+
+- **AI 对话链路**：后端 `/ai/*` 路由未实现（前端 `src/api/ai.ts` 已就绪）。
+  建议按 `contract/02-事件契约.md` 补齐：`chat_sessions` 表已存在，先做非流式
+  `POST /ai/chat`，再接 SSE。
+- 详见 `project/docs/rebuild/08-后续使用与完善路线.md`。
+
+## 7. 分支与协作
+
+`main`（稳定）← `develop`（集成）← `feature/<area>-<task>-<name>`。
+提交规范、PR 要求见 `CONTRIBUTING.md`；Agent 协作规则见 `AGENTS.md`。

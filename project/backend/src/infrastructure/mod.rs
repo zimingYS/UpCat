@@ -6,6 +6,7 @@ pub mod auth_repo;
 pub mod captcha;
 pub mod dashboard_repo;
 pub mod database;
+pub mod db_error;
 pub mod ingestion_repo;
 pub mod institution_repo;
 pub mod job_repo;

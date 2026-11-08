@@ -4,11 +4,20 @@ use std::sync::Arc;
 use uuid::Uuid;
 
 use crate::domain::ports::PasswordHasher;
+use crate::domain::ports::{RepoError, UserManageRepo};
 use crate::domain::user::{CurrentUser, Role};
-use crate::domain::user_manage::{
-    CreateUserCmd, UpdateUserCmd, UserListFilter, UserManageRepo, UserRecord, map_repo_error,
-};
-use crate::error::AppError;
+use crate::domain::user_manage::{CreateUserCmd, UpdateUserCmd, UserListFilter, UserRecord};
+use crate::error::{AppError, ErrorCode, repo_error_to_app};
+
+/// 用户管理仓储错误映射：保持既有用户可读文案，其余走统一映射。
+fn map_repo_error(err: RepoError) -> AppError {
+    match err {
+        RepoError::Unavailable => AppError::service_unavailable("用户服务不可用"),
+        RepoError::Conflict => AppError::coded(ErrorCode::Conflict, "用户名已存在"),
+        RepoError::NotFound => AppError::not_found("用户不存在"),
+        other => repo_error_to_app(other, "user_manage"),
+    }
+}
 
 pub struct UserManageService {
     repo: Arc<dyn UserManageRepo>,

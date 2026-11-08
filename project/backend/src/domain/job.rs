@@ -11,7 +11,6 @@
 use chrono::{DateTime, NaiveDate, Utc};
 use uuid::Uuid;
 
-use crate::domain::ports::{PageResult, RepoResult, StateOutcome};
 use crate::domain::tag::TagChip;
 
 /// 职位状态：草稿（仅管理端可见）。
@@ -104,13 +103,22 @@ impl JobFilter {
             .keyword
             .map(|k| k.trim().to_string())
             .filter(|k| !k.is_empty());
-        self.tag = self.tag.map(|t| t.trim().to_string()).filter(|t| !t.is_empty() && t != "all");
-        self.status = self.status.map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+        self.tag = self
+            .tag
+            .map(|t| t.trim().to_string())
+            .filter(|t| !t.is_empty() && t != "all");
+        self.status = self
+            .status
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty());
         self.sort = self
             .sort
             .map(|s| s.trim().to_string())
             .filter(|s| matches!(s.as_str(), "newest" | "salary" | "hot"));
-        self.city = self.city.map(|c| c.trim().to_string()).filter(|c| !c.is_empty());
+        self.city = self
+            .city
+            .map(|c| c.trim().to_string())
+            .filter(|c| !c.is_empty());
         self.employment_type = self
             .employment_type
             .map(|t| t.trim().to_string())
@@ -184,44 +192,7 @@ pub struct JobFacets {
     pub employment_types: Vec<FacetItem>,
 }
 
-/// 职位仓储端口。
-#[async_trait::async_trait]
-pub trait JobRepo: Send + Sync {
-    /// 分页列出职位；`filter.status` 为 `None` 时返回全部状态，
-    /// `filter.publisher_id` 精确限定发布人，`filter.visible_to` 做非管理员可见性收窄。
-    async fn list_jobs(&self, filter: &JobFilter) -> RepoResult<PageResult<JobRecord>>;
-
-    /// 单条职位（含标签），不存在返回 `None`。
-    async fn find_job(&self, id: Uuid) -> RepoResult<Option<JobRecord>>;
-
-    /// 新建职位（含标签绑定，事务内完成）。
-    async fn create_job(
-        &self,
-        publisher_id: Uuid,
-        input: &JobInput,
-        status: &str,
-    ) -> RepoResult<Uuid>;
-
-    /// 更新职位（含标签覆盖式重绑）。
-    async fn update_job(&self, id: Uuid, input: &JobInput) -> RepoResult<StateOutcome>;
-
-    /// 变更状态；发布时回填 `published_at`（仅首次）。
-    async fn set_job_status(&self, id: Uuid, status: &str) -> RepoResult<StateOutcome>;
-
-    /// 物理删除职位（`job_tags` 级联）。
-    async fn delete_job(&self, id: Uuid) -> RepoResult<bool>;
-
-    /// 各状态数量统计；两个 `None` 时统计全站，
-    /// `visible_to` 用于教师「全站视角」下把不可见的他人草稿排除在计数之外。
-    async fn job_stats(
-        &self,
-        publisher_id: Option<Uuid>,
-        visible_to: Option<Uuid>,
-    ) -> RepoResult<JobStats>;
-
-    /// 学生端筛选分面：类目 / 城市 / 月薪档 / 职位类型在已发布职位中的计数。
-    async fn job_facets(&self) -> RepoResult<JobFacets>;
-}
+pub use crate::domain::ports::JobRepo;
 
 #[cfg(test)]
 mod salary_band_tests {

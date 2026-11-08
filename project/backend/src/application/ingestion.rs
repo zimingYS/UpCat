@@ -12,7 +12,7 @@ use crate::domain::ports::{
     DocumentParser, DocumentStorage, EmbeddingProvider, IngestionJobRepo, KnowledgeRepo, NewChunk,
     ParseError, ProviderError, RepoError, StorageError, SucceededIngestion,
 };
-use crate::error::AppError;
+use crate::error::{AppError, repo_error_to_app};
 
 /// 单次执行失败分类。
 #[derive(Debug, Clone)]
@@ -62,7 +62,10 @@ impl IngestionService {
 
     /// 领取一个到期任务（仓储内部 `FOR UPDATE SKIP LOCKED`）。
     pub async fn claim_next(&self) -> Result<Option<JobRecord>, AppError> {
-        self.jobs.claim_next().await.map_err(map_repo_error)
+        self.jobs
+            .claim_next()
+            .await
+            .map_err(|e| repo_error_to_app(e, "ingestion"))
     }
 
     /// 回收心跳过期任务。
@@ -70,7 +73,7 @@ impl IngestionService {
         self.jobs
             .reclaim_stale(stale_seconds)
             .await
-            .map_err(map_repo_error)
+            .map_err(|e| repo_error_to_app(e, "ingestion"))
     }
 
     /// 执行任务；失败时写库并返回 `Ok(())`（任务失败不等于进程失败）。
@@ -94,7 +97,7 @@ impl IngestionService {
                         failure.retryable,
                     )
                     .await
-                    .map_err(map_repo_error)
+                    .map_err(|e| repo_error_to_app(e, "ingestion"))
             }
         }
     }
@@ -281,17 +284,5 @@ fn provider_failure(err: ProviderError) -> IngestionFailure {
             "Embedding 维度与配置不一致",
             false,
         ),
-    }
-}
-
-fn map_repo_error(err: RepoError) -> AppError {
-    match err {
-        RepoError::Unavailable => AppError::service_unavailable("数据库不可用"),
-        RepoError::Conflict => AppError::coded(crate::error::ErrorCode::Conflict, "数据冲突"),
-        RepoError::NotFound => AppError::not_found("资源不存在"),
-        RepoError::Database(detail) => {
-            tracing::error!(error = %detail, "database query failed");
-            AppError::internal("服务内部错误")
-        }
     }
 }

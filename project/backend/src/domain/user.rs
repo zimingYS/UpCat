@@ -10,16 +10,21 @@ pub enum Role {
     Admin,
 }
 
-impl Role {
-    pub fn from_str(value: &str) -> Option<Self> {
+impl std::str::FromStr for Role {
+    type Err = ();
+
+    /// 受控角色解析；非受控取值返回 `Err(())`（调用方按需 `.ok()` 忽略）。
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
         match value {
-            "student" => Some(Role::Student),
-            "teacher" => Some(Role::Teacher),
-            "admin" => Some(Role::Admin),
-            _ => None,
+            "student" => Ok(Role::Student),
+            "teacher" => Ok(Role::Teacher),
+            "admin" => Ok(Role::Admin),
+            _ => Err(()),
         }
     }
+}
 
+impl Role {
     pub fn as_str(self) -> &'static str {
         match self {
             Role::Student => "student",
@@ -144,8 +149,8 @@ mod tests {
 
     #[test]
     fn unknown_role_is_ignored() {
-        assert!(Role::from_str("superuser").is_none());
-        assert_eq!(Role::from_str("student"), Some(Role::Student));
+        assert!("superuser".parse::<Role>().is_err());
+        assert_eq!("student".parse::<Role>().ok(), Some(Role::Student));
     }
 
     #[test]
@@ -159,21 +164,13 @@ mod tests {
 
     #[test]
     fn admin_covers_all_scopes() {
-        let admin = user(
-            vec![assignment(Role::Admin, "global", None)],
-            None,
-            None,
-        );
+        let admin = user(vec![assignment(Role::Admin, "global", None)], None, None);
         assert!(admin.can_manage_scope(Some(Uuid::new_v4()), Some(Uuid::new_v4())));
     }
 
     #[test]
     fn teacher_cannot_manage_scope() {
-        let teacher = user(
-            vec![assignment(Role::Teacher, "global", None)],
-            None,
-            None,
-        );
+        let teacher = user(vec![assignment(Role::Teacher, "global", None)], None, None);
         assert!(!teacher.can_manage_scope(Some(Uuid::new_v4()), None));
     }
 

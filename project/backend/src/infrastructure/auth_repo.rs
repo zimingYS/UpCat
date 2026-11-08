@@ -10,24 +10,10 @@ use uuid::Uuid;
 use crate::domain::auth::{Account, NewAccount, NewSession, Session};
 use crate::domain::ports::{AccountRepo, IdentityRepo, RepoError, RepoResult, SessionRepo};
 use crate::domain::user::{Profile, Role, RoleAssignment, Scope};
+use crate::infrastructure::db_error::{is_unique_violation, map_db_error};
 
 fn pool_or_unavailable(pool: &Option<PgPool>) -> RepoResult<&PgPool> {
     pool.as_ref().ok_or(RepoError::Unavailable)
-}
-
-fn map_db_error(err: sqlx::Error) -> RepoError {
-    // 连接层失败（不可达/超时/池关闭）视为"数据库不可用"，由上层映射为 503。
-    match err {
-        sqlx::Error::PoolTimedOut | sqlx::Error::PoolClosed | sqlx::Error::Io(_) => {
-            RepoError::Unavailable
-        }
-        other => RepoError::Database(other.to_string()),
-    }
-}
-
-/// PostgreSQL 唯一约束冲突（SQLSTATE 23505）。
-fn is_unique_violation(err: &sqlx::Error) -> bool {
-    matches!(err, sqlx::Error::Database(db) if db.code().as_deref() == Some("23505"))
 }
 
 #[derive(Clone)]
@@ -101,12 +87,11 @@ impl AccountRepo for SqlxAccountRepo {
         // 新账号默认 student 角色（0011 起 role 存 users.role 单列，user_roles 已删除）。
 
         // 自动绑定默认学校（取第一条 school 记录）并分配学号 992626XX。
-        let school_id: Option<Uuid> = sqlx::query_scalar(
-            "SELECT id FROM schools ORDER BY created_at LIMIT 1",
-        )
-        .fetch_optional(&mut *tx)
-        .await
-        .map_err(map_db_error)?;
+        let school_id: Option<Uuid> =
+            sqlx::query_scalar("SELECT id FROM schools ORDER BY created_at LIMIT 1")
+                .fetch_optional(&mut *tx)
+                .await
+                .map_err(map_db_error)?;
 
         if let Some(sid) = school_id {
             // 查已有 992626 开头学号的最大序号，+1 分配新学号。
@@ -227,7 +212,7 @@ impl IdentityRepo for SqlxIdentityRepo {
             .map_err(map_db_error)?
             .flatten();
         Ok(role
-            .and_then(|role| Role::from_str(&role))
+            .and_then(|role| role.parse::<Role>().ok())
             .map(|role| RoleAssignment {
                 role,
                 scope: Scope {
@@ -241,14 +226,17 @@ impl IdentityRepo for SqlxIdentityRepo {
 
     async fn load_profile(&self, user_id: Uuid) -> RepoResult<Option<Profile>> {
         let pool = pool_or_unavailable(&self.pool)?;
-        let row = sqlx::query_as::<_, (
-            Option<String>,
-            Option<Uuid>,
-            Option<String>,
-            Option<String>,
-            Option<String>,
-            Option<String>,
-        )>(
+        let row = sqlx::query_as::<
+            _,
+            (
+                Option<String>,
+                Option<Uuid>,
+                Option<String>,
+                Option<String>,
+                Option<String>,
+                Option<String>,
+            ),
+        >(
             "SELECT sp.student_no, sp.school_id, sp.college, sp.major, sp.grade, u.display_name \
              FROM student_profiles sp \
              JOIN users u ON u.id = sp.user_id \
@@ -258,8 +246,8 @@ impl IdentityRepo for SqlxIdentityRepo {
         .fetch_optional(pool)
         .await
         .map_err(map_db_error)?;
-        Ok(
-            row.map(|(student_no, school_id, college, major, grade, display_name)| Profile {
+        Ok(row.map(
+            |(student_no, school_id, college, major, grade, display_name)| Profile {
                 student_no,
                 display_name,
                 school_id,
@@ -267,7 +255,7 @@ impl IdentityRepo for SqlxIdentityRepo {
                 college,
                 major,
                 grade,
-            }),
-        )
+            },
+        ))
     }
 }

@@ -12,6 +12,7 @@ use crate::domain::institution::{
 };
 use crate::domain::ports::{RepoError, RepoResult};
 use crate::domain::tag::TagChip;
+use crate::infrastructure::db_error::map_db_error_conflict;
 
 /// 院校库仓储（sqlx 实现）。
 #[derive(Clone)]
@@ -27,13 +28,6 @@ impl SqlxInstitutionRepo {
 
 fn pool_or_unavailable(pool: &Option<PgPool>) -> RepoResult<&PgPool> {
     pool.as_ref().ok_or(RepoError::Unavailable)
-}
-
-fn map_db_error(err: sqlx::Error) -> RepoError {
-    match &err {
-        sqlx::Error::Database(db) if db.constraint().is_some() => RepoError::Conflict,
-        _ => RepoError::Database(err.to_string()),
-    }
 }
 
 /// 批量加载院校标签（列表页一次查完，避免 N+1）。
@@ -56,7 +50,7 @@ async fn load_tags_for(
     .bind(institution_ids.to_vec())
     .fetch_all(pool)
     .await
-    .map_err(map_db_error)?;
+    .map_err(map_db_error_conflict)?;
 
     let mut map: std::collections::HashMap<Uuid, Vec<TagChip>> = std::collections::HashMap::new();
     for (institution_id, id, name, slug, color) in rows {
@@ -87,10 +81,21 @@ impl InstitutionRepo for SqlxInstitutionRepo {
             .as_deref()
             .filter(|l| !l.is_empty() && *l != "all");
 
-        let rows = sqlx::query_as::<_, (
-            Uuid, String, Option<String>, Option<String>, String, Option<String>, Option<String>,
-            bool, Option<i32>, Option<i32>,
-        )>(
+        let rows = sqlx::query_as::<
+            _,
+            (
+                Uuid,
+                String,
+                Option<String>,
+                Option<String>,
+                String,
+                Option<String>,
+                Option<String>,
+                bool,
+                Option<i32>,
+                Option<i32>,
+            ),
+        >(
             "SELECT i.id, i.name, i.province, i.city, i.level, i.intro, i.website, \
                     COALESCE(EXISTS( \
                         SELECT 1 FROM study_targets st \
@@ -131,10 +136,15 @@ impl InstitutionRepo for SqlxInstitutionRepo {
         .bind(filter.page_size)
         .bind(offset)
         .bind(filter.favorite_only)
-        .bind(filter.tag.as_deref().filter(|t| !t.trim().is_empty() && *t != "all"))
+        .bind(
+            filter
+                .tag
+                .as_deref()
+                .filter(|t| !t.trim().is_empty() && *t != "all"),
+        )
         .fetch_all(pool)
         .await
-        .map_err(map_db_error)?;
+        .map_err(map_db_error_conflict)?;
 
         let total: i64 = sqlx::query_scalar(
             "SELECT COUNT(*) FROM institutions i \
@@ -158,15 +168,31 @@ impl InstitutionRepo for SqlxInstitutionRepo {
         .bind(level)
         .bind(filter.favorite_only)
         .bind(viewer_id)
-        .bind(filter.tag.as_deref().filter(|t| !t.trim().is_empty() && *t != "all"))
+        .bind(
+            filter
+                .tag
+                .as_deref()
+                .filter(|t| !t.trim().is_empty() && *t != "all"),
+        )
         .fetch_one(pool)
         .await
-        .map_err(map_db_error)?;
+        .map_err(map_db_error_conflict)?;
 
         let mut items: Vec<InstitutionSummary> = rows
             .into_iter()
             .map(
-                |(id, name, province, city, level, intro, website, favorited, min_rank, min_rank_year)| {
+                |(
+                    id,
+                    name,
+                    province,
+                    city,
+                    level,
+                    intro,
+                    website,
+                    favorited,
+                    min_rank,
+                    min_rank_year,
+                )| {
                     InstitutionSummary {
                         id,
                         name,
@@ -203,9 +229,19 @@ impl InstitutionRepo for SqlxInstitutionRepo {
     ) -> RepoResult<Option<InstitutionDetail>> {
         let pool = pool_or_unavailable(&self.pool)?;
 
-        let head = sqlx::query_as::<_, (
-            Uuid, String, Option<String>, Option<String>, String, Option<String>, Option<String>, bool,
-        )>(
+        let head = sqlx::query_as::<
+            _,
+            (
+                Uuid,
+                String,
+                Option<String>,
+                Option<String>,
+                String,
+                Option<String>,
+                Option<String>,
+                bool,
+            ),
+        >(
             "SELECT i.id, i.name, i.province, i.city, i.level, i.website, i.intro, \
                     COALESCE(EXISTS( \
                         SELECT 1 FROM study_targets st \
@@ -218,15 +254,24 @@ impl InstitutionRepo for SqlxInstitutionRepo {
         .bind(viewer_id)
         .fetch_optional(pool)
         .await
-        .map_err(map_db_error)?;
+        .map_err(map_db_error_conflict)?;
 
         let Some((id, name, province, city, level, website, intro, favorited)) = head else {
             return Ok(None);
         };
 
-        let major_rows = sqlx::query_as::<_, (
-            Uuid, String, Option<String>, Option<String>, Vec<String>, Option<i32>, Option<i32>,
-        )>(
+        let major_rows = sqlx::query_as::<
+            _,
+            (
+                Uuid,
+                String,
+                Option<String>,
+                Option<String>,
+                Vec<String>,
+                Option<i32>,
+                Option<i32>,
+            ),
+        >(
             "SELECT m.id, m.name, m.category, m.intro, m.keywords, \
                     best.min_rank, best.year \
              FROM majors m \
@@ -241,7 +286,7 @@ impl InstitutionRepo for SqlxInstitutionRepo {
         .bind(id)
         .fetch_all(pool)
         .await
-        .map_err(map_db_error)?;
+        .map_err(map_db_error_conflict)?;
 
         let majors = major_rows
             .into_iter()
@@ -279,10 +324,21 @@ impl InstitutionRepo for SqlxInstitutionRepo {
 
     async fn list_admissions(&self, major_id: Uuid) -> RepoResult<Vec<AdmissionRecord>> {
         let pool = pool_or_unavailable(&self.pool)?;
-        let rows = sqlx::query_as::<_, (
-            Uuid, Uuid, i32, String, Option<i32>, Option<i32>, Option<i32>, Option<i32>,
-            Option<i32>, Option<i32>,
-        )>(
+        let rows = sqlx::query_as::<
+            _,
+            (
+                Uuid,
+                Uuid,
+                i32,
+                String,
+                Option<i32>,
+                Option<i32>,
+                Option<i32>,
+                Option<i32>,
+                Option<i32>,
+                Option<i32>,
+            ),
+        >(
             "SELECT id, major_id, year, exam_type, min_score, max_score, min_rank, max_rank, \
                     plan_count, applied_count \
              FROM admission_records WHERE major_id = $1 \
@@ -291,11 +347,22 @@ impl InstitutionRepo for SqlxInstitutionRepo {
         .bind(major_id)
         .fetch_all(pool)
         .await
-        .map_err(map_db_error)?;
+        .map_err(map_db_error_conflict)?;
         Ok(rows
             .into_iter()
             .map(
-                |(id, major_id, year, exam_type, min_score, max_score, min_rank, max_rank, plan_count, applied_count)| {
+                |(
+                    id,
+                    major_id,
+                    year,
+                    exam_type,
+                    min_score,
+                    max_score,
+                    min_rank,
+                    max_rank,
+                    plan_count,
+                    applied_count,
+                )| {
                     AdmissionRecord {
                         id,
                         major_id,
@@ -328,7 +395,7 @@ impl InstitutionRepo for SqlxInstitutionRepo {
         .bind(cmd.intro.as_deref())
         .fetch_optional(pool)
         .await
-        .map_err(map_db_error)?;
+        .map_err(map_db_error_conflict)?;
         id.ok_or(RepoError::Conflict)
     }
 
@@ -348,7 +415,7 @@ impl InstitutionRepo for SqlxInstitutionRepo {
         .bind(cmd.intro.as_deref())
         .execute(pool)
         .await
-        .map_err(map_db_error)?;
+        .map_err(map_db_error_conflict)?;
         if result.rows_affected() == 0 {
             return Err(RepoError::NotFound);
         }
@@ -361,7 +428,7 @@ impl InstitutionRepo for SqlxInstitutionRepo {
             .bind(id)
             .execute(pool)
             .await
-            .map_err(map_db_error)?;
+            .map_err(map_db_error_conflict)?;
         if result.rows_affected() == 0 {
             return Err(RepoError::NotFound);
         }
@@ -382,7 +449,7 @@ impl InstitutionRepo for SqlxInstitutionRepo {
         .bind(cmd.intro.as_deref())
         .fetch_optional(pool)
         .await
-        .map_err(map_db_error)?;
+        .map_err(map_db_error_conflict)?;
         id.ok_or(RepoError::Conflict)
     }
 
@@ -392,20 +459,16 @@ impl InstitutionRepo for SqlxInstitutionRepo {
             .bind(id)
             .execute(pool)
             .await
-            .map_err(map_db_error)?;
+            .map_err(map_db_error_conflict)?;
         if result.rows_affected() == 0 {
             return Err(RepoError::NotFound);
         }
         Ok(())
     }
 
-    async fn toggle_favorite(
-        &self,
-        student_id: Uuid,
-        institution_id: Uuid,
-    ) -> RepoResult<bool> {
+    async fn toggle_favorite(&self, student_id: Uuid, institution_id: Uuid) -> RepoResult<bool> {
         let pool = pool_or_unavailable(&self.pool)?;
-        let mut tx = pool.begin().await.map_err(map_db_error)?;
+        let mut tx = pool.begin().await.map_err(map_db_error_conflict)?;
 
         let exists: bool = sqlx::query_scalar(
             "SELECT EXISTS(SELECT 1 FROM study_targets \
@@ -415,7 +478,7 @@ impl InstitutionRepo for SqlxInstitutionRepo {
         .bind(institution_id)
         .fetch_one(&mut *tx)
         .await
-        .map_err(map_db_error)?;
+        .map_err(map_db_error_conflict)?;
 
         let favorited = !exists;
         if exists {
@@ -427,7 +490,7 @@ impl InstitutionRepo for SqlxInstitutionRepo {
             .bind(institution_id)
             .execute(&mut *tx)
             .await
-            .map_err(map_db_error)?;
+            .map_err(map_db_error_conflict)?;
         } else {
             sqlx::query(
                 "INSERT INTO study_targets (student_id, kind, institution_id, status) \
@@ -437,19 +500,29 @@ impl InstitutionRepo for SqlxInstitutionRepo {
             .bind(institution_id)
             .execute(&mut *tx)
             .await
-            .map_err(map_db_error)?;
+            .map_err(map_db_error_conflict)?;
         }
 
-        tx.commit().await.map_err(map_db_error)?;
+        tx.commit().await.map_err(map_db_error_conflict)?;
         Ok(favorited)
     }
 
     async fn list_favorites(&self, student_id: Uuid) -> RepoResult<Vec<InstitutionSummary>> {
         let pool = pool_or_unavailable(&self.pool)?;
-        let rows = sqlx::query_as::<_, (
-            Uuid, String, Option<String>, Option<String>, String, Option<String>, Option<String>,
-            Option<i32>, Option<i32>,
-        )>(
+        let rows = sqlx::query_as::<
+            _,
+            (
+                Uuid,
+                String,
+                Option<String>,
+                Option<String>,
+                String,
+                Option<String>,
+                Option<String>,
+                Option<i32>,
+                Option<i32>,
+            ),
+        >(
             "SELECT i.id, i.name, i.province, i.city, i.level, i.intro, i.website, \
                     best.min_rank, best.year \
              FROM study_targets st \
@@ -468,7 +541,7 @@ impl InstitutionRepo for SqlxInstitutionRepo {
         .bind(student_id)
         .fetch_all(pool)
         .await
-        .map_err(map_db_error)?;
+        .map_err(map_db_error_conflict)?;
         let mut items: Vec<InstitutionSummary> = rows
             .into_iter()
             .map(

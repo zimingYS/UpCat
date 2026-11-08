@@ -1,10 +1,11 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <!-- 与 Pinia global 持久化一致（key: koi-global），首屏挂上主题色与 html.dark -->
+  <!-- 与 Pinia global 持久化一致（key 见 src/config/index.ts GLOBAL_STORE_KEY，
+       构建时由 vite transformIndexHtml 注入，勿再手写字面量），首屏挂上主题色与 html.dark -->
   <script>
     (function () {
-      var CACHE_KEY = "koi-global";
+      var CACHE_KEY = __APP_GLOBAL_STORE_KEY__;
       var DEFAULT_THEME = "#2992FF";
       var DEFAULT_THEME_RGB = "41,146,255";
 

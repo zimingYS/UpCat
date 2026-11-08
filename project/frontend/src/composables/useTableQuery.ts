@@ -63,7 +63,7 @@ export function useTableQuery<T, F extends Record<string, unknown> = Record<stri
   const error = ref<Error | null>(null);
   const page = ref(1);
   const pageSize = ref(initialPageSize);
-  const filters = reactive({ ...(defaultFilters ?? {}) }) as F;
+  const filters = reactive({ ...defaultFilters }) as F;
 
   /** 请求序号：只有最后一次发出的请求允许写入结果，避免快速翻页时数据错位 */
   let seq = 0;

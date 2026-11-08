@@ -12,18 +12,10 @@ use crate::domain::notification::{
     NotificationFilter, NotificationItem, NotificationListResult, NotificationRepo,
 };
 use crate::domain::ports::{RepoError, RepoResult};
+use crate::infrastructure::db_error::map_db_error;
 
 fn pool_or_unavailable(pool: &Option<PgPool>) -> RepoResult<&PgPool> {
     pool.as_ref().ok_or(RepoError::Unavailable)
-}
-
-fn map_db_error(err: sqlx::Error) -> RepoError {
-    match err {
-        sqlx::Error::PoolTimedOut | sqlx::Error::PoolClosed | sqlx::Error::Io(_) => {
-            RepoError::Unavailable
-        }
-        other => RepoError::Database(other.to_string()),
-    }
 }
 
 /// 通知行映射（基础设施内部结构，**绝不**直接作为 API 响应）。

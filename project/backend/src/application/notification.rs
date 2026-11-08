@@ -10,7 +10,7 @@ use uuid::Uuid;
 use crate::domain::notification::{NotificationFilter, NotificationListResult, NotificationRepo};
 use crate::domain::ports::RepoError;
 use crate::domain::user::CurrentUser;
-use crate::error::{AppError, ErrorCode};
+use crate::error::{AppError, ErrorCode, repo_error_to_app};
 
 /// 通知服务（用例编排）。
 pub struct NotificationService {
@@ -49,14 +49,10 @@ impl NotificationService {
     }
 }
 
+/// 通知操作冲突（如重复标记）→ 409；其余走统一映射。
 fn map_repo_error(err: RepoError) -> AppError {
     match err {
-        RepoError::Unavailable => AppError::service_unavailable("数据库不可用"),
         RepoError::Conflict => AppError::coded(ErrorCode::Conflict, "操作冲突"),
-        RepoError::NotFound => AppError::not_found("资源不存在"),
-        RepoError::Database(detail) => {
-            tracing::error!(error = %detail, "database query failed");
-            AppError::internal("服务内部错误")
-        }
+        other => repo_error_to_app(other, "notification"),
     }
 }

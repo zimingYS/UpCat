@@ -3,6 +3,8 @@ name = "backend"
 version = "0.1.0"
 edition = "2024"
 default-run = "backend"
+# sqlx 0.9 的 MSRV 硬下限（2026-10-31 实测：1.89 构建失败）；构建镜像固定 rust:1.98。
+rust-version = "1.94"
 
 [dependencies]
 # Web 服务

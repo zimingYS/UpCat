@@ -19,7 +19,7 @@ use crate::application::knowledge::{
 use crate::domain::knowledge::{
     ChunkRecord, DocumentFilter, DocumentRecord, DocumentStatus, JobRecord, JobStatus,
 };
-use crate::domain::ports::Page;
+use crate::domain::ports::{DocumentMetadataUpdate, Page};
 use crate::error::{ApiError, ApiResponse, AppError, ErrorCode, RequestId};
 use crate::state::AppState;
 
@@ -469,14 +469,16 @@ pub async fn update_document(
     state
         .knowledge
         .update_metadata(
-            document_id,
-            body.title,
-            body.category,
-            body.issuing_authority,
-            body.document_no,
-            body.version_label,
-            parse_optional_date(body.effective_from.as_deref(), &request_id)?,
-            parse_optional_date(body.effective_to.as_deref(), &request_id)?,
+            DocumentMetadataUpdate {
+                document_id,
+                title: body.title,
+                category: body.category,
+                issuing_authority: body.issuing_authority,
+                document_no: body.document_no,
+                version_label: body.version_label,
+                effective_from: parse_optional_date(body.effective_from.as_deref(), &request_id)?,
+                effective_to: parse_optional_date(body.effective_to.as_deref(), &request_id)?,
+            },
             &context.user,
             Some(request_id.as_str().to_string()),
         )
@@ -873,7 +875,9 @@ fn parse_optional_date(
         None => Ok(None),
         Some(raw) => NaiveDate::parse_from_str(raw, "%Y-%m-%d")
             .map(Some)
-            .map_err(|_| validation_field("effective_date", "必须是 YYYY-MM-DD").into_api(request_id.clone())),
+            .map_err(|_| {
+                validation_field("effective_date", "必须是 YYYY-MM-DD").into_api(request_id.clone())
+            }),
     }
 }
 

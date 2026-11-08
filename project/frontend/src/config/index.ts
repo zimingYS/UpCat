@@ -11,6 +11,9 @@ export const REGISTER_URL: string = "/register";
 // pinia仓库前缀
 export const CACHE_PREFIX: string = "app-";
 
+// global 仓库持久化 key（首屏防闪烁脚本经 vite transformIndexHtml 注入同一值，单一来源）
+export const GLOBAL_STORE_KEY: string = CACHE_PREFIX + "global";
+
 // Svg本地图片使用 icon- 开头才会生效
 export const SVG_PREFIX: string = "icon-";
 

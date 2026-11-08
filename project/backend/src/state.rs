@@ -6,7 +6,7 @@
 use std::sync::Arc;
 
 use crate::application::auth::AuthService;
-use crate::application::dashboard::DashboardService;
+use crate::application::dashboard::{AdminDashboardService, DashboardService};
 use crate::application::ingestion::IngestionService;
 use crate::application::institution::InstitutionService;
 use crate::application::job::JobService;
@@ -19,18 +19,18 @@ use crate::domain::institution::InstitutionRepo;
 use crate::domain::job::JobRepo;
 use crate::domain::knowledge::ChunkConfig;
 use crate::domain::notification::NotificationRepo;
+use crate::domain::ports::{
+    AccountRepo, AdminDashboardRepo, AuditRepo, CaptchaIssuer, DocumentHasher, DocumentParser,
+    DocumentStorage, EmbeddingProvider, IdentityRepo, IngestionJobRepo, KnowledgeRepo,
+    PasswordHasher, SchoolRepo, SessionRepo, TokenService,
+};
 use crate::domain::tag::TagRepo;
 use crate::domain::user_manage::UserManageRepo;
-use crate::domain::ports::{
-    AccountRepo, AuditRepo, CaptchaIssuer, DocumentHasher, DocumentParser, DocumentStorage,
-    EmbeddingProvider, IdentityRepo, IngestionJobRepo, KnowledgeRepo, PasswordHasher, SchoolRepo,
-    SessionRepo, TokenService,
-};
 use crate::infrastructure::ai_client::OpenAiCompatibleClient;
 use crate::infrastructure::audit_repo::SqlxAuditRepo;
 use crate::infrastructure::auth_repo::{SqlxAccountRepo, SqlxIdentityRepo, SqlxSessionRepo};
 use crate::infrastructure::captcha::PngCaptchaIssuer;
-use crate::infrastructure::dashboard_repo::SqlxSchoolRepo;
+use crate::infrastructure::dashboard_repo::{SqlxAdminDashboardRepo, SqlxSchoolRepo};
 use crate::infrastructure::database;
 use crate::infrastructure::ingestion_repo::SqlxJobRepo as SqlxIngestionJobRepo;
 use crate::infrastructure::institution_repo::SqlxInstitutionRepo;
@@ -51,6 +51,8 @@ pub struct AppState {
     pub db: Option<sqlx::PgPool>,
     pub auth: Arc<AuthService>,
     pub dashboard: Arc<DashboardService>,
+    /// 管理员工作台（统计聚合，走 service/port，不在 handler 里直接查库）。
+    pub admin_dashboard: Arc<AdminDashboardService>,
     /// 图形验证码签发器（发放时 handler 直接调用）。
     pub captcha: Arc<dyn CaptchaIssuer>,
     // ---- B6 知识库 ----
@@ -106,6 +108,10 @@ impl AppState {
         let schools: Arc<dyn SchoolRepo> = Arc::new(SqlxSchoolRepo::new(db.clone()));
         let dashboard = Arc::new(DashboardService::new(schools.clone()));
 
+        let admin_dashboard_repo: Arc<dyn AdminDashboardRepo> =
+            Arc::new(SqlxAdminDashboardRepo::new(db.clone()));
+        let admin_dashboard = Arc::new(AdminDashboardService::new(admin_dashboard_repo));
+
         let storage: Arc<dyn DocumentStorage> =
             Arc::new(LocalDocumentStorage::new(config.storage_root.clone()));
         let embedding: Arc<dyn EmbeddingProvider> =
@@ -121,7 +127,8 @@ impl AppState {
             Arc::new(SqlxNotificationRepo::new(db.clone()));
         let notification = Arc::new(NotificationService::new(notification_repo));
 
-        let user_manage_repo: Arc<dyn UserManageRepo> = Arc::new(SqlxUserManageRepo::new(db.clone()));
+        let user_manage_repo: Arc<dyn UserManageRepo> =
+            Arc::new(SqlxUserManageRepo::new(db.clone()));
         let user_manage_hasher: Arc<dyn PasswordHasher> =
             Arc::new(Argon2PasswordHasher::from_config(&config));
         let user_manage = Arc::new(UserManageService::new(user_manage_repo, user_manage_hasher));
@@ -164,6 +171,7 @@ impl AppState {
             db,
             auth,
             dashboard,
+            admin_dashboard,
             captcha,
             knowledge,
             ingestion,

@@ -11,8 +11,9 @@ use crate::domain::institution::{
     AdmissionRecord, InstitutionDetail, InstitutionFilter, InstitutionRepo, InstitutionSummary,
     MajorSummary, UpsertInstitution, UpsertMajor,
 };
+use crate::domain::ports::RepoError;
 use crate::domain::user::CurrentUser;
-use crate::error::AppError;
+use crate::error::{AppError, repo_error_to_app};
 
 pub struct InstitutionService {
     repo: Arc<dyn InstitutionRepo>,
@@ -54,7 +55,10 @@ impl InstitutionService {
         _actor: &CurrentUser,
         major_id: Uuid,
     ) -> Result<Vec<AdmissionRecord>, AppError> {
-        self.repo.list_admissions(major_id).await.map_err(map_repo_error)
+        self.repo
+            .list_admissions(major_id)
+            .await
+            .map_err(map_repo_error)
     }
 
     /// 管理员：新建院校。
@@ -64,7 +68,10 @@ impl InstitutionService {
         cmd: UpsertInstitution,
     ) -> Result<Uuid, AppError> {
         require_admin(actor)?;
-        self.repo.create_institution(&cmd).await.map_err(map_repo_error)
+        self.repo
+            .create_institution(&cmd)
+            .await
+            .map_err(map_repo_error)
     }
 
     /// 管理员：更新院校。
@@ -75,13 +82,19 @@ impl InstitutionService {
         cmd: UpsertInstitution,
     ) -> Result<(), AppError> {
         require_admin(actor)?;
-        self.repo.update_institution(id, &cmd).await.map_err(map_repo_error)
+        self.repo
+            .update_institution(id, &cmd)
+            .await
+            .map_err(map_repo_error)
     }
 
     /// 管理员：删除院校。
     pub async fn delete_institution(&self, actor: &CurrentUser, id: Uuid) -> Result<(), AppError> {
         require_admin(actor)?;
-        self.repo.delete_institution(id).await.map_err(map_repo_error)
+        self.repo
+            .delete_institution(id)
+            .await
+            .map_err(map_repo_error)
     }
 
     /// 管理员：新建专业。
@@ -119,7 +132,10 @@ impl InstitutionService {
         &self,
         actor: &CurrentUser,
     ) -> Result<Vec<InstitutionSummary>, AppError> {
-        self.repo.list_favorites(actor.user_id).await.map_err(map_repo_error)
+        self.repo
+            .list_favorites(actor.user_id)
+            .await
+            .map_err(map_repo_error)
     }
 
     /// 专业摘要透出（供 dashboard 等复用）。
@@ -151,16 +167,10 @@ fn require_student(actor: &CurrentUser) -> Result<(), AppError> {
     }
 }
 
-fn map_repo_error(err: crate::domain::ports::RepoError) -> AppError {
+/// 院校名称/专业同名冲突 → 400 校验错误；其余走统一映射。
+fn map_repo_error(err: RepoError) -> AppError {
     match err {
-        crate::domain::ports::RepoError::Unavailable => {
-            AppError::service_unavailable("数据库不可用")
-        }
-        crate::domain::ports::RepoError::Conflict => AppError::validation("名称已存在"),
-        crate::domain::ports::RepoError::NotFound => AppError::not_found("资源不存在"),
-        crate::domain::ports::RepoError::Database(detail) => {
-            tracing::error!(error = %detail, "institution database query failed");
-            AppError::internal("服务内部错误")
-        }
+        RepoError::Conflict => AppError::validation("名称已存在"),
+        other => repo_error_to_app(other, "institution"),
     }
 }

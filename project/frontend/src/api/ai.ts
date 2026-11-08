@@ -3,6 +3,7 @@
  * 前端 /api/v1/ai/* 经同源代理转发到后端 /api/v1/ai/*
  */
 import { request } from "@/utils/request.ts";
+import { getToken } from "@/utils/storage.ts";
 
 /** 会话项 */
 export interface ChatSession {
@@ -115,10 +116,17 @@ export const sendChatMessageApi = (
   onError: (err: Error) => void
 ): AbortController => {
   const controller = new AbortController();
+  // SSE 走原生 fetch（axios 不支持流式）：baseURL 与鉴权头与 request.ts 保持同一口径。
+  const token = getToken();
+  const baseUrl = import.meta.env.VITE_WEB_BASE_API || "/api/v1";
   // SSE 流式接收：fetch + ReadableStream 解析 text/event-stream
-  fetch("/api/v1/ai/chat/stream", {
+  fetch(`${baseUrl}/ai/chat/stream`, {
     method: "POST",
-    headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "text/event-stream",
+      ...(token ? { Authorization: `Bearer ${token}` } : {})
+    },
     body: JSON.stringify(params),
     signal: controller.signal
   })

@@ -49,7 +49,7 @@ export function useChatSession() {
         { id: "s2", title: "请假流程咨询", updated_at: new Date(Date.now() - 86400000).toISOString(), message_count: 6 },
         { id: "s3", title: "奖学金申请条件", updated_at: new Date(Date.now() - 259200000).toISOString(), message_count: 3 }
       ];
-    } catch (e) {
+    } catch {
       ElMessage.error("加载会话列表失败");
     }
   };
@@ -67,7 +67,7 @@ export function useChatSession() {
       sessions.value.unshift(s);
       activeSessionId.value = s.id;
       messages.value = [];
-    } catch (e) {
+    } catch {
       ElMessage.error("新建会话失败");
     }
   };
@@ -117,7 +117,7 @@ export function useChatSession() {
       } else {
         messages.value = [];
       }
-    } catch (e) {
+    } catch {
       ElMessage.error("加载会话失败");
     }
   };
@@ -130,7 +130,7 @@ export function useChatSession() {
       activeSessionId.value = "";
       messages.value = [];
       ElMessage.success("已清空所有会话");
-    } catch (e) {
+    } catch {
       /* 取消 */
     }
   };
@@ -141,7 +141,7 @@ export function useChatSession() {
       await ElMessageBox.confirm("确定清空当前对话消息吗？", "提示", { type: "warning" });
       messages.value = [];
       ElMessage.success("已清空消息");
-    } catch (e) {
+    } catch {
       /* 取消 */
     }
   };

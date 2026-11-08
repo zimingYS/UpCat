@@ -12,17 +12,16 @@ use crate::domain::knowledge::{
     ChunkConfig, DocumentFields, DocumentFilter, DocumentRecord, DocumentScope, DocumentStats,
     DocumentStatus, FileCheckError, JobRecord, JobStatus, KnowledgeRuleError, ProcessingStatus,
     PublishStatus, RetrievalMode, RetrievalOutcome, RetrievalQuery, can_archive,
-    can_manage_document_scope,
-    can_publish, can_reprocess, detect_article_no, display_status, inspect_file, is_knowledge_admin,
-    normalize_category, validate_document_fields,
+    can_manage_document_scope, can_publish, can_reprocess, detect_article_no, display_status,
+    inspect_file, is_knowledge_admin, normalize_category, validate_document_fields,
 };
 use crate::domain::ports::{
-    AuditEntry, AuditRepo, CreatedDocument, DocumentHasher, DocumentMetadataUpdate, DocumentStorage,
-    DocumentWithStats, EmbeddingProvider, KnowledgeRepo, NewDocument, Page, PageResult,
-    RepoError, RetrievalFilter, StateOutcome, StorageError,
+    AuditEntry, AuditRepo, CreatedDocument, DocumentHasher, DocumentMetadataUpdate,
+    DocumentStorage, DocumentWithStats, EmbeddingProvider, KnowledgeRepo, NewDocument, Page,
+    PageResult, RepoError, RetrievalFilter, StateOutcome, StorageError,
 };
 use crate::domain::user::{CurrentUser, Role};
-use crate::error::{AppError, ErrorCode};
+use crate::error::{AppError, ErrorCode, repo_error_to_app};
 
 /// 上传输入（身份与学校范围由用例从 `CurrentUser`/授权校验决定）。
 pub struct UploadInput {
@@ -204,7 +203,7 @@ impl KnowledgeService {
                         ErrorCode::DocumentDuplicate,
                         "同一学校、文件内容与版本已存在",
                     ),
-                    other => map_repo_error(other),
+                    other => repo_error_to_app(other, "knowledge"),
                 });
             }
         };
@@ -240,7 +239,7 @@ impl KnowledgeService {
             .documents
             .list_by_scope(&scope, &filter, page)
             .await
-            .map_err(map_repo_error)?;
+            .map_err(|e| repo_error_to_app(e, "knowledge"))?;
 
         let mut items = Vec::with_capacity(page_result.items.len());
         for DocumentWithStats {
@@ -254,7 +253,7 @@ impl KnowledgeService {
                 .documents
                 .latest_job(document.id)
                 .await
-                .map_err(map_repo_error)?;
+                .map_err(|e| repo_error_to_app(e, "knowledge"))?;
             items.push(DocumentSummary {
                 document,
                 job,
@@ -280,12 +279,12 @@ impl KnowledgeService {
             .documents
             .latest_job(document.id)
             .await
-            .map_err(map_repo_error)?;
+            .map_err(|e| repo_error_to_app(e, "knowledge"))?;
         let chunks = self
             .documents
             .list_chunks(document.id)
             .await
-            .map_err(map_repo_error)?;
+            .map_err(|e| repo_error_to_app(e, "knowledge"))?;
         let chunk_count = chunks.len() as i64;
         let char_count = chunks
             .iter()
@@ -313,7 +312,7 @@ impl KnowledgeService {
         self.documents
             .list_chunks(document.id)
             .await
-            .map_err(map_repo_error)
+            .map_err(|e| repo_error_to_app(e, "knowledge"))
     }
 
     pub async fn reprocess(
@@ -327,7 +326,7 @@ impl KnowledgeService {
             .documents
             .latest_job(document.id)
             .await
-            .map_err(map_repo_error)?;
+            .map_err(|e| repo_error_to_app(e, "knowledge"))?;
         let has_active_job = job
             .as_ref()
             .map(|value| matches!(value.status, JobStatus::Queued | JobStatus::Processing))
@@ -348,7 +347,7 @@ impl KnowledgeService {
                 RepoError::Conflict => {
                     AppError::coded(ErrorCode::IngestionJobBusy, "文档已有进行中的入库任务")
                 }
-                other => map_repo_error(other),
+                other => repo_error_to_app(other, "knowledge"),
             })?;
 
         self.record_audit(
@@ -379,14 +378,14 @@ impl KnowledgeService {
             .documents
             .count_active_chunks(document.id)
             .await
-            .map_err(map_repo_error)?;
+            .map_err(|e| repo_error_to_app(e, "knowledge"))?;
         can_publish(document.processing_status, chunk_count).map_err(map_rule_error)?;
 
         let outcome = self
             .documents
             .apply_publish(document.id, actor.user_id)
             .await
-            .map_err(map_repo_error)?;
+            .map_err(|e| repo_error_to_app(e, "knowledge"))?;
         match outcome {
             StateOutcome::Applied | StateOutcome::AlreadyInState => {}
             StateOutcome::Conflict => {
@@ -402,7 +401,7 @@ impl KnowledgeService {
             .documents
             .find_by_id(document.id)
             .await
-            .map_err(map_repo_error)?
+            .map_err(|e| repo_error_to_app(e, "knowledge"))?
             .ok_or_else(|| AppError::not_found("文档不存在"))?;
 
         self.record_audit(actor, "document.publish", document.id, request_id, None)
@@ -429,7 +428,7 @@ impl KnowledgeService {
             .documents
             .apply_archive(document.id, actor.user_id)
             .await
-            .map_err(map_repo_error)?;
+            .map_err(|e| repo_error_to_app(e, "knowledge"))?;
         match outcome {
             StateOutcome::Applied | StateOutcome::AlreadyInState => {}
             StateOutcome::Conflict => {
@@ -445,7 +444,7 @@ impl KnowledgeService {
             .documents
             .find_by_id(document.id)
             .await
-            .map_err(map_repo_error)?
+            .map_err(|e| repo_error_to_app(e, "knowledge"))?
             .ok_or_else(|| AppError::not_found("文档不存在"))?;
 
         self.record_audit(actor, "document.archive", document.id, request_id, None)
@@ -462,39 +461,32 @@ impl KnowledgeService {
     /// 更新文档描述字段（文件本体与片段不变；改标题/分类不需重新入库）。
     pub async fn update_metadata(
         &self,
-        document_id: Uuid,
-        title: String,
-        category: String,
-        issuing_authority: String,
-        document_no: Option<String>,
-        version_label: Option<String>,
-        effective_from: Option<NaiveDate>,
-        effective_to: Option<NaiveDate>,
+        update: DocumentMetadataUpdate,
         actor: &CurrentUser,
         request_id: Option<String>,
     ) -> Result<DocumentRecord, AppError> {
-        let document = self.visible_document(document_id, actor).await?;
+        let document = self.visible_document(update.document_id, actor).await?;
 
-        let category = normalize_category(&category).map_err(map_field_error)?;
+        let category = normalize_category(&update.category).map_err(map_field_error)?;
         let fields = DocumentFields {
-            title: title.clone(),
-            issuing_authority: issuing_authority.clone(),
-            document_no: document_no.clone(),
-            version_label: version_label.clone(),
-            effective_from,
-            effective_to,
+            title: update.title.clone(),
+            issuing_authority: update.issuing_authority.clone(),
+            document_no: update.document_no.clone(),
+            version_label: update.version_label.clone(),
+            effective_from: update.effective_from,
+            effective_to: update.effective_to,
         };
         validate_document_fields(&fields).map_err(map_field_error)?;
 
         let command = DocumentMetadataUpdate {
             document_id: document.id,
-            title: title.trim().to_string(),
+            title: update.title.trim().to_string(),
             category,
-            issuing_authority: issuing_authority.trim().to_string(),
-            document_no: document_no.map(|value| value.trim().to_string()),
-            version_label: version_label.map(|value| value.trim().to_string()),
-            effective_from,
-            effective_to,
+            issuing_authority: update.issuing_authority.trim().to_string(),
+            document_no: update.document_no.map(|value| value.trim().to_string()),
+            version_label: update.version_label.map(|value| value.trim().to_string()),
+            effective_from: update.effective_from,
+            effective_to: update.effective_to,
         };
 
         let outcome = self
@@ -502,8 +494,10 @@ impl KnowledgeService {
             .update_metadata(&command)
             .await
             .map_err(|err| match err {
-                RepoError::Conflict => AppError::coded(ErrorCode::DocumentDuplicate, "同一版本号已存在"),
-                other => map_repo_error(other),
+                RepoError::Conflict => {
+                    AppError::coded(ErrorCode::DocumentDuplicate, "同一版本号已存在")
+                }
+                other => repo_error_to_app(other, "knowledge"),
             })?;
 
         if outcome == StateOutcome::NotFound {
@@ -516,7 +510,7 @@ impl KnowledgeService {
         self.documents
             .find_by_id(document.id)
             .await
-            .map_err(map_repo_error)?
+            .map_err(|e| repo_error_to_app(e, "knowledge"))?
             .ok_or_else(|| AppError::not_found("文档不存在"))
     }
 
@@ -546,7 +540,7 @@ impl KnowledgeService {
             .documents
             .delete_document(document.id)
             .await
-            .map_err(map_repo_error)?;
+            .map_err(|e| repo_error_to_app(e, "knowledge"))?;
         if !deleted {
             return Err(AppError::not_found("文档不存在"));
         }
@@ -565,7 +559,10 @@ impl KnowledgeService {
     /// 知识库看板统计。
     pub async fn stats(&self, actor: &CurrentUser) -> Result<DocumentStats, AppError> {
         require_admin(actor)?;
-        self.documents.stats().await.map_err(map_repo_error)
+        self.documents
+            .stats()
+            .await
+            .map_err(|e| repo_error_to_app(e, "knowledge"))
     }
 
     /// 检索测试：配置了 Embedding 走向量检索，否则关键词兜底。
@@ -587,16 +584,14 @@ impl KnowledgeService {
             .documents
             .count_embedded_chunks()
             .await
-            .map_err(map_repo_error)?
+            .map_err(|e| repo_error_to_app(e, "knowledge"))?
             > 0;
 
         let (query_vec, mode) = if vector_ready && !self.embedding.model_id().trim().is_empty() {
             // BGE 系列查询侧需要"为这个句子生成表示…"前缀，漏了精度会明显下降。
             let prefixed = format!("为这个句子生成表示以用于检索相关文章：{text}");
             match self.embedding.embed(&[prefixed]).await {
-                Ok(mut vectors) if !vectors.is_empty() => {
-                    (vectors.pop(), RetrievalMode::Vector)
-                }
+                Ok(mut vectors) if !vectors.is_empty() => (vectors.pop(), RetrievalMode::Vector),
                 Ok(_) => (None, RetrievalMode::Keyword),
                 Err(err) => {
                     tracing::warn!(error = ?err, "查询向量化失败，降级为关键词检索");
@@ -620,7 +615,7 @@ impl KnowledgeService {
             .documents
             .search_chunks(&filter)
             .await
-            .map_err(map_repo_error)?;
+            .map_err(|e| repo_error_to_app(e, "knowledge"))?;
 
         Ok(RetrievalOutcome {
             mode,
@@ -640,7 +635,7 @@ impl KnowledgeService {
             .documents
             .find_by_id(document_id)
             .await
-            .map_err(map_repo_error)?
+            .map_err(|e| repo_error_to_app(e, "knowledge"))?
             // 不可见与不存在统一 404，避免泄露资源存在性。
             .ok_or_else(|| AppError::not_found("文档不存在"))?;
 
@@ -712,18 +707,6 @@ fn ensure_requested_scope(scope: &DocumentScope, school_id: Option<Uuid>) -> Res
         return Err(AppError::forbidden("无权查看该学校范围的文档"));
     }
     Ok(())
-}
-
-fn map_repo_error(err: RepoError) -> AppError {
-    match err {
-        RepoError::Unavailable => AppError::service_unavailable("数据库不可用"),
-        RepoError::Conflict => AppError::coded(ErrorCode::Conflict, "数据冲突"),
-        RepoError::NotFound => AppError::not_found("资源不存在"),
-        RepoError::Database(detail) => {
-            tracing::error!(error = %detail, "database query failed");
-            AppError::internal("服务内部错误")
-        }
-    }
 }
 
 fn repo_error_text(err: &RepoError) -> &str {

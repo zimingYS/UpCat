@@ -12,6 +12,8 @@ use axum::response::{IntoResponse, Response};
 use serde::Serialize;
 use uuid::Uuid;
 
+use crate::domain::ports::RepoError;
+
 /// 字符串业务错误码（对齐 `api.md` 1.4）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ErrorCode {
@@ -341,6 +343,28 @@ impl AppError {
             error: self,
             request_id,
         }
+    }
+}
+
+/// RepoError → AppError 的统一映射（application 层各用例共享，替代逐模块重复的 match）。
+///
+/// `context` 仅用于日志定位（如模块名），不进入响应体；数据库明细只写日志不外泄。
+/// 需要特殊语义的模块（如注册冲突要返回 `AUTH_USERNAME_TAKEN`）在本函数之外包一层即可。
+pub fn repo_error_to_app(err: RepoError, context: &str) -> AppError {
+    match err {
+        RepoError::Unavailable => AppError::service_unavailable("数据库不可用"),
+        RepoError::Conflict => AppError::coded(ErrorCode::Conflict, "数据冲突"),
+        RepoError::NotFound => AppError::not_found("资源不存在"),
+        RepoError::Database(detail) => {
+            tracing::error!(error = %detail, context, "database query failed");
+            AppError::internal("服务内部错误")
+        }
+    }
+}
+
+impl From<RepoError> for AppError {
+    fn from(err: RepoError) -> Self {
+        repo_error_to_app(err, "repository")
     }
 }
 

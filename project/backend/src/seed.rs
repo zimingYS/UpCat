@@ -60,6 +60,21 @@ pub async fn seed_demo(pool: &PgPool, hasher: &Argon2PasswordHasher) -> Result<S
     let _teacher_id = upsert_account(&mut tx, hasher, "teacher", "teacher").await?;
     let _admin_id = upsert_account(&mut tx, hasher, "admin", "admin").await?;
 
+    // student_profiles 有两条唯一约束：UNIQUE(user_id) 与 UNIQUE(school_id, student_no)。
+    // 重构前的演示账号（如 demostudent）可能已占用 (演示学校, 2024DEMO001)，
+    // 而下面的 upsert 只声明了 ON CONFLICT (user_id)，覆盖不到学号冲突，会直接 23505
+    // 导致整个种子事务回滚（表现为"写入演示学生资料失败"、演示数据全空）。
+    // 因此先把占用相同学号的其它资料清掉，再按 user_id upsert。
+    sqlx::query(
+        "DELETE FROM student_profiles WHERE school_id = $1 AND student_no = $2 AND user_id <> $3",
+    )
+    .bind(school_id)
+    .bind(DEMO_STUDENT_NO)
+    .bind(student_id)
+    .execute(&mut *tx)
+    .await
+    .context("清理旧演示学生资料失败")?;
+
     sqlx::query(
         "INSERT INTO student_profiles (user_id, student_no, school_id) VALUES ($1, $2, $3)
          ON CONFLICT (user_id) DO UPDATE
@@ -181,22 +196,30 @@ async fn seed_tags(
     Ok(map)
 }
 
+/// 演示院校库条目（名称, 省份, 城市, 层次, 官网, 简介, [(专业, 类别, 3 年位次区间)]）。
+/// 类型别名避免 `DEMO_INSTITUTIONS` 的裸元组类型过度复杂。
+type DemoInstitution = (
+    &'static str,
+    &'static str,
+    &'static str,
+    &'static str,
+    &'static str,
+    &'static str,
+    &'static [(&'static str, &'static str, [i32; 3])],
+);
+
 /// 演示院校库：(名称, 省份, 城市, 层次, 官网, 简介, [(专业, 类别, 3 年位次区间)])
 ///
 /// 层次覆盖 `institutions.level` 全部枚举值：985 / 211 / double_first_class /
 /// undergraduate / vocational / overseas，便于三端筛选页签做全量演示。
-const DEMO_INSTITUTIONS: &[(
-    &str,
-    &str,
-    &str,
-    &str,
-    &str,
-    &str,
-    &[(&str, &str, [i32; 3])],
-)] = &[
+const DEMO_INSTITUTIONS: &[DemoInstitution] = &[
     // ---------- 985 ----------
     (
-        "清华大学", "北京", "北京", "985", "https://www.tsinghua.edu.cn",
+        "清华大学",
+        "北京",
+        "北京",
+        "985",
+        "https://www.tsinghua.edu.cn",
         "国内顶尖综合研究型大学，计算机科学与技术学科评估 A+，科研资源丰富。",
         &[
             ("计算机科学与技术", "工学", [50, 55, 60]),
@@ -205,7 +228,11 @@ const DEMO_INSTITUTIONS: &[(
         ],
     ),
     (
-        "电子科技大学", "四川", "成都", "985", "https://www.uestc.edu.cn",
+        "电子科技大学",
+        "四川",
+        "成都",
+        "985",
+        "https://www.uestc.edu.cn",
         "电子信息类专精院校，电子科学与技术学科评估 A+，成都就业优势明显。",
         &[
             ("计算机科学与技术", "工学", [2600, 2750, 2900]),
@@ -213,7 +240,11 @@ const DEMO_INSTITUTIONS: &[(
         ],
     ),
     (
-        "上海交通大学", "上海", "上海", "985", "https://www.sjtu.edu.cn",
+        "上海交通大学",
+        "上海",
+        "上海",
+        "985",
+        "https://www.sjtu.edu.cn",
         "工科见长的顶尖综合大学，计算机系与人工智能研究院实力强劲。",
         &[
             ("计算机科学与技术", "工学", [180, 190, 200]),
@@ -221,7 +252,11 @@ const DEMO_INSTITUTIONS: &[(
         ],
     ),
     (
-        "浙江大学", "浙江", "杭州", "985", "https://www.zju.edu.cn",
+        "浙江大学",
+        "浙江",
+        "杭州",
+        "985",
+        "https://www.zju.edu.cn",
         "综合实力稳居前三，计算机学院规模大、方向全，杭州互联网就业地利优势。",
         &[
             ("计算机科学与技术", "工学", [320, 340, 360]),
@@ -229,7 +264,11 @@ const DEMO_INSTITUTIONS: &[(
         ],
     ),
     (
-        "华中科技大学", "湖北", "武汉", "985", "https://www.hust.edu.cn",
+        "华中科技大学",
+        "湖北",
+        "武汉",
+        "985",
+        "https://www.hust.edu.cn",
         "工科见长的综合大学，计算机学院与光电学院实力强，武汉光谷就业地利。",
         &[
             ("计算机科学与技术", "工学", [1500, 1600, 1700]),
@@ -238,7 +277,11 @@ const DEMO_INSTITUTIONS: &[(
     ),
     // ---------- 211 ----------
     (
-        "北京邮电大学", "北京", "北京", "211", "https://www.bupt.edu.cn",
+        "北京邮电大学",
+        "北京",
+        "北京",
+        "211",
+        "https://www.bupt.edu.cn",
         "信息科技特色鲜明，通信与计算机学科业内认可度极高，大厂校招重点院校。",
         &[
             ("计算机科学与技术", "工学", [1800, 1950, 2100]),
@@ -247,7 +290,11 @@ const DEMO_INSTITUTIONS: &[(
         ],
     ),
     (
-        "西安电子科技大学", "陕西", "西安", "211", "https://www.xidian.edu.cn",
+        "西安电子科技大学",
+        "陕西",
+        "西安",
+        "211",
+        "https://www.xidian.edu.cn",
         "电子信息领域王牌院校，雷达与信号处理全国领先，大厂就业率高。",
         &[
             ("计算机科学与技术", "工学", [4200, 4400, 4600]),
@@ -257,7 +304,11 @@ const DEMO_INSTITUTIONS: &[(
     ),
     // ---------- 双一流（非 985/211） ----------
     (
-        "中国科学院大学", "北京", "北京", "double_first_class", "https://www.ucas.ac.cn",
+        "中国科学院大学",
+        "北京",
+        "北京",
+        "double_first_class",
+        "https://www.ucas.ac.cn",
         "依托中科院各研究所办学，科研平台与导师资源顶级，深造与科研导向极强。",
         &[
             ("计算机科学与技术", "工学", [800, 860, 920]),
@@ -265,7 +316,11 @@ const DEMO_INSTITUTIONS: &[(
         ],
     ),
     (
-        "上海科技大学", "上海", "上海", "double_first_class", "https://www.shanghaitech.edu.cn",
+        "上海科技大学",
+        "上海",
+        "上海",
+        "double_first_class",
+        "https://www.shanghaitech.edu.cn",
         "小规模、国际化、科教融合的新型研究型大学，信息学院师生比高。",
         &[
             ("计算机科学与技术", "工学", [1200, 1300, 1400]),
@@ -273,7 +328,11 @@ const DEMO_INSTITUTIONS: &[(
         ],
     ),
     (
-        "南方科技大学", "广东", "深圳", "double_first_class", "https://www.sustech.edu.cn",
+        "南方科技大学",
+        "广东",
+        "深圳",
+        "double_first_class",
+        "https://www.sustech.edu.cn",
         "深圳新型研究型大学，书院制培养，计算机与电子学科发展迅速。",
         &[
             ("计算机科学与技术", "工学", [2000, 2150, 2300]),
@@ -282,7 +341,11 @@ const DEMO_INSTITUTIONS: &[(
     ),
     // ---------- 普通本科 ----------
     (
-        "南京邮电大学", "江苏", "南京", "undergraduate", "https://www.njupt.edu.cn",
+        "南京邮电大学",
+        "江苏",
+        "南京",
+        "undergraduate",
+        "https://www.njupt.edu.cn",
         "双一流学科高校，通信工程与电子信息特色鲜明，长三角就业认可度高。",
         &[
             ("计算机科学与技术", "工学", [9800, 10200, 10600]),
@@ -290,7 +353,11 @@ const DEMO_INSTITUTIONS: &[(
         ],
     ),
     (
-        "杭州电子科技大学", "浙江", "杭州", "undergraduate", "https://www.hdu.edu.cn",
+        "杭州电子科技大学",
+        "浙江",
+        "杭州",
+        "undergraduate",
+        "https://www.hdu.edu.cn",
         "电子信息特色突出，IT 类专业就业质量常年位居省属高校前列。",
         &[
             ("计算机科学与技术", "工学", [8800, 9200, 9600]),
@@ -298,7 +365,11 @@ const DEMO_INSTITUTIONS: &[(
         ],
     ),
     (
-        "深圳大学", "广东", "深圳", "undergraduate", "https://www.szu.edu.cn",
+        "深圳大学",
+        "广东",
+        "深圳",
+        "undergraduate",
+        "https://www.szu.edu.cn",
         "特区大学，毗邻腾讯华为等大厂，计算机与电子信息类专业实习就业便利。",
         &[
             ("计算机科学与技术", "工学", [7600, 8000, 8400]),
@@ -307,7 +378,11 @@ const DEMO_INSTITUTIONS: &[(
     ),
     // ---------- 职业本科 / 高职 ----------
     (
-        "深圳职业技术大学", "广东", "深圳", "vocational", "https://www.szpu.edu.cn",
+        "深圳职业技术大学",
+        "广东",
+        "深圳",
+        "vocational",
+        "https://www.szpu.edu.cn",
         "公办职业本科，电子信息与人工智能类专业与深圳产业高度对接，就业率高。",
         &[
             ("电子信息工程技术", "电子信息", [26000, 27500, 29000]),
@@ -315,7 +390,11 @@ const DEMO_INSTITUTIONS: &[(
         ],
     ),
     (
-        "南京工业职业技术大学", "江苏", "南京", "vocational", "https://www.niit.edu.cn",
+        "南京工业职业技术大学",
+        "江苏",
+        "南京",
+        "vocational",
+        "https://www.niit.edu.cn",
         "全国首所公办本科层次职业学校，机电与信息技术类专业实训条件优越。",
         &[
             ("机械设计制造及自动化", "装备制造", [31000, 32500, 34000]),
@@ -323,7 +402,11 @@ const DEMO_INSTITUTIONS: &[(
         ],
     ),
     (
-        "金华职业技术大学", "浙江", "金华", "vocational", "https://www.jhc.cn",
+        "金华职业技术大学",
+        "浙江",
+        "金华",
+        "vocational",
+        "https://www.jhc.cn",
         "浙江公办职业本科，医护与电子信息类专业为传统优势，专升本通道顺畅。",
         &[
             ("计算机网络技术", "电子信息", [34000, 35500, 37000]),
@@ -332,7 +415,11 @@ const DEMO_INSTITUTIONS: &[(
     ),
     // ---------- 海外 / 港澳 ----------
     (
-        "香港中文大学", "中国香港", "香港", "overseas", "https://www.cuhk.edu.hk",
+        "香港中文大学",
+        "中国香港",
+        "香港",
+        "overseas",
+        "https://www.cuhk.edu.hk",
         "研究型综合大学，计算机科学与信息工程学科国际排名靠前，英文授课。",
         &[
             ("计算机科学", "工学", [1500, 1600, 1700]),
@@ -340,7 +427,11 @@ const DEMO_INSTITUTIONS: &[(
         ],
     ),
     (
-        "新加坡国立大学", "新加坡", "新加坡", "overseas", "https://www.nus.edu.sg",
+        "新加坡国立大学",
+        "新加坡",
+        "新加坡",
+        "overseas",
+        "https://www.nus.edu.sg",
         "亚洲顶尖综合大学，计算机学院 QS 学科排名全球前列，留学热门目标校。",
         &[
             ("计算机科学", "工学", [900, 980, 1060]),
@@ -348,7 +439,11 @@ const DEMO_INSTITUTIONS: &[(
         ],
     ),
     (
-        "东京大学", "日本", "东京", "overseas", "https://www.u-tokyo.ac.jp",
+        "东京大学",
+        "日本",
+        "东京",
+        "overseas",
+        "https://www.u-tokyo.ac.jp",
         "日本最高学府，情报理工学系研究科实力顶尖，需日语或英语项目申请。",
         &[
             ("情报理工学", "工学", [1300, 1400, 1500]),
@@ -357,7 +452,11 @@ const DEMO_INSTITUTIONS: &[(
     ),
     // ---------- 保研导向院校（国内头部 985，推免率高，简介含"保研"关键词便于搜索） ----------
     (
-        "北京大学", "北京", "北京", "985", "https://www.pku.edu.cn",
+        "北京大学",
+        "北京",
+        "北京",
+        "985",
+        "https://www.pku.edu.cn",
         "国内顶尖综合大学，保研（推免）率约 55%，信息科学技术学院推免名额充足，保研首选目标。",
         &[
             ("计算机科学与技术", "工学", [30, 33, 36]),
@@ -366,7 +465,11 @@ const DEMO_INSTITUTIONS: &[(
         ],
     ),
     (
-        "复旦大学", "上海", "上海", "985", "https://www.fudan.edu.cn",
+        "复旦大学",
+        "上海",
+        "上海",
+        "985",
+        "https://www.fudan.edu.cn",
         "沪上顶尖综合大学，保研率约 40%，计算机科学技术学院与类脑研究院科研方向齐全。",
         &[
             ("计算机科学与技术", "工学", [120, 130, 140]),
@@ -374,7 +477,11 @@ const DEMO_INSTITUTIONS: &[(
         ],
     ),
     (
-        "南京大学", "江苏", "南京", "985", "https://www.nju.edu.cn",
+        "南京大学",
+        "江苏",
+        "南京",
+        "985",
+        "https://www.nju.edu.cn",
         "文理见长的百年名校，保研率约 40%，计算机科学与技术系在软件方法学方向积淀深厚。",
         &[
             ("计算机科学与技术", "工学", [200, 215, 230]),
@@ -382,7 +489,11 @@ const DEMO_INSTITUTIONS: &[(
         ],
     ),
     (
-        "中国科学技术大学", "安徽", "合肥", "985", "https://www.ustc.edu.cn",
+        "中国科学技术大学",
+        "安徽",
+        "合肥",
+        "985",
+        "https://www.ustc.edu.cn",
         "科研导向的顶尖高校，保研率约 45%，本科阶段即可进实验室，深造比例全国领先。",
         &[
             ("计算机科学与技术", "工学", [150, 160, 172]),
@@ -390,7 +501,11 @@ const DEMO_INSTITUTIONS: &[(
         ],
     ),
     (
-        "哈尔滨工业大学", "黑龙江", "哈尔滨", "985", "https://www.hit.edu.cn",
+        "哈尔滨工业大学",
+        "黑龙江",
+        "哈尔滨",
+        "985",
+        "https://www.hit.edu.cn",
         "工科老牌强校，保研率约 35%，计算机与航天国防方向就业、保研双通道优质。",
         &[
             ("计算机科学与技术", "工学", [900, 960, 1020]),
@@ -398,7 +513,11 @@ const DEMO_INSTITUTIONS: &[(
         ],
     ),
     (
-        "北京航空航天大学", "北京", "北京", "985", "https://www.buaa.edu.cn",
+        "北京航空航天大学",
+        "北京",
+        "北京",
+        "985",
+        "https://www.buaa.edu.cn",
         "航空航天与信息技术特色鲜明，保研率约 32%，计算机学院与软件学院推免竞争激烈。",
         &[
             ("计算机科学与技术", "工学", [700, 760, 820]),
@@ -406,7 +525,11 @@ const DEMO_INSTITUTIONS: &[(
         ],
     ),
     (
-        "同济大学", "上海", "上海", "985", "https://www.tongji.edu.cn",
+        "同济大学",
+        "上海",
+        "上海",
+        "985",
+        "https://www.tongji.edu.cn",
         "工科强校，保研率约 30%，电子与信息工程学院在智能交通、嵌入式方向优势明显。",
         &[
             ("计算机科学与技术", "工学", [1100, 1180, 1260]),
@@ -414,7 +537,11 @@ const DEMO_INSTITUTIONS: &[(
         ],
     ),
     (
-        "武汉大学", "湖北", "武汉", "985", "https://www.whu.edu.cn",
+        "武汉大学",
+        "湖北",
+        "武汉",
+        "985",
+        "https://www.whu.edu.cn",
         "综合实力强劲，保研率约 30%，计算机学院与测绘遥感学科交叉方向特色突出。",
         &[
             ("计算机科学与技术", "工学", [1000, 1070, 1140]),
@@ -423,7 +550,11 @@ const DEMO_INSTITUTIONS: &[(
     ),
     // ---------- 留学导向院校（海外 / 港澳，简介含"留学"关键词便于搜索） ----------
     (
-        "香港大学", "中国香港", "香港", "overseas", "https://www.hku.hk",
+        "香港大学",
+        "中国香港",
+        "香港",
+        "overseas",
+        "https://www.hku.hk",
         "香港历史最悠久的高校，留学申请看重本科均分与英语成绩，计算机科学 QS 学科前列。",
         &[
             ("计算机科学", "工学", [600, 650, 700]),
@@ -431,7 +562,11 @@ const DEMO_INSTITUTIONS: &[(
         ],
     ),
     (
-        "香港科技大学", "中国香港", "香港", "overseas", "https://hkust.edu.hk",
+        "香港科技大学",
+        "中国香港",
+        "香港",
+        "overseas",
+        "https://hkust.edu.hk",
         "研究型大学，留学热门目标校，工学院与计算学系科研产出高，英文授课全奖机会多。",
         &[
             ("计算机科学", "工学", [700, 760, 820]),
@@ -439,7 +574,11 @@ const DEMO_INSTITUTIONS: &[(
         ],
     ),
     (
-        "南洋理工大学", "新加坡", "新加坡", "overseas", "https://www.ntu.edu.sg",
+        "南洋理工大学",
+        "新加坡",
+        "新加坡",
+        "overseas",
+        "https://www.ntu.edu.sg",
         "新加坡研究型大学，留学申请需雅思 6.5+ 或托福 90+，计算机与 AI 学科亚洲领先。",
         &[
             ("计算机科学", "工学", [800, 860, 920]),
@@ -447,7 +586,11 @@ const DEMO_INSTITUTIONS: &[(
         ],
     ),
     (
-        "帝国理工学院", "英国", "伦敦", "overseas", "https://www.imperial.ac.uk",
+        "帝国理工学院",
+        "英国",
+        "伦敦",
+        "overseas",
+        "https://www.imperial.ac.uk",
         "英国 G5 理工强校，留学申请要求一等学位背景，计算机与 AI 项目竞争激烈。",
         &[
             ("计算机科学", "工学", [500, 540, 580]),
@@ -455,7 +598,11 @@ const DEMO_INSTITUTIONS: &[(
         ],
     ),
     (
-        "曼彻斯特大学", "英国", "曼彻斯特", "overseas", "https://www.manchester.ac.uk",
+        "曼彻斯特大学",
+        "英国",
+        "曼彻斯特",
+        "overseas",
+        "https://www.manchester.ac.uk",
         "英国红砖大学代表，留学性价比高，计算机科学学院方向覆盖数据科学与软件工程。",
         &[
             ("计算机科学", "工学", [1400, 1500, 1600]),
@@ -463,7 +610,11 @@ const DEMO_INSTITUTIONS: &[(
         ],
     ),
     (
-        "悉尼大学", "澳大利亚", "悉尼", "overseas", "https://www.sydney.edu.au",
+        "悉尼大学",
+        "澳大利亚",
+        "悉尼",
+        "overseas",
+        "https://www.sydney.edu.au",
         "澳洲八大之一，留学申请接受多种本科背景，IT 与软件工程硕士为热门转码项目。",
         &[
             ("计算机科学", "工学", [2600, 2800, 3000]),
@@ -471,7 +622,11 @@ const DEMO_INSTITUTIONS: &[(
         ],
     ),
     (
-        "墨尔本大学", "澳大利亚", "墨尔本", "overseas", "https://www.unimelb.edu.au",
+        "墨尔本大学",
+        "澳大利亚",
+        "墨尔本",
+        "overseas",
+        "https://www.unimelb.edu.au",
         "澳洲排名领先的综合大学，留学申请看重均分与语言，信息系统与计算机方向就业面广。",
         &[
             ("计算机科学", "工学", [2200, 2400, 2600]),
@@ -479,7 +634,11 @@ const DEMO_INSTITUTIONS: &[(
         ],
     ),
     (
-        "多伦多大学", "加拿大", "多伦多", "overseas", "https://www.utoronto.ca",
+        "多伦多大学",
+        "加拿大",
+        "多伦多",
+        "overseas",
+        "https://www.utoronto.ca",
         "加拿大顶尖研究型大学，留学申请需较高均分与语言成绩，计算机科学带薪实习项目强势。",
         &[
             ("计算机科学", "工学", [1200, 1300, 1400]),
@@ -580,7 +739,8 @@ async fn seed_institutions(
         }
 
         // 学生收藏前 3 所（kind='favorite'，语义见 0012 迁移）。
-        if name.starts_with("清华") || name.starts_with("北京邮电") || name.starts_with("西安电子") {
+        if name.starts_with("清华") || name.starts_with("北京邮电") || name.starts_with("西安电子")
+        {
             sqlx::query(
                 "INSERT INTO study_targets (student_id, kind, institution_id, status)
                  VALUES ($1, 'favorite', $2, 'considering')
