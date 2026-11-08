@@ -10,11 +10,11 @@
 | # | 要求 | 文档 / 脚本 | 内容 |
 |---|---|---|---|
 | ① | 环境依赖说明与一键安装脚本 | [01-环境依赖与一键安装.md](01-环境依赖与一键安装.md)、[requirements.txt](requirements.txt)、[install.ps1](install.ps1) / [install.sh](install.sh) | 工具链版本要求、一键检查与安装 |
-| ② | 部署运行步骤说明 | [02-部署运行步骤.md](02-部署运行步骤.md) | Docker 一键 / 原生开发 / 生产覆盖层三条路径 + 验收清单 |
+| ② | 部署运行步骤说明 | [02-部署运行步骤.md](02-部署运行步骤.md) | **Docker 构建流程（唯一推荐）+ 日常使用流程**、原生开发/生产覆盖层备选、验收清单 |
 | ③ | 额外使用的数据集、开源组件说明 | [03-数据集与开源组件.md](03-数据集与开源组件.md) | 演示数据资产、开源组件清单与许可、模型服务说明 |
 | ④ | 码道在项目开发中的应用总结 | [04-码道应用总结.md](04-码道应用总结.md) | 华为云码道规格驱动开发实践、成效与证据索引 |
 
-## 30 秒复现（Docker 路径）
+## 30 秒复现（Docker 路径，唯一推荐构建方式）
 
 ```powershell
 # Windows（仓库根执行）
@@ -26,8 +26,16 @@ pwsh project/scripts/sync.ps1           # ② 起数据库 -> 构建镜像 -> �
 ```bash
 # Linux / macOS（仓库根执行）
 bash readme/install.sh                  # ① 检查/安装依赖
-pwsh project/scripts/sync.ps1           # ② 同步构建起全栈（或按 02 号文档手动分步）
+cd project/deploy                       # ② 铁律：compose 相对路径按 CWD 解析
+docker compose up -d db                 #    数据库
+docker compose build                    #    构建后端 / 前端镜像
+docker compose run --rm -e MIGRATE_ONLY=1 backend   # 显式迁移（fail-fast）
+docker compose up -d                    #    起全栈
+# 打开 http://localhost ，用 student / abc123456 登录（需输入图形验证码）
 ```
+
+> 日常启停 / 日志 / 重新构建 / 清理的完整 Docker 使用流程见
+> [02-部署运行步骤.md](02-部署运行步骤.md) 第 2 节。
 
 ## 提交包结构
 

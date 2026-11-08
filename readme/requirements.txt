@@ -1,16 +1,17 @@
 # ============================================================
 # 校智通 CampusLife · 工具链与版本要求（requirements 清单）
 # 检查命令：pwsh readme/install.ps1 ｜ bash readme/install.sh
-# Docker 一键路径只需前两组（引擎 + Compose），其余由镜像内提供。
+# 推荐构建方式为 Docker：只需第一组（引擎 + Compose），
+# 其余 Rust / Node / PostgreSQL 均由镜像内提供，宿主机无需安装。
 # ============================================================
 
-# ---- 路径 A：Docker 一键部署（推荐）----
+# ---- Docker 一键构建（唯一推荐构建方式，比赛复现路径）----
 docker-engine          >= 27.0      # 实测 29.9.2；需启用 BuildKit
 docker-compose         >= 2.24      # Compose v2（include 指令需 2.20+）；实测 v5.6.1
 buildx                 >= 0.10      # 多阶段构建 / cache mount；实测 0.38.1
 git                    >= 2.30      # 拉取源码
 
-# ---- 路径 B：原生本地开发（不容器化时）----
+# ---- 原生本地开发（备选，仅调试用；Docker 路径无需以下组件）----
 rustc / cargo          >= 1.94      # sqlx 0.9 MSRV 硬下限；镜像固定 1.98（1.89 实测失败）
 nodejs                 ^22.18.0 || >=24.12.0   # package.json engines；.nvmrc = 22.18.0
 npm                    >= 10        # 依 package-lock.json 锁版本安装
