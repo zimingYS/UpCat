@@ -6,15 +6,14 @@ import router from "./router";
 // ElementPlus
 import ElementPlus from "element-plus";
 import "element-plus/dist/index.css";
-// @ts-ignore
-import zhCn from "element-plus/dist/locale/zh-cn.mjs";
+// 从 es 路径导入以获得语言包类型声明（dist/locale/*.mjs 无伴随 d.ts）
+import zhCn from "element-plus/es/locale/lang/zh-cn";
 import * as ElementPlusIconsVue from "@element-plus/icons-vue";
 // ElementPlus 暗黑模式
 import "element-plus/theme-chalk/dark/css-vars.css";
 // I18n
 import I18n from "@/languages/index";
-// SVG 雪碧图
-// @ts-ignore
+// SVG 雪碧图（虚拟模块声明见 env.d.ts）
 import "virtual:svg-icons-register";
 // animate.css
 import "animate.css";

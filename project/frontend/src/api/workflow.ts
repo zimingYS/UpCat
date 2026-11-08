@@ -25,7 +25,7 @@ export interface WorkflowStep {
   name: string;
   approver_role?: string;
   description?: string;
-  fields?: any[];
+  fields?: unknown[];
 }
 
 /** 工作流列表查询参数 */
@@ -64,7 +64,7 @@ export interface ChecklistItem {
   id: string;
   checklist_id: string;
   label: string;
-  value?: any;
+  value?: unknown;
   type: "text" | "file" | "select" | "date" | "boolean";
   required: boolean;
   done: boolean;
@@ -75,12 +75,12 @@ export interface ChecklistItem {
 export interface CreateChecklistParams {
   workflow_id: string;
   title?: string;
-  initial_values?: Record<string, any>;
+  initial_values?: Record<string, unknown>;
 }
 
 /** 更新清单项参数 */
 export interface UpdateChecklistItemParams {
-  value?: any;
+  value?: unknown;
   done?: boolean;
   remark?: string;
 }

@@ -78,7 +78,7 @@ import { useRouter, useRoute } from "vue-router";
 import { useI18n } from "vue-i18n";
 import {
   Fold, Expand,
-  HomeFilled, User, TrendCharts, OfficeBuilding, Document, Reading, ChatDotRound, Avatar, Aim, School
+  HomeFilled, User, OfficeBuilding, Document, Reading, ChatDotRound, Avatar, Aim, School
 } from "@element-plus/icons-vue";
 import useGlobalStore from "@/stores/modules/global.ts";
 import useUserStore from "@/stores/modules/user.ts";

@@ -1,9 +1,9 @@
 <template>
   <div>
     <transition name="el-fade-in-linear">
-      <div class="loading-box" :transition-style="loading ? '' : 'out:circle:center'">
+      <div v-show="loading" class="loading-box" :transition-style="loading ? '' : 'out:circle:center'">
         <div class="loading">
-          <span :style="`--i: ${i}`" v-for="i in 7"></span>
+          <span :style="`--i: ${i}`" :key="i" v-for="i in 7"></span>
         </div>
 
         <svg>

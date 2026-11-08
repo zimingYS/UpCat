@@ -19,5 +19,5 @@ export const workflowsAdminApi = {
   update: (id: string, data: Partial<WorkflowItem>) =>
     request<WorkflowItem>({ url: `/admin/workflows/${id}`, method: "patch", data }),
   publish: (id: string) =>
-    request({ url: `/admin/workflows/${id}/publish`, method: "post" })
+    request<WorkflowItem>({ url: `/admin/workflows/${id}/publish`, method: "post" })
 };

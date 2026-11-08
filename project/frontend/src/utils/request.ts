@@ -104,8 +104,8 @@ service.interceptors.response.use(
   }
 );
 
-/** 统一请求方法 */
-export const request = <T = any>(config: AxiosRequestConfig): Promise<T> => {
+/** 统一请求方法（默认 unknown：未显式指定返回类型时不得隐式获得 any） */
+export const request = <T = unknown>(config: AxiosRequestConfig): Promise<T> => {
   return service(config) as unknown as Promise<T>;
 };
 

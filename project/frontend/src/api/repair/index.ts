@@ -93,11 +93,11 @@ export const repairApi = {
 
   /** 取消工单 */
   cancel: (id: string, reason?: string) =>
-    request({ url: `/repairs/${id}/cancel`, method: "post", data: reason ? { reason } : {} }),
+    request<RepairTicket>({ url: `/repairs/${id}/cancel`, method: "post", data: reason ? { reason } : {} }),
 
   /** 确认维修完成 */
   confirmCompletion: (id: string) =>
-    request({ url: `/repairs/${id}/confirm-completion`, method: "post" }),
+    request<RepairTicket>({ url: `/repairs/${id}/confirm-completion`, method: "post" }),
 
   // ---- 管理端（服务管理员） ----
 

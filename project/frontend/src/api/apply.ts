@@ -14,7 +14,7 @@ export interface ApplyField {
   max_length?: number;
   accept?: string;
   multiple?: boolean;
-  default?: any;
+  default?: unknown;
 }
 
 /** 事项详情 */
@@ -33,7 +33,7 @@ export interface ApplyItem {
 /** 提交申请参数 */
 export interface SubmitApplyParams {
   item_id: string;
-  form_data: Record<string, any>;
+  form_data: Record<string, unknown>;
 }
 
 /** 提交申请返回 */

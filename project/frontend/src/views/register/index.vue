@@ -149,7 +149,7 @@ interface IRegisterUser {
   confirmPassword: string;
   securityCode: string;
   codeKey: string;
-  captchaPicture: any;
+  captchaPicture: string;
 }
 
 const registerForm = reactive<IRegisterUser>({
@@ -167,7 +167,7 @@ const registerRules: FormRules<IRegisterUser> = {
   confirmPassword: [
     { required: true, message: t("menu.register.rules.confirmPassword.required"), trigger: "blur" },
     {
-      validator: (_rule: any, value: any, callback: any) => {
+      validator: (_rule: unknown, value: string, callback: (error?: Error) => void) => {
         if (value !== registerForm.password) {
           callback(new Error(t("menu.register.rules.confirmPassword.validator")));
         } else {
@@ -198,7 +198,7 @@ onMounted(() => {
 /** 注册 —— 调用 Rust 后端 */
 const handleRegister = () => {
   if (!registerFormRef.value) return;
-  (registerFormRef.value as any).validate(async (valid: any, fields: any) => {
+  registerFormRef.value.validate(async (valid: boolean, fields?: unknown) => {
     const { loginName, displayName, password, securityCode, codeKey } = registerForm;
     if (valid) {
       try {

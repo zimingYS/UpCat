@@ -15,7 +15,7 @@ export type ChatRole = "user" | "assistant" | "system" | "tool";
 export interface SendChatMessageParams {
   conversation_id?: string;
   message: string;
-  context?: Record<string, any>;
+  context?: Record<string, unknown>;
   stream?: boolean;
 }
 
@@ -25,7 +25,7 @@ export interface ChatMessage {
   conversation_id: string;
   role: ChatRole;
   content: string;
-  tool_calls?: any[];
+  tool_calls?: unknown[];
   created_at: string;
 }
 
@@ -49,7 +49,7 @@ export interface ConversationMessagesResult {
 export interface ActionConfirmResult {
   action_id: string;
   status: "confirmed" | "cancelled" | "executed" | "failed";
-  result?: any;
+  result?: unknown;
   message?: string;
 }
 
@@ -71,7 +71,7 @@ export interface FeedbackResult {
 /** SSE 流式事件 */
 export interface ChatStreamEvent {
   event: "token" | "tool_call" | "action" | "done" | "error";
-  data: any;
+  data: unknown;
 }
 
 /**
@@ -93,14 +93,14 @@ export const sendChatMessageApi = (data: SendChatMessageParams): AsyncIterable<C
       let buffer = "";
       let done = false;
       let reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
-      let pending: ChatStreamEvent[] = [];
+      const pending: ChatStreamEvent[] = [];
 
       const pull: () => Promise<IteratorResult<ChatStreamEvent>> = async () => {
         if (pending.length > 0) {
           return { value: pending.shift()!, done: false };
         }
         if (done) {
-          return { value: undefined as any, done: true }; // any: 初始占位，后续由 API 赋值
+          return { value: undefined, done: true };
         }
         if (!reader) {
           const resp = await fetch(`${baseURL}/assistant/chat`, {
@@ -121,7 +121,7 @@ export const sendChatMessageApi = (data: SendChatMessageParams): AsyncIterable<C
         const { value, done: streamDone } = await reader.read();
         if (streamDone) {
           done = true;
-          return { value: undefined as any, done: true }; // any: 初始占位，后续由 API 赋值
+          return { value: undefined, done: true };
         }
         buffer += new TextDecoder().decode(value);
         const lines = buffer.split("\n");

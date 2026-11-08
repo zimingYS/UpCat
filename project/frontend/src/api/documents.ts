@@ -60,7 +60,7 @@ export interface SearchDocumentsParams {
   category_id?: string;
   limit?: number;
   offset?: number;
-  filters?: Record<string, any>;
+  filters?: Record<string, unknown>;
 }
 
 /** 文档搜索结果项 */

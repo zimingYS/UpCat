@@ -18,7 +18,7 @@ export function useAuthRules<T extends object>(scope: "login" | "register"): For
     loginName: [
       { required: true, message: t(key("loginName", "required")), trigger: "blur" },
       {
-        validator: (_rule: any, value: any, callback: any) => {
+        validator: (_rule: unknown, value: string, callback: (error?: Error) => void) => {
           if (!/^[a-zA-Z0-9]+$/.test(value)) {
             callback(new Error(t(key("loginName", "validator"))));
           } else {
@@ -32,7 +32,7 @@ export function useAuthRules<T extends object>(scope: "login" | "register"): For
       { required: true, message: t(key("password", "required")), trigger: "blur" },
       { min: 6, max: 20, message: t(key("password", "validator1")), trigger: "blur" },
       {
-        validator: (_rule: any, value: any, callback: any) => {
+        validator: (_rule: unknown, value: string, callback: (error?: Error) => void) => {
           if (!/^(?=.*\d)(?=.*[a-zA-Z]).+$/.test(value)) {
             callback(new Error(t(key("password", "validator2"))));
           } else {

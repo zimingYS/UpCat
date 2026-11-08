@@ -13,7 +13,7 @@ interface ILoginUser {
   password: string;
   securityCode: string;
   codeKey: string;
-  captchaPicture: any;
+  captchaPicture: string;
 }
 
 /** 登录表单逻辑：表单数据、校验规则、登录提交、验证码获取 */
@@ -51,7 +51,7 @@ export function useLoginForm() {
   /** 登录 —— 调用 Rust 后端 */
   const handleLogin = () => {
     if (!loginFormRef.value) return;
-    (loginFormRef.value as any).validate(async (valid: any, fields: any) => {
+    loginFormRef.value.validate(async (valid: boolean, fields?: unknown) => {
       const { loginName, password, securityCode, codeKey } = loginForm;
       if (valid) {
         try {

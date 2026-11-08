@@ -21,9 +21,7 @@
 
 <script setup lang="ts">
 import { ref, computed } from "vue";
-import { useI18n } from "vue-i18n";
 import { Search } from "@element-plus/icons-vue";
-const { t } = useI18n();
 interface Student { id: string; name: string; grade: string; major: string; gpa: string; destination: string; destType: "job" | "study" | ""; target: string; }
 const searchKey = ref(""); const statusFilter = ref("");
 const students = ref<Student[]>([
