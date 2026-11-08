@@ -3,17 +3,28 @@
     <!-- 顶部院校信息头 -->
     <header class="school-head">
       <div class="head-main">
-        <el-avatar :size="56" shape="square" :src="logo" class="logo">{{ school.short }}</el-avatar>
+        <el-avatar :size="56" shape="square" :src="logo" class="logo">{{ short }}</el-avatar>
         <div class="head-info">
           <div class="head-title">
-            <h1>{{ school.name }}</h1>
-            <el-tag v-for="t in school.tags" :key="t" size="small" round effect="plain">{{ t }}</el-tag>
+            <h1>{{ detail?.name ?? "加载中…" }}</h1>
+            <el-tag v-if="detail" size="small" round effect="plain">{{ levelLabel(detail.level) }}</el-tag>
+            <el-tag
+              v-for="tg in detail?.tags ?? []"
+              :key="tg.id"
+              size="small"
+              round
+              effect="dark"
+              :style="{ background: tg.color, borderColor: tg.color, color: '#fff' }"
+            >{{ tg.name }}</el-tag>
           </div>
-          <div class="head-meta">
-            <span><el-icon><Location /></el-icon>{{ $t("views.schools.location") }}</span>
-            <span>{{ $t("views.schools.majors", { n: school.majorCount }) }}</span>
-            <span>{{ $t("views.schools.scores", { n: school.scoreCount }) }}</span>
-            <span class="min-line">{{ $t("views.schools.minLine", { n: school.minLine, year: school.minYear }) }}</span>
+          <div class="head-meta" v-if="detail">
+            <span><el-icon><Location /></el-icon>{{ [detail.province, detail.city].filter(Boolean).join(" · ") || "—" }}</span>
+            <a v-if="detail.website" class="site-link" :href="detail.website" target="_blank" rel="noopener">
+              <el-icon><Link /></el-icon>官网
+            </a>
+            <span>{{ $t("views.schools.majors", { n: detail.majors.length }) }}</span>
+            <span>{{ $t("views.schools.scores", { n: rows.length }) }}</span>
+            <span v-if="bestRank" class="min-line">{{ $t("views.schools.minLine", { n: bestRank.rank, year: bestRank.year }) }}</span>
           </div>
         </div>
       </div>
@@ -21,7 +32,13 @@
         <button type="button" class="ghost" @click="router.back()">
           <el-icon><ArrowLeft /></el-icon>{{ $t("views.schools.back") }}
         </button>
-        <button type="button" class="fav" :class="{ on: favorited }" @click="favorited = !favorited">
+        <button
+          v-if="isStudent"
+          type="button"
+          class="fav"
+          :class="{ on: favorited }"
+          @click="toggleFav"
+        >
           <el-icon><Star /></el-icon>{{ favorited ? $t("views.schools.favorited") : $t("views.schools.favorite") }}
         </button>
       </div>
@@ -32,26 +49,30 @@
       <section class="col-left">
         <article class="card intro">
           <h2>{{ $t("views.schools.intro") }}</h2>
-          <p>{{ school.intro }}</p>
+          <p>{{ detail?.intro || "暂无简介" }}</p>
         </article>
         <article class="card majors">
           <h2>{{ $t("views.schools.majorList") }}</h2>
           <small class="tip">{{ $t("views.schools.majorTip") }}</small>
+          <el-empty v-if="detail && detail.majors.length === 0" description="暂无专业数据" :image-size="60" />
           <button
-            v-for="m in majors"
+            v-for="m in detail?.majors ?? []"
             :key="m.id"
             type="button"
             class="major"
             :class="{ on: m.id === activeMajor }"
-            @click="activeMajor = m.id"
+            @click="selectMajor(m.id)"
           >
             <div class="major-head">
               <b>{{ m.name }}</b>
-              <el-tag size="small" round effect="plain">{{ m.tag }}</el-tag>
+              <el-tag v-if="m.category" size="small" round effect="plain">{{ m.category }}</el-tag>
             </div>
-            <p>{{ m.desc }}</p>
+            <p>{{ m.intro || "暂无专业介绍" }}</p>
             <small class="major-meta">
-              {{ $t("views.schools.majorLine", { n: m.line, year: m.year }) }} · {{ $t("views.schools.majorCount", { n: m.count }) }}
+              <template v-if="m.latest_min_rank">
+                {{ $t("views.schools.majorLine", { n: m.latest_min_rank, year: m.latest_year ?? "—" }) }}
+              </template>
+              <template v-else>暂无录取位次数据</template>
             </small>
           </button>
         </article>
@@ -66,12 +87,10 @@
           </div>
           <el-table :data="rows" stripe class="score-table">
             <el-table-column :label="$t('views.schools.year')" prop="year" width="72" />
-            <el-table-column :label="$t('views.schools.type')" prop="type" width="72" />
-            <el-table-column :label="$t('views.schools.line')" prop="line" width="72" />
+            <el-table-column :label="$t('views.schools.line')" prop="rank" min-width="100" />
+            <el-table-column :label="$t('views.schools.admit')" prop="plan" width="72" />
             <el-table-column :label="$t('views.schools.apply')" prop="apply" width="72" />
-            <el-table-column :label="$t('views.schools.admit')" prop="admit" width="72" />
             <el-table-column :label="$t('views.schools.ratio')" prop="ratio" width="96" />
-            <el-table-column :label="$t('views.schools.remark')" prop="remark" />
           </el-table>
         </article>
       </section>
@@ -88,129 +107,132 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import { useRouter, useRoute } from "vue-router";
 import { useI18n } from "vue-i18n";
-import { ArrowLeft, ChatDotRound, Location, Promotion, Star } from "@element-plus/icons-vue";
+import { ArrowLeft, ChatDotRound, Link, Location, Promotion, Star } from "@element-plus/icons-vue";
 import { ElMessage } from "element-plus";
 import logo from "@/assets/images/logo/UpCat.jpg";
 import * as echarts from "echarts";
 import ChartCard from "@/components/ChartCard.vue";
+import { institutionApi, type AdmissionRecord, type InstitutionDetail } from "@/api/school.ts";
+import useUserStore from "@/stores/modules/user.ts";
 
 const router = useRouter();
 const route = useRoute();
 const { t } = useI18n();
+const userStore = useUserStore();
 
-const schoolId = computed(() => (route.params.id as string) || "bupt");
+const isStudent = computed(() => (userStore.roles || []).includes("student"));
+const schoolId = computed(() => route.params.id as string);
 
-interface Major { id: string; name: string; tag: string; desc: string; line: number; year: number; count: number; }
-interface Row { year: number; type: string; line: number; apply: number; admit: number; ratio: string; remark: string; }
-interface SchoolData {
-  name: string; short: string; tags: string[]; region: string; minLine: number; minYear: number;
-  intro: string; majors: Major[]; rows: Row[];
-}
+const levelLabel = (level: string) => {
+  if (level === "985" || level === "211") return level;
+  if (level === "double_first_class") return "双一流";
+  if (level === "vocational") return "专科";
+  if (level === "overseas") return "海外";
+  return "本科";
+};
 
-const schoolDataMap: Record<string, SchoolData> = {
-  bupt: {
-    name: "北京邮电大学", short: "北邮", tags: ["211"], region: "北京", minLine: 337, minYear: 2025,
-    intro: "信息科技特色鲜明，通信与计算机学科业内认可度极高，运营商与互联网大厂校招重点院校。",
-    majors: [
-      { id: "cs", name: "计算机科学与技术", tag: "工学·学硕", desc: "网络与交换技术全国领先，大厂校招重点目标。", line: 337, year: 2025, count: 3 },
-      { id: "ei", name: "电子信息", tag: "工学·专硕", desc: "通信工程与人工智能应用方向招生规模大。", line: 343, year: 2025, count: 3 },
-      { id: "ice", name: "信息与通信工程", tag: "工学·学硕", desc: "聚焦通信系统与信号处理，5G/6G 与信息网络方向优势明显。", line: 340, year: 2025, count: 3 }
-    ],
-    rows: [
-      { year: 2025, type: "考研", line: 337, apply: 229, admit: 21, ratio: "10.9 : 1", remark: "-" },
-      { year: 2024, type: "考研", line: 336, apply: 383, admit: 38, ratio: "10.1 : 1", remark: "-" },
-      { year: 2023, type: "考研", line: 332, apply: 467, admit: 41, ratio: "11.4 : 1", remark: "-" }
-    ]
-  },
-  thu: {
-    name: "清华大学", short: "清华", tags: ["985", "双一流"], region: "北京", minLine: 349, minYear: 2025,
-    intro: "国内顶尖综合研究型大学，计算机科学与技术学科评估 A+，科研资源与师资力量雄厚。",
-    majors: [
-      { id: "cs", name: "计算机科学与技术", tag: "工学·学硕", desc: "国内顶尖，AI 与系统方向并重，科研产出领先。", line: 349, year: 2025, count: 3 },
-      { id: "ai", name: "人工智能", tag: "工学·交叉", desc: "交叉信息院与智能产业研究院联合培养。", line: 352, year: 2025, count: 2 },
-      { id: "se", name: "软件工程", tag: "工学·专硕", desc: "软件学院培养工程型人才，就业去向覆盖头部大厂。", line: 345, year: 2025, count: 2 }
-    ],
-    rows: [
-      { year: 2025, type: "考研", line: 349, apply: 180, admit: 18, ratio: "10.0 : 1", remark: "-" },
-      { year: 2024, type: "考研", line: 348, apply: 210, admit: 20, ratio: "10.5 : 1", remark: "-" },
-      { year: 2023, type: "考研", line: 346, apply: 240, admit: 22, ratio: "10.9 : 1", remark: "-" }
-    ]
-  },
-  xidian: {
-    name: "西安电子科技大学", short: "西电", tags: ["211"], region: "西安", minLine: 337, minYear: 2025,
-    intro: "电子信息领域王牌院校，雷达与信号处理全国领先，大厂就业率高。",
-    majors: [
-      { id: "cs", name: "计算机科学与技术", tag: "工学·学硕", desc: "密码与网络安全方向特色鲜明。", line: 337, year: 2025, count: 3 },
-      { id: "ei", name: "电子科学与技术", tag: "工学·学硕", desc: "微波与天线方向全国领先。", line: 340, year: 2025, count: 3 },
-      { id: "ice", name: "信息与通信工程", tag: "工学·学硕", desc: "通信与信号处理实力强劲。", line: 338, year: 2025, count: 3 }
-    ],
-    rows: [
-      { year: 2025, type: "考研", line: 337, apply: 310, admit: 28, ratio: "11.1 : 1", remark: "-" },
-      { year: 2024, type: "考研", line: 335, apply: 360, admit: 32, ratio: "11.3 : 1", remark: "-" },
-      { year: 2023, type: "考研", line: 333, apply: 420, admit: 35, ratio: "12.0 : 1", remark: "-" }
-    ]
-  },
-  zju: {
-    name: "浙江大学", short: "浙大", tags: ["985", "双一流"], region: "杭州", minLine: 344, minYear: 2025,
-    intro: "综合实力稳居前三，计算机学院规模大、方向全，杭州互联网就业地利优势。",
-    majors: [
-      { id: "cs", name: "计算机科学与技术", tag: "工学·学硕", desc: "CAD&CG 国家重点实验室支撑图形学方向。", line: 344, year: 2025, count: 3 },
-      { id: "ai", name: "人工智能", tag: "工学·交叉", desc: "浙大 AI 学院交叉培养，机器人与视觉方向强。", line: 347, year: 2025, count: 2 },
-      { id: "se", name: "软件工程", tag: "工学·专硕", desc: "软件学院产教融合，实训资源丰富。", line: 341, year: 2025, count: 2 }
-    ],
-    rows: [
-      { year: 2025, type: "考研", line: 344, apply: 280, admit: 25, ratio: "11.2 : 1", remark: "-" },
-      { year: 2024, type: "考研", line: 342, apply: 320, admit: 28, ratio: "11.4 : 1", remark: "-" },
-      { year: 2023, type: "考研", line: 340, apply: 380, admit: 30, ratio: "12.7 : 1", remark: "-" }
-    ]
+const detail = ref<InstitutionDetail | null>(null);
+const rows = ref<AdmissionRecord[]>([]);
+const favorited = ref(false);
+const activeMajor = ref("");
+const loading = ref(false);
+
+const short = computed(() => (detail.value?.name ?? "校").slice(0, 1));
+
+/** 拉取详情 + 默认选中第一个专业 */
+const fetchDetail = async () => {
+  loading.value = true;
+  try {
+    const res = await institutionApi.detail(schoolId.value);
+    detail.value = res;
+    favorited.value = res.favorited;
+    activeMajor.value = res.majors[0]?.id ?? "";
+  } catch (e) {
+    console.error("院校详情加载失败", e);
+    ElMessage.error("院校详情加载失败");
+  } finally {
+    loading.value = false;
   }
 };
 
-const fallback: SchoolData = {
-  name: "院校详情", short: "校", tags: ["211"], region: "—", minLine: 335, minYear: 2025,
-  intro: "院校详细信息加载中。",
-  majors: [{ id: "cs", name: "计算机科学与技术", tag: "工学·学硕", desc: "—", line: 335, year: 2025, count: 3 }],
-  rows: [{ year: 2025, type: "考研", line: 335, apply: 200, admit: 20, ratio: "10.0 : 1", remark: "-" }]
+/** 切换专业时拉取该专业历年录取数据 */
+const fetchAdmissions = async () => {
+  if (!activeMajor.value) {
+    rows.value = [];
+    return;
+  }
+  try {
+    rows.value = await institutionApi.admissions(activeMajor.value);
+  } catch (e) {
+    console.error("录取数据加载失败", e);
+    rows.value = [];
+  }
 };
 
-const schoolData = computed(() => schoolDataMap[schoolId.value] ?? fallback);
+const selectMajor = (id: string) => {
+  activeMajor.value = id;
+};
 
-const favorited = ref(true);
-const activeMajor = ref("cs");
+watch(schoolId, fetchDetail, { immediate: true });
+watch(activeMajor, fetchAdmissions);
 
-const school = computed(() => ({
-  name: schoolData.value.name,
-  short: schoolData.value.short,
-  tags: schoolData.value.tags,
-  majorCount: schoolData.value.majors.length,
-  scoreCount: schoolData.value.rows.length,
-  minLine: schoolData.value.minLine,
-  minYear: schoolData.value.minYear,
-  intro: schoolData.value.intro
-}));
+/** 全校最好位次（取各专业最好值） */
+const bestRank = computed(() => {
+  if (!detail.value) return null;
+  const ranked = detail.value.majors.filter((m) => m.latest_min_rank != null);
+  if (ranked.length === 0) return null;
+  const best = ranked.reduce((a, b) => ((a.latest_min_rank ?? Infinity) <= (b.latest_min_rank ?? Infinity) ? a : b));
+  return { rank: best.latest_min_rank as number, year: best.latest_year };
+});
 
-const majors = computed(() => schoolData.value.majors);
-const rows = computed(() => schoolData.value.rows);
+const activeMajorName = computed(
+  () => detail.value?.majors.find((m) => m.id === activeMajor.value)?.name ?? ""
+);
+const scoreRange = computed(() => {
+  if (rows.value.length === 0) return "—";
+  const years = rows.value.map((r) => r.year);
+  return `${Math.min(...years)}-${Math.max(...years)}`;
+});
 
-const activeMajorName = computed(() => majors.value.find((m) => m.id === activeMajor.value)?.name ?? "");
-const scoreRange = computed(() => `${Math.min(...rows.value.map((r) => r.year))}-${Math.max(...rows.value.map((r) => r.year))}`);
+const rowsForTable = computed(() =>
+  rows.value.map((r) => ({
+    year: r.year,
+    rank: r.min_rank != null ? `${r.min_rank} ~ ${r.max_rank ?? "—"}` : "—",
+    plan: r.plan_count ?? "—",
+    apply: r.applied_count ?? "—",
+    ratio:
+      r.plan_count && r.applied_count && r.plan_count > 0
+        ? `${(r.applied_count / r.plan_count).toFixed(1)} : 1`
+        : "—"
+  }))
+);
 
 const lineOption = computed<echarts.EChartsOption>(() => ({
   tooltip: { trigger: "axis" },
-  grid: { left: 44, right: 16, top: 16, bottom: 28 },
-  xAxis: { type: "category", boundaryGap: false, data: rows.value.map(r => String(r.year)) },
+  grid: { left: 64, right: 16, top: 16, bottom: 28 },
+  xAxis: { type: "category", boundaryGap: false, data: rowsForTable.value.map((r) => String(r.year)) },
   yAxis: { type: "value", scale: true },
   series: [{
     type: "line",
     smooth: true,
     symbolSize: 6,
-    data: rows.value.map(r => r.line),
+    data: rows.value.map((r) => r.min_rank ?? 0),
     label: { show: true, position: "top", formatter: "{c}" }
   }]
 }));
+
+const toggleFav = async () => {
+  if (!detail.value) return;
+  try {
+    const res = await institutionApi.toggleFavorite(detail.value.id);
+    favorited.value = res.favorited;
+  } catch (e) {
+    console.error("收藏操作失败", e);
+  }
+};
 
 const setTarget = () => {
   ElMessage({ type: "success", message: t("views.schools.targetSet", { major: activeMajorName.value }) });
@@ -246,6 +268,7 @@ const contact = () => {
 .head-meta { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 6px; font-size: 13px; color: var(--el-text-color-secondary); }
 .head-meta span { display: inline-flex; align-items: center; gap: 4px; }
 .head-meta .min-line { color: var(--el-color-primary); font-weight: 600; }
+.head-meta .site-link { display: inline-flex; align-items: center; gap: 4px; color: var(--el-color-primary); text-decoration: none; &:hover { text-decoration: underline; } }
 .head-actions { display: flex; gap: 10px; flex: none; }
 .ghost, .fav {
   display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px;
@@ -287,13 +310,10 @@ const contact = () => {
 .major-head b { font-size: 15px; font-weight: 600; }
 .major p { margin: 6px 0 0; font-size: 13px; line-height: 1.6; color: var(--el-text-color-regular); }
 .major-meta { display: block; margin-top: 8px; font-size: 12px; color: var(--el-text-color-secondary); }
+.score-table { margin-top: 10px; border-radius: 10px; }
 
 /* 折线图 */
 .chart { margin: 4px 0 16px; }
-
-
-/* 表格 */
-.score-table { border-radius: 10px; }
 
 /* 悬浮按钮 */
 .float-target {

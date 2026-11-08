@@ -48,10 +48,7 @@ impl UserManageRepo for SqlxUserManageRepo {
         )>(
             "SELECT u.id, u.username, u.display_name,
                     sp.student_no,
-                    COALESCE(
-                        (SELECT array_agg(r.role) FROM user_roles r WHERE r.user_id = u.id),
-                        ARRAY[]::text[]
-                    ) AS roles,
+                    CASE WHEN u.role IS NOT NULL THEN ARRAY[u.role] ELSE ARRAY[]::text[] END AS roles,
                     sp.school_id,
                     s.name AS school_name,
                     u.status, u.created_at
@@ -59,7 +56,7 @@ impl UserManageRepo for SqlxUserManageRepo {
              LEFT JOIN student_profiles sp ON sp.user_id = u.id
              LEFT JOIN schools s ON s.id = sp.school_id
              WHERE ($1::text IS NULL OR u.username ILIKE '%' || $1 || '%' OR u.display_name ILIKE '%' || $1 || '%')
-               AND ($2::text IS NULL OR EXISTS (SELECT 1 FROM user_roles r WHERE r.user_id = u.id AND r.role = $2))
+               AND ($2::text IS NULL OR u.role = $2)
              ORDER BY u.created_at DESC
              LIMIT $3 OFFSET $4",
         )
@@ -81,7 +78,7 @@ impl UserManageRepo for SqlxUserManageRepo {
         let count: i64 = sqlx::query_scalar(
             "SELECT COUNT(*) FROM users u
              WHERE ($1::text IS NULL OR u.username ILIKE '%' || $1 || '%' OR u.display_name ILIKE '%' || $1 || '%')
-               AND ($2::text IS NULL OR EXISTS (SELECT 1 FROM user_roles r WHERE r.user_id = u.id AND r.role = $2))",
+               AND ($2::text IS NULL OR u.role = $2)",
         )
         .bind(filter.search.as_deref())
         .bind(filter.role.as_deref())
@@ -95,40 +92,24 @@ impl UserManageRepo for SqlxUserManageRepo {
         let pool = pool_or_unavailable(&self.pool)?;
         let mut tx = pool.begin().await.map_err(map_db_error)?;
 
+        let primary_role = cmd
+            .roles
+            .iter()
+            .find(|r| VALID_ROLES.contains(&r.as_str()))
+            .cloned()
+            .unwrap_or_else(|| "student".to_string());
         let user_id: Uuid = sqlx::query_scalar(
-            "INSERT INTO users (username, password_hash, display_name, status)
-             VALUES ($1, $2, $3, 'active')
+            "INSERT INTO users (username, password_hash, display_name, status, role)
+             VALUES ($1, $2, $3, 'active', $4)
              RETURNING id",
         )
         .bind(&cmd.username)
         .bind(&cmd.password_hash)
         .bind(cmd.display_name.as_deref())
+        .bind(primary_role)
         .fetch_one(&mut *tx)
         .await
         .map_err(|e| if is_unique_violation(&e) { RepoError::Conflict } else { map_db_error(e) })?;
-
-        for role in &cmd.roles {
-            if !VALID_ROLES.contains(&role.as_str()) {
-                continue;
-            }
-            let (scope_type, scope_id) = if role == "student" {
-                ("self", cmd.school_id)
-            } else {
-                ("global", None as Option<Uuid>)
-            };
-            sqlx::query(
-                "INSERT INTO user_roles (user_id, role, scope_type, scope_id)
-                 VALUES ($1, $2, $3, $4)
-                 ON CONFLICT (user_id, role, scope_type, scope_id) DO NOTHING",
-            )
-            .bind(user_id)
-            .bind(role)
-            .bind(scope_type)
-            .bind(scope_id)
-            .execute(&mut *tx)
-            .await
-            .map_err(map_db_error)?;
-        }
 
         if let Some(student_no) = &cmd.student_no {
             sqlx::query(
@@ -171,32 +152,17 @@ impl UserManageRepo for SqlxUserManageRepo {
         }
 
         if let Some(roles) = &cmd.roles {
-            sqlx::query("DELETE FROM user_roles WHERE user_id = $1")
+            let primary_role = roles
+                .iter()
+                .find(|r| VALID_ROLES.contains(&r.as_str()))
+                .cloned()
+                .unwrap_or_else(|| "student".to_string());
+            sqlx::query("UPDATE users SET role = $2, updated_at = now() WHERE id = $1")
                 .bind(id)
+                .bind(primary_role)
                 .execute(&mut *tx)
                 .await
                 .map_err(map_db_error)?;
-            for role in roles {
-                if !VALID_ROLES.contains(&role.as_str()) {
-                    continue;
-                }
-                let (scope_type, scope_id) = if role == "student" {
-                    ("self", cmd.school_id)
-                } else {
-                    ("global", None as Option<Uuid>)
-                };
-                sqlx::query(
-                    "INSERT INTO user_roles (user_id, role, scope_type, scope_id)
-                     VALUES ($1, $2, $3, $4)",
-                )
-                .bind(id)
-                .bind(role)
-                .bind(scope_type)
-                .bind(scope_id)
-                .execute(&mut *tx)
-                .await
-                .map_err(map_db_error)?;
-            }
         }
 
         if cmd.student_no.is_some() || cmd.school_id.is_some() {
@@ -257,10 +223,7 @@ impl SqlxUserManageRepo {
         )>(
             "SELECT u.id, u.username, u.display_name,
                     sp.student_no,
-                    COALESCE(
-                        (SELECT array_agg(r.role) FROM user_roles r WHERE r.user_id = u.id),
-                        ARRAY[]::text[]
-                    ) AS roles,
+                    CASE WHEN u.role IS NOT NULL THEN ARRAY[u.role] ELSE ARRAY[]::text[] END AS roles,
                     sp.school_id,
                     s.name AS school_name,
                     u.status, u.created_at

@@ -7,19 +7,21 @@ use std::sync::Arc;
 
 use crate::application::auth::AuthService;
 use crate::application::dashboard::DashboardService;
-use crate::application::dictionary::DictionaryService;
 use crate::application::ingestion::IngestionService;
+use crate::application::institution::InstitutionService;
 use crate::application::knowledge::KnowledgeService;
 use crate::application::notice::NoticeService;
 use crate::application::notification::NotificationService;
 use crate::application::regulation::RegulationService;
+use crate::application::tag::TagService;
 use crate::application::user_manage::UserManageService;
 use crate::config::AppConfig;
-use crate::domain::dictionary::DictRepo;
+use crate::domain::institution::InstitutionRepo;
 use crate::domain::knowledge::ChunkConfig;
 use crate::domain::notice::NoticeRepo;
 use crate::domain::notification::NotificationRepo;
 use crate::domain::regulation::RegulationRepo;
+use crate::domain::tag::TagRepo;
 use crate::domain::user_manage::UserManageRepo;
 use crate::domain::ports::{
     AccountRepo, AuditRepo, CaptchaIssuer, DocumentHasher, DocumentParser, DocumentStorage,
@@ -32,8 +34,8 @@ use crate::infrastructure::auth_repo::{SqlxAccountRepo, SqlxIdentityRepo, SqlxSe
 use crate::infrastructure::captcha::PngCaptchaIssuer;
 use crate::infrastructure::dashboard_repo::SqlxSchoolRepo;
 use crate::infrastructure::database;
-use crate::infrastructure::dictionary_repo::SqlxDictRepo;
 use crate::infrastructure::ingestion_repo::SqlxJobRepo;
+use crate::infrastructure::institution_repo::SqlxInstitutionRepo;
 use crate::infrastructure::knowledge_repo::SqlxKnowledgeRepo;
 use crate::infrastructure::notice_repo::SqlxNoticeRepo;
 use crate::infrastructure::notification_repo::SqlxNotificationRepo;
@@ -41,6 +43,7 @@ use crate::infrastructure::parser::TextDocumentParser;
 use crate::infrastructure::password::Argon2PasswordHasher;
 use crate::infrastructure::regulation_repo::SqlxRegulationRepo;
 use crate::infrastructure::storage::{LocalDocumentStorage, Sha256Hasher};
+use crate::infrastructure::tag_repo::SqlxTagRepo;
 use crate::infrastructure::token::OpaqueTokenService;
 use crate::infrastructure::user_manage_repo::SqlxUserManageRepo;
 
@@ -60,10 +63,12 @@ pub struct AppState {
     pub storage: Arc<dyn DocumentStorage>,
     pub embedding: Arc<dyn EmbeddingProvider>,
     pub audit: Arc<dyn AuditRepo>,
-    pub dictionary: Arc<DictionaryService>,
     pub notice: Arc<NoticeService>,
     pub notification: Arc<NotificationService>,
     pub user_manage: Arc<UserManageService>,
+    pub institution: Arc<InstitutionService>,
+    /// 标签字典（考研 / 保研 / 留学…），管理端维护、三端共用。
+    pub tag: Arc<TagService>,
     pub schools: Arc<dyn SchoolRepo>,
 }
 
@@ -119,9 +124,6 @@ impl AppState {
         let job_repo: Arc<dyn IngestionJobRepo> = Arc::new(SqlxJobRepo::new(db.clone()));
         let audit: Arc<dyn AuditRepo> = Arc::new(SqlxAuditRepo::new(db.clone()));
 
-        let dict_repo: Arc<dyn DictRepo> = Arc::new(SqlxDictRepo::new(db.clone()));
-        let dictionary = Arc::new(DictionaryService::new(dict_repo));
-
         let notice_repo: Arc<dyn NoticeRepo> = Arc::new(SqlxNoticeRepo::new(db.clone()));
         let notice = Arc::new(NoticeService::new(notice_repo));
 
@@ -133,6 +135,13 @@ impl AppState {
         let user_manage_hasher: Arc<dyn PasswordHasher> =
             Arc::new(Argon2PasswordHasher::from_config(&config));
         let user_manage = Arc::new(UserManageService::new(user_manage_repo, user_manage_hasher));
+
+        let institution_repo: Arc<dyn InstitutionRepo> =
+            Arc::new(SqlxInstitutionRepo::new(db.clone()));
+        let institution = Arc::new(InstitutionService::new(institution_repo));
+
+        let tag_repo: Arc<dyn TagRepo> = Arc::new(SqlxTagRepo::new(db.clone()));
+        let tag = Arc::new(TagService::new(tag_repo));
 
         let chunk_config = ChunkConfig {
             max_chars: config.chunk_max_chars,
@@ -168,10 +177,11 @@ impl AppState {
             storage,
             embedding,
             audit,
-            dictionary,
             notice,
             notification,
             user_manage,
+            institution,
+            tag,
             schools,
         }
     }

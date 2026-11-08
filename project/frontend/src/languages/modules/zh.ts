@@ -168,33 +168,6 @@ export default {
       changePassword: "修改密码"
     },
 
-    schools: {
-      back: "返回院校专业库",
-      favorite: "收藏",
-      favorited: "已收藏",
-      location: "中国·北京",
-      majors: "招生专业 {n} 个",
-      scores: "分数线 {n} 组",
-      minLine: "最低复试线 {n} 分 ({year})",
-      intro: "院校简介",
-      majorList: "招生专业",
-      majorTip: "点击专业联动右侧分数线",
-      majorLine: "{year} 最低复试线 {n} 分",
-      majorCount: "共 {n} 组数据",
-      scoreHistory: "历年分数线",
-      scoreSub: "{major} · {range} · 考研",
-      setTarget: "设为升学目标·{major}",
-      targetSet: "已设为升学目标：{major}",
-      service: "在线咨询",
-      serviceHint: "客服功能即将上线",
-      year: "年份",
-      type: "类型",
-      line: "复试线",
-      apply: "报名",
-      admit: "录取",
-      ratio: "报录比",
-      remark: "备注"
-    },
     admin: {
       title: "管理后台",
       role: "管理员",
@@ -223,6 +196,7 @@ export default {
         jobs: "招聘信息",
         resumes: "简历审核",
         articles: "政策文章",
+        schools: "院校专业库",
         account: "消息与账户",
         destination: "我的去向",
         chat: "咨询消息",
@@ -373,6 +347,33 @@ export default {
     empty: { noData: "暂无数据", noRecord: "暂无记录" }
   },
   views: {
+    schools: {
+      back: "返回院校专业库",
+      favorite: "收藏",
+      favorited: "已收藏",
+      location: "中国·北京",
+      majors: "招生专业 {n} 个",
+      scores: "分数线 {n} 组",
+      minLine: "最低复试线 {n} 分 ({year})",
+      intro: "院校简介",
+      majorList: "招生专业",
+      majorTip: "点击专业联动右侧分数线",
+      majorLine: "{year} 最低复试线 {n} 分",
+      majorCount: "共 {n} 组数据",
+      scoreHistory: "历年分数线",
+      scoreSub: "{major} · {range}",
+      setTarget: "设为升学目标·{major}",
+      targetSet: "已设为升学目标：{major}",
+      service: "在线咨询",
+      serviceHint: "客服功能即将上线",
+      year: "年份",
+      type: "类型",
+      line: "复试线",
+      apply: "报名",
+      admit: "录取",
+      ratio: "报录比",
+      remark: "备注"
+    },
     portal: {
       plan: {
         title: "升学规划",
@@ -446,20 +447,46 @@ export default {
       },
       schools: {
         title: "院校专业库",
-        subtitle: "覆盖 985/211/双一流与海外名校",
+        subtitle: "覆盖 985 / 211 / 双一流与海外名校，历年分数线与报录比数据支撑择校决策",
+        totalLabel: "收录 {n} 所院校",
+        subjectCount: "{n} 个学科门类",
         favorited: "已收藏 {n} 所",
-        search: "搜索院校名称",
+        search: "搜索院校名称 / 关键词",
         recommend: "推荐院校",
+        recommendSub: "按 GPA 竞争力、目标方向与院校难度基准评估，结合专业背景相似度排序",
+        recommendTip: "竞争力与院校基准相当，录取概率较大",
         reach: "冲",
         stable: "稳",
         safe: "保",
         recReach: "2025复试线 {n}，评估为冲",
         recStable: "近年最低复试线 {n}，评估为稳",
         recSafe: "近年最低复试线 {n}，评估为保",
-        minLine: "{n}分（{year}最低复试线）",
-        detail: "查看详情",
-        level: { all: "全部", l985: "985", l211: "211", other: "双非/海外" },
-        filter: { region: "地区", allRegion: "全部地区" }
+        recLine: "近年最低复试线 {n}",
+        recPlan: "统考名额 {n}",
+        recPlanFew: "统考名额较少",
+        recRatio: "推免比例约 {n}%",
+        recLang: "语言要求 {n}",
+        minLine: "{n} 分（{year} 最低复试线）",
+        detail: "详情",
+        majorCount: "专业 {n}",
+        scoreCount: "分数线 {n} 组",
+        noLine: "暂无录取数据",
+        level: {
+          all: "全部",
+          l985: "985",
+          l211: "211",
+          doubleFirst: "双一流",
+          nonDouble: "双非",
+          overseas: "海外"
+        },
+        type: { all: "全部类型", kaoyan: "考研", baoyan: "保研", liuxue: "留学" },
+        filter: {
+          region: "地区",
+          allRegion: "全部地区",
+          discipline: "学科门类",
+          allDiscipline: "全部学科",
+          myFav: "我的收藏"
+        }
       },
       board: {
         hello: "你好，{name}",
@@ -727,20 +754,6 @@ export default {
           confirmDelete: "确认删除文档《{title}》？删除后不可恢复。", deleteSuccess: "删除成功",
           confirmUpload: "确认提交上传？", uploadSuccess: "上传成功，等待审核",
           reqTitle: "请输入文档标题", reqCategory: "请选择分类", reqPublisher: "请输入发布单位", reqScope: "请输入适用范围", reqVersion: "请输入版本号", reqEffectiveDate: "请选择生效日期"
-        }
-      },
-      dictionary: {
-        title: "字典管理", addCategory: "新增分类", addItem: "新增条目",
-        cardCategory: "字典分类", cardItem: "请选择左侧分类",
-        table: { name: "名称", code: "code", system: "系统", label: "标签", sortOrder: "排序", status: "状态", operation: "操作" },
-        dialog: { editCategory: "编辑分类", addCategory: "新增分类", editItem: "编辑条目", addItem: "新增条目" },
-        form: { code: "code", name: "名称", description: "描述", sortOrder: "排序", label: "标签", enabled: "启用" },
-        placeholder: { name: "中文名称", description: "可选", label: "中文标签，如 高", code: "英文标识，如 priority", value: "英文标识，如 high" },
-        msg: {
-          loadFail: "加载字典失败", loadItemFail: "加载条目失败",
-          reqCode: "请输入 code", reqName: "请输入名称", reqValue: "请输入 value", reqLabel: "请输入标签",
-          categoryProtected: "分类编辑暂未开放（系统分类保护）", createSuccess: "创建成功", updateSuccess: "更新成功",
-          confirmDelete: "确认删除条目 {value}（{label}）？", deleteSuccess: "删除成功", deleteFail: "删除失败"
         }
       },
       announcement: {

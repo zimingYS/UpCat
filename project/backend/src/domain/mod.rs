@@ -5,11 +5,12 @@
 pub mod auth;
 pub mod captcha;
 pub mod dashboard;
-pub mod dictionary;
+pub mod institution;
 pub mod knowledge;
 pub mod notice;
 pub mod notification;
 pub mod ports;
 pub mod regulation;
+pub mod tag;
 pub mod user;
 pub mod user_manage;

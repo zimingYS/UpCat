@@ -166,13 +166,13 @@ const router = createRouter({
         {
           path: 'schools',
           name: 'admin-schools',
-          component: blankPage,
+          component: () => import('@/views/admin/SchoolsPage.vue'),
           meta: { title: 'menu.admin.side.schools', requireAdmin: true }
         },
         {
           path: 'tags',
           name: 'admin-tags',
-          component: blankPage,
+          component: () => import('@/views/admin/TagsPage.vue'),
           meta: { title: 'menu.admin.side.tags', requireAdmin: true }
         },
         {
@@ -224,6 +224,13 @@ const router = createRouter({
           name: 'teacher-jobs',
           component: () => import('@/views/teacher/jobs/index.vue'),
           meta: { title: 'menu.teacher.side.jobs', requireAdmin: true }
+        },
+        {
+          path: 'schools',
+          name: 'teacher-schools',
+          // 复用学生端院校库页面：教师只读浏览（收藏按钮仅对学生显示）
+          component: () => import('@/views/schools/list.vue'),
+          meta: { title: 'menu.teacher.side.schools', requireAdmin: true }
         },
         {
           path: 'resumes',

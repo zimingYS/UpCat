@@ -13,8 +13,8 @@ use tower_http::trace::TraceLayer;
 use crate::api::auth_middleware::auth_guard;
 use crate::api::middleware::request_id;
 use crate::api::{
-    auth, dashboard, dictionary, health, knowledge, notice, notification, regulation, school,
-    user_manage,
+    auth, dashboard, health, institution, knowledge, notice, notification, regulation,
+    school, tag, user_manage,
 };
 use crate::error::{ApiError, AppError, ErrorCode, RequestId};
 use crate::state::AppState;
@@ -133,8 +133,9 @@ pub fn build_router(state: AppState) -> Router {
         .merge(document_routes)
         .merge(regulation_routes)
         .merge(notice_routes)
-        .merge(dict_routes(state.clone()))
         .merge(notification_routes)
+        .merge(institution_routes(state.clone()))
+        .merge(tag_routes(state.clone()))
         .merge(user_manage_routes(state.clone()));
 
     Router::new()
@@ -145,6 +146,72 @@ pub fn build_router(state: AppState) -> Router {
         .layer(cors)
         .layer(RequestBodyLimitLayer::new(body_limit))
         .layer(axum::middleware::from_fn(map_payload_too_large))
+        .with_state(state)
+}
+
+/// 标签路由：三端可读 `GET /tags`；增删改仅 admin（application 层校验）。
+#[allow(clippy::needless_pass_by_value)]
+fn tag_routes(state: AppState) -> Router<AppState> {
+    Router::new()
+        .route("/tags", get(tag::list_tags))
+        .route("/admin/tags", post(tag::create_tag))
+        .route(
+            "/admin/tags/{id}",
+            axum::routing::put(tag::update_tag).delete(tag::delete_tag),
+        )
+        .route(
+            "/admin/institutions/{id}/tags",
+            axum::routing::put(tag::set_institution_tags),
+        )
+        .route_layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            auth_guard,
+        ))
+        .with_state(state)
+}
+
+/// 院校专业库路由：查询对所有登录用户开放；写操作仅 admin（权限在 application 层校验）。
+#[allow(clippy::needless_pass_by_value)]
+fn institution_routes(state: AppState) -> Router<AppState> {
+    Router::new()
+        .route(
+            "/institutions",
+            get(institution::list_institutions),
+        )
+        .route(
+            "/institutions/{id}",
+            get(institution::get_institution),
+        )
+        .route(
+            "/institutions/{id}/favorite",
+            post(institution::toggle_favorite),
+        )
+        .route(
+            "/majors/{id}/admissions",
+            get(institution::list_major_admissions),
+        )
+        .route("/me/study-targets", get(institution::list_favorites))
+        .route(
+            "/admin/institutions",
+            post(institution::create_institution),
+        )
+        .route(
+            "/admin/institutions/{id}",
+            axum::routing::put(institution::update_institution)
+                .delete(institution::delete_institution),
+        )
+        .route(
+            "/admin/institutions/{id}/majors",
+            post(institution::create_major),
+        )
+        .route(
+            "/admin/majors/{id}",
+            delete(institution::delete_major),
+        )
+        .route_layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            auth_guard,
+        ))
         .with_state(state)
 }
 
@@ -164,32 +231,6 @@ fn user_manage_routes(state: AppState) -> Router<AppState> {
             patch(user_manage::toggle_user_status),
         )
         .route_layer(axum::middleware::from_fn_with_state(state, auth_guard))
-}
-
-/// 字典路由：只读对已登录开放，写操作仅 admin（权限在 application 层校验）。
-#[allow(clippy::needless_pass_by_value)]
-fn dict_routes(state: AppState) -> Router<AppState> {
-    Router::new()
-        .route("/dictionaries", get(dictionary::list_dicts))
-        .route("/dictionaries/{code}", get(dictionary::get_dict))
-        .route(
-            "/admin/dictionaries/categories",
-            get(dictionary::admin_list_categories).post(dictionary::create_category),
-        )
-        .route(
-            "/admin/dictionaries/categories/{code}/items",
-            get(dictionary::admin_list_items),
-        )
-        .route("/admin/dictionaries/items", post(dictionary::create_item))
-        .route(
-            "/admin/dictionaries/items/{id}",
-            axum::routing::put(dictionary::update_item).delete(dictionary::delete_item),
-        )
-        .route_layer(axum::middleware::from_fn_with_state(
-            state.clone(),
-            auth_guard,
-        ))
-        .with_state(state)
 }
 
 /// 将 tower-http 请求体上限产生的裸 413 改写为统一错误包络。

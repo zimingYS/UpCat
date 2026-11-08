@@ -4,10 +4,11 @@
 
 pub mod auth;
 pub mod dashboard;
-pub mod dictionary;
 pub mod ingestion;
+pub mod institution;
 pub mod knowledge;
 pub mod notice;
 pub mod notification;
 pub mod regulation;
+pub mod tag;
 pub mod user_manage;

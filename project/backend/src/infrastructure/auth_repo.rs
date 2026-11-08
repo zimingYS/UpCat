@@ -82,7 +82,8 @@ impl AccountRepo for SqlxAccountRepo {
         let mut tx = pool.begin().await.map_err(map_db_error)?;
 
         let inserted = sqlx::query(
-            "INSERT INTO users (id, username, password_hash, display_name, status) VALUES ($1, $2, $3, $4, 'active')",
+            "INSERT INTO users (id, username, password_hash, display_name, status, role) \
+             VALUES ($1, $2, $3, $4, 'active', 'student')",
         )
         .bind(account.id)
         .bind(&account.username)
@@ -97,16 +98,7 @@ impl AccountRepo for SqlxAccountRepo {
             Err(err) => return Err(map_db_error(err)),
         }
 
-        // 新账号默认授予 student（self 范围）角色。
-        sqlx::query(
-            "INSERT INTO user_roles (id, user_id, role, scope_type, scope_id) \
-             VALUES ($1, $2, 'student', 'self', NULL)",
-        )
-        .bind(Uuid::new_v4())
-        .bind(account.id)
-        .execute(&mut *tx)
-        .await
-        .map_err(map_db_error)?;
+        // 新账号默认 student 角色（0011 起 role 存 users.role 单列，user_roles 已删除）。
 
         // 自动绑定默认学校（取第一条 school 记录）并分配学号 992626XX。
         let school_id: Option<Uuid> = sqlx::query_scalar(
@@ -227,25 +219,23 @@ impl SqlxIdentityRepo {
 impl IdentityRepo for SqlxIdentityRepo {
     async fn load_roles(&self, user_id: Uuid) -> RepoResult<Vec<RoleAssignment>> {
         let pool = pool_or_unavailable(&self.pool)?;
-        let rows = sqlx::query_as::<_, (String, String, Option<Uuid>)>(
-            "SELECT role, scope_type, scope_id FROM user_roles WHERE user_id = $1",
-        )
-        .bind(user_id)
-        .fetch_all(pool)
-        .await
-        .map_err(map_db_error)?;
-        Ok(rows
-            .into_iter()
-            .filter_map(|(role, scope_type, scope_id)| {
-                // 非受控角色一律忽略。
-                Role::from_str(&role).map(|role| RoleAssignment {
-                    role,
-                    scope: Scope {
-                        scope_type,
-                        scope_id,
-                    },
-                })
+        // 0011 起 role 存 users.role 单列（迁移时已从 user_roles 回填）。
+        let role: Option<String> = sqlx::query_scalar("SELECT role FROM users WHERE id = $1")
+            .bind(user_id)
+            .fetch_optional(pool)
+            .await
+            .map_err(map_db_error)?
+            .flatten();
+        Ok(role
+            .and_then(|role| Role::from_str(&role))
+            .map(|role| RoleAssignment {
+                role,
+                scope: Scope {
+                    scope_type: "self".to_string(),
+                    scope_id: None,
+                },
             })
+            .into_iter()
             .collect())
     }
 

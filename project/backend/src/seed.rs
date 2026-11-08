@@ -1,4 +1,4 @@
-//! 演示初始数据种子：演示学校/校区、三角色账号、全局字典。
+//! 演示初始数据种子：演示学校、三角色账号、院校专业库演示数据。
 //!
 //! 两种触发方式（逻辑同一份，不复制）：
 //! 1. **启动时自动装载**：`SEED_DEMO_ON_START` 开关（默认 `APP_ENV != "production"` 即开启）；
@@ -8,6 +8,10 @@
 //! - 种子**不经过** `migrations/*.sql`，仅经本模块或独立 bin 装载；
 //! - 全部写入幂等（可重复执行），单事务提交（失败整体回滚）；
 //! - 并发启动经咨询锁串行化。
+//!
+//! 2026-11-08：适配 0010/0011 迁移后的新表结构——role 存 users.role 单列；
+//! campuses / user_roles / dict_* 已删除；新增院校专业库演示数据（institutions/
+//! majors/admission_records/study_targets）。
 
 use anyhow::{Context, Result};
 use sqlx::PgPool;
@@ -21,8 +25,6 @@ const SEED_LOCK_KEY: &str = "campuslife_seed_demo";
 
 const DEMO_SCHOOL_NAME: &str = "科文学院";
 const DEMO_SCHOOL_CODE: &str = "KWXY";
-const DEMO_CAMPUS_NAME: &str = "主校区";
-const DEMO_CAMPUS_CODE: &str = "MAIN";
 const DEMO_STUDENT_NO: &str = "2024DEMO001";
 const DEMO_PASSWORD: &str = "abc123456";
 
@@ -54,24 +56,9 @@ pub async fn seed_demo(pool: &PgPool, hasher: &Argon2PasswordHasher) -> Result<S
     .await
     .context("写入演示学校失败")?;
 
-    sqlx::query(
-        "INSERT INTO campuses (school_id, name, code) VALUES ($1, $2, $3)
-         ON CONFLICT (school_id, code) DO UPDATE SET name = EXCLUDED.name, updated_at = now()",
-    )
-    .bind(school_id)
-    .bind(DEMO_CAMPUS_NAME)
-    .bind(DEMO_CAMPUS_CODE)
-    .execute(&mut *tx)
-    .await
-    .context("写入演示校区失败")?;
-
-    let student_id = upsert_account(&mut tx, hasher, "student").await?;
-    let teacher_id = upsert_account(&mut tx, hasher, "teacher").await?;
-    let admin_id = upsert_account(&mut tx, hasher, "admin").await?;
-
-    assign_role(&mut tx, student_id, "student", "self").await?;
-    assign_role(&mut tx, teacher_id, "teacher", "global").await?;
-    assign_role(&mut tx, admin_id, "admin", "global").await?;
+    let student_id = upsert_account(&mut tx, hasher, "student", "student").await?;
+    let _teacher_id = upsert_account(&mut tx, hasher, "teacher", "teacher").await?;
+    let _admin_id = upsert_account(&mut tx, hasher, "admin", "admin").await?;
 
     sqlx::query(
         "INSERT INTO student_profiles (user_id, student_no, school_id) VALUES ($1, $2, $3)
@@ -85,7 +72,8 @@ pub async fn seed_demo(pool: &PgPool, hasher: &Argon2PasswordHasher) -> Result<S
     .await
     .context("写入演示学生资料失败")?;
 
-    seed_dictionary(&mut tx).await?;
+    let tag_ids = seed_tags(&mut tx).await?;
+    seed_institutions(&mut tx, student_id, &tag_ids).await?;
 
     tx.commit().await.context("提交数据库事务失败")?;
 
@@ -99,19 +87,22 @@ async fn upsert_account(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     hasher: &Argon2PasswordHasher,
     username: &str,
+    role: &str,
 ) -> Result<Uuid> {
     let password_hash = hasher
         .hash(DEMO_PASSWORD)
         .map_err(|err| anyhow::anyhow!("生成演示口令哈希失败：{err:?}"))?;
 
     let id: Uuid = sqlx::query_scalar(
-        "INSERT INTO users (username, password_hash, status) VALUES ($1, $2, 'active')
+        "INSERT INTO users (username, password_hash, status, role) VALUES ($1, $2, 'active', $3)
          ON CONFLICT (username) DO UPDATE
-         SET password_hash = EXCLUDED.password_hash, status = 'active', updated_at = now()
+         SET password_hash = EXCLUDED.password_hash, status = 'active', role = EXCLUDED.role,
+             updated_at = now()
          RETURNING id",
     )
     .bind(username)
     .bind(password_hash)
+    .bind(role)
     .fetch_one(&mut **tx)
     .await
     .with_context(|| format!("写入演示账号 {username} 失败"))?;
@@ -119,101 +110,459 @@ async fn upsert_account(
     Ok(id)
 }
 
-async fn assign_role(
+/// 演示标签：(名称, slug, 颜色, 排序, 备注)
+///
+/// 说明：`ON CONFLICT (slug) DO NOTHING`——管理员改过的名称/颜色/排序不会被每次启动覆盖。
+const DEMO_TAGS: &[(&str, &str, &str, i32, &str)] = &[
+    ("考研", "kaoyan", "#409EFF", 10, "国内研究生统一考试方向"),
+    ("保研", "baoyan", "#67C23A", 20, "推免 / 保送研究生方向"),
+    ("留学", "liuxue", "#E6A23C", 30, "海外及港澳院校申请方向"),
+];
+
+/// 写入演示标签，返回 slug → id 映射。
+async fn seed_tags(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
-    user_id: Uuid,
-    role: &str,
-    scope_type: &str,
-) -> Result<()> {
-    sqlx::query("DELETE FROM user_roles WHERE user_id = $1")
-        .bind(user_id)
-        .execute(&mut **tx)
+) -> Result<std::collections::HashMap<&'static str, Uuid>> {
+    let mut map = std::collections::HashMap::new();
+    for (name, slug, color, sort, remark) in DEMO_TAGS {
+        let inserted: Option<Uuid> = sqlx::query_scalar(
+            "INSERT INTO tags (name, slug, color, sort, remark) VALUES ($1, $2, $3, $4, $5)
+             ON CONFLICT (slug) DO NOTHING
+             RETURNING id",
+        )
+        .bind(name)
+        .bind(slug)
+        .bind(color)
+        .bind(sort)
+        .bind(remark)
+        .fetch_optional(&mut **tx)
         .await
-        .with_context(|| format!("重置演示账号既有角色失败（user_id={user_id}）"))?;
+        .with_context(|| format!("写入演示标签 {name} 失败"))?;
 
-    sqlx::query(
-        "INSERT INTO user_roles (user_id, role, scope_type, scope_id) VALUES ($1, $2, $3, NULL)",
-    )
-    .bind(user_id)
-    .bind(role)
-    .bind(scope_type)
-    .execute(&mut **tx)
-    .await
-    .with_context(|| format!("写入演示账号角色 {role} 失败"))?;
-
-    Ok(())
+        // 已存在（管理员可能改过名称/颜色）时仅取回 id，不覆盖其配置。
+        let id = match inserted {
+            Some(id) => id,
+            None => sqlx::query_scalar("SELECT id FROM tags WHERE slug = $1")
+                .bind(slug)
+                .fetch_one(&mut **tx)
+                .await
+                .with_context(|| format!("查询已存在标签 {slug} 失败"))?,
+        };
+        map.insert(*slug, id);
+    }
+    Ok(map)
 }
 
-/// 全局字典种子：(分类 code, 分类 name, 项列表[(value, label, sort_order)])
-const DEMO_DICTIONARIES: &[(&str, &str, &[(&str, &str, i32)])] = &[
+/// 演示院校库：(名称, 省份, 城市, 层次, 官网, 简介, [(专业, 类别, 3 年位次区间)])
+///
+/// 层次覆盖 `institutions.level` 全部枚举值：985 / 211 / double_first_class /
+/// undergraduate / vocational / overseas，便于三端筛选页签做全量演示。
+const DEMO_INSTITUTIONS: &[(
+    &str,
+    &str,
+    &str,
+    &str,
+    &str,
+    &str,
+    &[(&str, &str, [i32; 3])],
+)] = &[
+    // ---------- 985 ----------
     (
-        "regulation_category",
-        "规章分类",
+        "清华大学", "北京", "北京", "985", "https://www.tsinghua.edu.cn",
+        "国内顶尖综合研究型大学，计算机科学与技术学科评估 A+，科研资源丰富。",
         &[
-            ("student_status", "学籍管理", 1),
-            ("exam", "考试管理", 2),
-            ("scholarship", "奖学金", 3),
-            ("dorm", "宿舍管理", 4),
-            ("leave", "请假休学", 5),
-            ("graduation", "毕业学位", 6),
-            ("other", "其他", 7),
+            ("计算机科学与技术", "工学", [50, 55, 60]),
+            ("软件工程", "工学", [70, 78, 85]),
+            ("人工智能", "工学", [40, 45, 52]),
         ],
     ),
     (
-        "urgency_level",
-        "紧急程度",
+        "电子科技大学", "四川", "成都", "985", "https://www.uestc.edu.cn",
+        "电子信息类专精院校，电子科学与技术学科评估 A+，成都就业优势明显。",
         &[
-            ("urgent", "紧急", 1),
-            ("normal", "普通", 2),
-            ("low", "低", 3),
+            ("计算机科学与技术", "工学", [2600, 2750, 2900]),
+            ("人工智能", "工学", [2400, 2550, 2700]),
         ],
     ),
     (
-        "notification_type",
-        "通知类型",
+        "上海交通大学", "上海", "上海", "985", "https://www.sjtu.edu.cn",
+        "工科见长的顶尖综合大学，计算机系与人工智能研究院实力强劲。",
         &[
-            ("announcement", "公告", 1),
-            ("system", "系统", 2),
+            ("计算机科学与技术", "工学", [180, 190, 200]),
+            ("软件工程", "工学", [260, 275, 290]),
         ],
     ),
     (
-        "agent_tool_type",
-        "Agent 工具类型",
+        "浙江大学", "浙江", "杭州", "985", "https://www.zju.edu.cn",
+        "综合实力稳居前三，计算机学院规模大、方向全，杭州互联网就业地利优势。",
         &[
-            ("readonly", "只读", 1),
-            ("write", "写入", 2),
+            ("计算机科学与技术", "工学", [320, 340, 360]),
+            ("软件工程", "工学", [450, 480, 510]),
+        ],
+    ),
+    (
+        "华中科技大学", "湖北", "武汉", "985", "https://www.hust.edu.cn",
+        "工科见长的综合大学，计算机学院与光电学院实力强，武汉光谷就业地利。",
+        &[
+            ("计算机科学与技术", "工学", [1500, 1600, 1700]),
+            ("人工智能", "工学", [1350, 1450, 1550]),
+        ],
+    ),
+    // ---------- 211 ----------
+    (
+        "北京邮电大学", "北京", "北京", "211", "https://www.bupt.edu.cn",
+        "信息科技特色鲜明，通信与计算机学科业内认可度极高，大厂校招重点院校。",
+        &[
+            ("计算机科学与技术", "工学", [1800, 1950, 2100]),
+            ("人工智能", "工学", [1500, 1620, 1750]),
+            ("软件工程", "工学", [2200, 2350, 2500]),
+        ],
+    ),
+    (
+        "西安电子科技大学", "陕西", "西安", "211", "https://www.xidian.edu.cn",
+        "电子信息领域王牌院校，雷达与信号处理全国领先，大厂就业率高。",
+        &[
+            ("计算机科学与技术", "工学", [4200, 4400, 4600]),
+            ("软件工程", "工学", [5100, 5300, 5500]),
+            ("网络空间安全", "工学", [4800, 5000, 5200]),
+        ],
+    ),
+    // ---------- 双一流（非 985/211） ----------
+    (
+        "中国科学院大学", "北京", "北京", "double_first_class", "https://www.ucas.ac.cn",
+        "依托中科院各研究所办学，科研平台与导师资源顶级，深造与科研导向极强。",
+        &[
+            ("计算机科学与技术", "工学", [800, 860, 920]),
+            ("人工智能", "工学", [700, 760, 820]),
+        ],
+    ),
+    (
+        "上海科技大学", "上海", "上海", "double_first_class", "https://www.shanghaitech.edu.cn",
+        "小规模、国际化、科教融合的新型研究型大学，信息学院师生比高。",
+        &[
+            ("计算机科学与技术", "工学", [1200, 1300, 1400]),
+            ("电子信息工程", "工学", [1500, 1620, 1740]),
+        ],
+    ),
+    (
+        "南方科技大学", "广东", "深圳", "double_first_class", "https://www.sustech.edu.cn",
+        "深圳新型研究型大学，书院制培养，计算机与电子学科发展迅速。",
+        &[
+            ("计算机科学与技术", "工学", [2000, 2150, 2300]),
+            ("微电子科学与工程", "工学", [2600, 2750, 2900]),
+        ],
+    ),
+    // ---------- 普通本科 ----------
+    (
+        "南京邮电大学", "江苏", "南京", "undergraduate", "https://www.njupt.edu.cn",
+        "双一流学科高校，通信工程与电子信息特色鲜明，长三角就业认可度高。",
+        &[
+            ("计算机科学与技术", "工学", [9800, 10200, 10600]),
+            ("软件工程", "工学", [11000, 11400, 11800]),
+        ],
+    ),
+    (
+        "杭州电子科技大学", "浙江", "杭州", "undergraduate", "https://www.hdu.edu.cn",
+        "电子信息特色突出，IT 类专业就业质量常年位居省属高校前列。",
+        &[
+            ("计算机科学与技术", "工学", [8800, 9200, 9600]),
+            ("网络工程", "工学", [10200, 10600, 11000]),
+        ],
+    ),
+    (
+        "深圳大学", "广东", "深圳", "undergraduate", "https://www.szu.edu.cn",
+        "特区大学，毗邻腾讯华为等大厂，计算机与电子信息类专业实习就业便利。",
+        &[
+            ("计算机科学与技术", "工学", [7600, 8000, 8400]),
+            ("软件工程", "工学", [8600, 9000, 9400]),
+        ],
+    ),
+    // ---------- 职业本科 / 高职 ----------
+    (
+        "深圳职业技术大学", "广东", "深圳", "vocational", "https://www.szpu.edu.cn",
+        "公办职业本科，电子信息与人工智能类专业与深圳产业高度对接，就业率高。",
+        &[
+            ("电子信息工程技术", "电子信息", [26000, 27500, 29000]),
+            ("人工智能技术应用", "电子信息", [24000, 25500, 27000]),
+        ],
+    ),
+    (
+        "南京工业职业技术大学", "江苏", "南京", "vocational", "https://www.niit.edu.cn",
+        "全国首所公办本科层次职业学校，机电与信息技术类专业实训条件优越。",
+        &[
+            ("机械设计制造及自动化", "装备制造", [31000, 32500, 34000]),
+            ("软件工程技术", "电子信息", [29000, 30500, 32000]),
+        ],
+    ),
+    (
+        "金华职业技术大学", "浙江", "金华", "vocational", "https://www.jhc.cn",
+        "浙江公办职业本科，医护与电子信息类专业为传统优势，专升本通道顺畅。",
+        &[
+            ("计算机网络技术", "电子信息", [34000, 35500, 37000]),
+            ("护理", "医药卫生", [32000, 33500, 35000]),
+        ],
+    ),
+    // ---------- 海外 / 港澳 ----------
+    (
+        "香港中文大学", "中国香港", "香港", "overseas", "https://www.cuhk.edu.hk",
+        "研究型综合大学，计算机科学与信息工程学科国际排名靠前，英文授课。",
+        &[
+            ("计算机科学", "工学", [1500, 1600, 1700]),
+            ("信息工程", "工学", [1800, 1950, 2100]),
+        ],
+    ),
+    (
+        "新加坡国立大学", "新加坡", "新加坡", "overseas", "https://www.nus.edu.sg",
+        "亚洲顶尖综合大学，计算机学院 QS 学科排名全球前列，留学热门目标校。",
+        &[
+            ("计算机科学", "工学", [900, 980, 1060]),
+            ("数据科学与分析", "工学", [1100, 1200, 1300]),
+        ],
+    ),
+    (
+        "东京大学", "日本", "东京", "overseas", "https://www.u-tokyo.ac.jp",
+        "日本最高学府，情报理工学系研究科实力顶尖，需日语或英语项目申请。",
+        &[
+            ("情报理工学", "工学", [1300, 1400, 1500]),
+            ("电子情报学", "工学", [1600, 1720, 1840]),
+        ],
+    ),
+    // ---------- 保研导向院校（国内头部 985，推免率高，简介含"保研"关键词便于搜索） ----------
+    (
+        "北京大学", "北京", "北京", "985", "https://www.pku.edu.cn",
+        "国内顶尖综合大学，保研（推免）率约 55%，信息科学技术学院推免名额充足，保研首选目标。",
+        &[
+            ("计算机科学与技术", "工学", [30, 33, 36]),
+            ("软件工程", "工学", [45, 48, 52]),
+            ("人工智能", "工学", [25, 28, 31]),
+        ],
+    ),
+    (
+        "复旦大学", "上海", "上海", "985", "https://www.fudan.edu.cn",
+        "沪上顶尖综合大学，保研率约 40%，计算机科学技术学院与类脑研究院科研方向齐全。",
+        &[
+            ("计算机科学与技术", "工学", [120, 130, 140]),
+            ("软件工程", "工学", [160, 172, 184]),
+        ],
+    ),
+    (
+        "南京大学", "江苏", "南京", "985", "https://www.nju.edu.cn",
+        "文理见长的百年名校，保研率约 40%，计算机科学与技术系在软件方法学方向积淀深厚。",
+        &[
+            ("计算机科学与技术", "工学", [200, 215, 230]),
+            ("人工智能", "工学", [180, 192, 205]),
+        ],
+    ),
+    (
+        "中国科学技术大学", "安徽", "合肥", "985", "https://www.ustc.edu.cn",
+        "科研导向的顶尖高校，保研率约 45%，本科阶段即可进实验室，深造比例全国领先。",
+        &[
+            ("计算机科学与技术", "工学", [150, 160, 172]),
+            ("电子信息工程", "工学", [220, 235, 250]),
+        ],
+    ),
+    (
+        "哈尔滨工业大学", "黑龙江", "哈尔滨", "985", "https://www.hit.edu.cn",
+        "工科老牌强校，保研率约 35%，计算机与航天国防方向就业、保研双通道优质。",
+        &[
+            ("计算机科学与技术", "工学", [900, 960, 1020]),
+            ("控制科学与工程", "工学", [1100, 1180, 1260]),
+        ],
+    ),
+    (
+        "北京航空航天大学", "北京", "北京", "985", "https://www.buaa.edu.cn",
+        "航空航天与信息技术特色鲜明，保研率约 32%，计算机学院与软件学院推免竞争激烈。",
+        &[
+            ("计算机科学与技术", "工学", [700, 760, 820]),
+            ("软件工程", "工学", [900, 970, 1040]),
+        ],
+    ),
+    (
+        "同济大学", "上海", "上海", "985", "https://www.tongji.edu.cn",
+        "工科强校，保研率约 30%，电子与信息工程学院在智能交通、嵌入式方向优势明显。",
+        &[
+            ("计算机科学与技术", "工学", [1100, 1180, 1260]),
+            ("软件工程", "工学", [1300, 1390, 1480]),
+        ],
+    ),
+    (
+        "武汉大学", "湖北", "武汉", "985", "https://www.whu.edu.cn",
+        "综合实力强劲，保研率约 30%，计算机学院与测绘遥感学科交叉方向特色突出。",
+        &[
+            ("计算机科学与技术", "工学", [1000, 1070, 1140]),
+            ("遥感科学与技术", "工学", [1200, 1280, 1360]),
+        ],
+    ),
+    // ---------- 留学导向院校（海外 / 港澳，简介含"留学"关键词便于搜索） ----------
+    (
+        "香港大学", "中国香港", "香港", "overseas", "https://www.hku.hk",
+        "香港历史最悠久的高校，留学申请看重本科均分与英语成绩，计算机科学 QS 学科前列。",
+        &[
+            ("计算机科学", "工学", [600, 650, 700]),
+            ("数据科学", "工学", [750, 810, 870]),
+        ],
+    ),
+    (
+        "香港科技大学", "中国香港", "香港", "overseas", "https://hkust.edu.hk",
+        "研究型大学，留学热门目标校，工学院与计算学系科研产出高，英文授课全奖机会多。",
+        &[
+            ("计算机科学", "工学", [700, 760, 820]),
+            ("电子工程", "工学", [900, 970, 1040]),
+        ],
+    ),
+    (
+        "南洋理工大学", "新加坡", "新加坡", "overseas", "https://www.ntu.edu.sg",
+        "新加坡研究型大学，留学申请需雅思 6.5+ 或托福 90+，计算机与 AI 学科亚洲领先。",
+        &[
+            ("计算机科学", "工学", [800, 860, 920]),
+            ("人工智能", "工学", [950, 1020, 1090]),
+        ],
+    ),
+    (
+        "帝国理工学院", "英国", "伦敦", "overseas", "https://www.imperial.ac.uk",
+        "英国 G5 理工强校，留学申请要求一等学位背景，计算机与 AI 项目竞争激烈。",
+        &[
+            ("计算机科学", "工学", [500, 540, 580]),
+            ("人工智能", "工学", [560, 600, 640]),
+        ],
+    ),
+    (
+        "曼彻斯特大学", "英国", "曼彻斯特", "overseas", "https://www.manchester.ac.uk",
+        "英国红砖大学代表，留学性价比高，计算机科学学院方向覆盖数据科学与软件工程。",
+        &[
+            ("计算机科学", "工学", [1400, 1500, 1600]),
+            ("数据科学", "工学", [1600, 1720, 1840]),
+        ],
+    ),
+    (
+        "悉尼大学", "澳大利亚", "悉尼", "overseas", "https://www.sydney.edu.au",
+        "澳洲八大之一，留学申请接受多种本科背景，IT 与软件工程硕士为热门转码项目。",
+        &[
+            ("计算机科学", "工学", [2600, 2800, 3000]),
+            ("软件工程", "工学", [2900, 3100, 3300]),
+        ],
+    ),
+    (
+        "墨尔本大学", "澳大利亚", "墨尔本", "overseas", "https://www.unimelb.edu.au",
+        "澳洲排名领先的综合大学，留学申请看重均分与语言，信息系统与计算机方向就业面广。",
+        &[
+            ("计算机科学", "工学", [2200, 2400, 2600]),
+            ("信息系统", "工学", [2500, 2700, 2900]),
+        ],
+    ),
+    (
+        "多伦多大学", "加拿大", "多伦多", "overseas", "https://www.utoronto.ca",
+        "加拿大顶尖研究型大学，留学申请需较高均分与语言成绩，计算机科学带薪实习项目强势。",
+        &[
+            ("计算机科学", "工学", [1200, 1300, 1400]),
+            ("统计学", "理学", [1500, 1620, 1740]),
         ],
     ),
 ];
 
-/// 全局字典种子：分类与项均按 code/value 判重插入（幂等）。
-async fn seed_dictionary(tx: &mut sqlx::Transaction<'_, sqlx::Postgres>) -> Result<()> {
-    for (cat_code, cat_name, items) in DEMO_DICTIONARIES {
-        sqlx::query(
-            "INSERT INTO dict_categories (code, name, is_system, sort_order)
-             VALUES ($1, $2, true, 0)
-             ON CONFLICT (code) DO UPDATE SET name = EXCLUDED.name, updated_at = now()",
+/// 院校专业库演示数据：institutions / majors / admission_records + 学生收藏（幂等）。
+async fn seed_institutions(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    student_id: Uuid,
+    tag_ids: &std::collections::HashMap<&'static str, Uuid>,
+) -> Result<()> {
+    for (name, province, city, level, website, intro, majors) in DEMO_INSTITUTIONS {
+        let institution_id: Uuid = sqlx::query_scalar(
+            "INSERT INTO institutions (name, province, city, level, website, intro)
+             VALUES ($1, $2, $3, $4, $5, $6)
+             ON CONFLICT (name) DO UPDATE
+             SET province = EXCLUDED.province, city = EXCLUDED.city, level = EXCLUDED.level,
+                 website = EXCLUDED.website, intro = EXCLUDED.intro, updated_at = now()
+             RETURNING id",
         )
-        .bind(cat_code)
-        .bind(cat_name)
-        .execute(&mut **tx)
+        .bind(name)
+        .bind(province)
+        .bind(city)
+        .bind(level)
+        .bind(website)
+        .bind(intro)
+        .fetch_one(&mut **tx)
         .await
-        .with_context(|| format!("写入字典分类 {cat_code} 失败"))?;
+        .with_context(|| format!("写入演示院校 {name} 失败"))?;
 
-        for (value, label, sort_order) in *items {
+        // 按层次绑定默认标签：海外=留学；985/211/双一流=考研+保研；其余=考研。
+        let slugs: &[&str] = match *level {
+            "overseas" => &["liuxue"],
+            "985" | "211" | "double_first_class" => &["kaoyan", "baoyan"],
+            _ => &["kaoyan"],
+        };
+        for slug in slugs {
+            let Some(tag_id) = tag_ids.get(slug) else {
+                continue;
+            };
             sqlx::query(
-                "INSERT INTO dict_items (category_code, value, label, sort_order)
-                 VALUES ($1, $2, $3, $4)
-                 ON CONFLICT (category_code, value) DO UPDATE
-                 SET label = EXCLUDED.label, sort_order = EXCLUDED.sort_order, updated_at = now()",
+                "INSERT INTO institution_tags (institution_id, tag_id) VALUES ($1, $2)
+                 ON CONFLICT (institution_id, tag_id) DO NOTHING",
             )
-            .bind(cat_code)
-            .bind(value)
-            .bind(label)
-            .bind(sort_order)
+            .bind(institution_id)
+            .bind(tag_id)
             .execute(&mut **tx)
             .await
-            .with_context(|| format!("写入字典项 {cat_code}.{value} 失败"))?;
+            .with_context(|| format!("绑定演示院校标签 {name}/{slug} 失败"))?;
+        }
+
+        // 专业关键词按院校层次标注升学路径：海外=留学、985=保研、其余=考研。
+        let track_keyword = match *level {
+            "overseas" => "留学",
+            "985" => "保研",
+            _ => "考研",
+        };
+
+        for (major_name, category, ranks) in *majors {
+            let major_id: Uuid = sqlx::query_scalar(
+                "INSERT INTO majors (institution_id, name, category, keywords)
+                 VALUES ($1, $2, $3, $4)
+                 ON CONFLICT (institution_id, name) DO UPDATE
+                 SET category = EXCLUDED.category, keywords = EXCLUDED.keywords, updated_at = now()
+                 RETURNING id",
+            )
+            .bind(institution_id)
+            .bind(major_name)
+            .bind(category)
+            .bind(&[major_name.to_string(), track_keyword.to_string()])
+            .fetch_one(&mut **tx)
+            .await
+            .with_context(|| format!("写入演示专业 {name}/{major_name} 失败"))?;
+
+            // 近三年录取位次（min_rank = 最好位次，max_rank = 最差位次）。
+            // 位次下限钳到 1：头部院校（如北大 25~30 名）减 30 会得到 0 或负数。
+            for (offset, rank) in ranks.iter().enumerate() {
+                let year = 2025 - offset as i32;
+                let min_rank = (rank - 30).max(1);
+                let max_rank = (rank + 30).max(min_rank + 1);
+                sqlx::query(
+                    "INSERT INTO admission_records (major_id, year, exam_type, min_rank, max_rank)
+                     VALUES ($1, $2, 'kaoyan', $3, $4)
+                     ON CONFLICT (major_id, year, exam_type) DO UPDATE
+                     SET min_rank = EXCLUDED.min_rank, max_rank = EXCLUDED.max_rank, updated_at = now()",
+                )
+                .bind(major_id)
+                .bind(year)
+                .bind(min_rank)
+                .bind(max_rank)
+                .execute(&mut **tx)
+                .await
+                .with_context(|| format!("写入演示分数线 {name}/{major_name}/{year} 失败"))?;
+            }
+        }
+
+        // 学生收藏前 3 所（kind='favorite'，语义见 0012 迁移）。
+        if name.starts_with("清华") || name.starts_with("北京邮电") || name.starts_with("西安电子") {
+            sqlx::query(
+                "INSERT INTO study_targets (student_id, kind, institution_id, status)
+                 VALUES ($1, 'favorite', $2, 'considering')
+                 ON CONFLICT (student_id, kind, institution_id, major_id) DO NOTHING",
+            )
+            .bind(student_id)
+            .bind(institution_id)
+            .execute(&mut **tx)
+            .await
+            .with_context(|| format!("写入演示收藏 {name} 失败"))?;
         }
     }
     Ok(())

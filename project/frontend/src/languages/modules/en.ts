@@ -168,33 +168,6 @@ export default {
       changePassword: "Change password"
     },
 
-    schools: {
-      back: "Back to school list",
-      favorite: "Favorite",
-      favorited: "Favorited",
-      location: "China · Beijing",
-      majors: "{n} majors",
-      scores: "{n} score lines",
-      minLine: "Min retest line {n} ({year})",
-      intro: "Overview",
-      majorList: "Admission majors",
-      majorTip: "Click a major to update the chart",
-      majorLine: "{year} min retest line {n}",
-      majorCount: "{n} records",
-      scoreHistory: "Score history",
-      scoreSub: "{major} · {range} · postgrad",
-      setTarget: "Set as target · {major}",
-      targetSet: "Set as target: {major}",
-      service: "Online consult",
-      serviceHint: "Consult service coming soon",
-      year: "Year",
-      type: "Type",
-      line: "Line",
-      apply: "Applied",
-      admit: "Admitted",
-      ratio: "Ratio",
-      remark: "Note"
-    },
     admin: {
       title: "Admin Console",
       role: "Admin",
@@ -223,6 +196,7 @@ export default {
         jobs: "Jobs",
         resumes: "Resume Review",
         articles: "Articles",
+        schools: "Schools & Majors",
         account: "Messages & Account",
         destination: "My Destination",
         chat: "Consultation",
@@ -373,6 +347,33 @@ export default {
     empty: { noData: "No data", noRecord: "No records" }
   },
   views: {
+    schools: {
+      back: "Back to school list",
+      favorite: "Favorite",
+      favorited: "Favorited",
+      location: "China · Beijing",
+      majors: "{n} majors",
+      scores: "{n} score lines",
+      minLine: "Min retest line {n} ({year})",
+      intro: "Overview",
+      majorList: "Admission majors",
+      majorTip: "Click a major to update the chart",
+      majorLine: "{year} min retest line {n}",
+      majorCount: "{n} records",
+      scoreHistory: "Score history",
+      scoreSub: "{major} · {range}",
+      setTarget: "Set as target · {major}",
+      targetSet: "Set as target: {major}",
+      service: "Online consult",
+      serviceHint: "Consult service coming soon",
+      year: "Year",
+      type: "Type",
+      line: "Line",
+      apply: "Applied",
+      admit: "Admitted",
+      ratio: "Ratio",
+      remark: "Note"
+    },
     portal: {
       plan: {
         title: "Study Plan",
@@ -446,20 +447,46 @@ export default {
       },
       schools: {
         title: "Schools & Majors",
-        subtitle: "985 / 211 / Double-First-Class and overseas",
+        subtitle: "985 / 211 / Double-First-Class and overseas universities, admission data for decision-making",
+        totalLabel: "{n} schools",
+        subjectCount: "{n} subjects",
         favorited: "{n} favorited",
-        search: "Search schools",
+        search: "Search school / keyword",
         recommend: "Recommended",
+        recommendSub: "Ranked by GPA competitiveness, target direction and major similarity",
+        recommendTip: "Competitive enough, high admission probability",
         reach: "Reach",
         stable: "Stable",
         safe: "Safe",
         recReach: "2025 cutoff {n}, reach",
         recStable: "Recent cutoff {n}, stable",
         recSafe: "Recent cutoff {n}, safe",
+        recLine: "Recent min cutoff {n}",
+        recPlan: "Quota {n}",
+        recPlanFew: "Limited quota",
+        recRatio: "Exempt ratio ~{n}%",
+        recLang: "Language {n}",
         minLine: "{n} ({year} min cutoff)",
         detail: "Details",
-        level: { all: "All", l985: "985", l211: "211", other: "Others" },
-        filter: { region: "Region", allRegion: "All" }
+        majorCount: "Majors {n}",
+        scoreCount: "Scores {n}",
+        noLine: "No admission data",
+        level: {
+          all: "All",
+          l985: "985",
+          l211: "211",
+          doubleFirst: "Double-1st",
+          nonDouble: "Others",
+          overseas: "Overseas"
+        },
+        type: { all: "All types", kaoyan: "PG exam", baoyan: "Exempt", liuxue: "Abroad" },
+        filter: {
+          region: "Region",
+          allRegion: "All",
+          discipline: "Subject",
+          allDiscipline: "All subjects",
+          myFav: "My favorites"
+        }
       },
       board: {
         hello: "Hello, {name}",
@@ -727,20 +754,6 @@ export default {
           confirmDelete: "Confirm delete document \"{title}\"? This action is irreversible.", deleteSuccess: "Deleted successfully",
           confirmUpload: "Confirm submit upload?", uploadSuccess: "Upload successful, pending review",
           reqTitle: "Please enter document title", reqCategory: "Please select category", reqPublisher: "Please enter publisher", reqScope: "Please enter scope", reqVersion: "Please enter version", reqEffectiveDate: "Please select effective date"
-        }
-      },
-      dictionary: {
-        title: "Dictionary Management", addCategory: "Add Category", addItem: "Add Item",
-        cardCategory: "Dictionary Categories", cardItem: "Select a category on the left",
-        table: { name: "Name", code: "code", system: "System", label: "Label", sortOrder: "Sort", status: "Status", operation: "Operation" },
-        dialog: { editCategory: "Edit Category", addCategory: "Add Category", editItem: "Edit Item", addItem: "Add Item" },
-        form: { code: "code", name: "Name", description: "Description", sortOrder: "Sort", label: "Label", enabled: "Enabled" },
-        placeholder: { name: "Display name", description: "Optional", label: "Display label, e.g. High", code: "English identifier, e.g. priority", value: "English identifier, e.g. high" },
-        msg: {
-          loadFail: "Failed to load dictionary", loadItemFail: "Failed to load items",
-          reqCode: "Please enter code", reqName: "Please enter name", reqValue: "Please enter value", reqLabel: "Please enter label",
-          categoryProtected: "Category editing is not available (system category protected)", createSuccess: "Created successfully", updateSuccess: "Updated successfully",
-          confirmDelete: "Confirm delete item {value} ({label})?", deleteSuccess: "Deleted successfully", deleteFail: "Delete failed"
         }
       },
       announcement: {

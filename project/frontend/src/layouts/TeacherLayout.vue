@@ -78,7 +78,7 @@ import { useRouter, useRoute } from "vue-router";
 import { useI18n } from "vue-i18n";
 import {
   Fold, Expand,
-  HomeFilled, User, TrendCharts, OfficeBuilding, Document, Reading, ChatDotRound, Avatar, Aim
+  HomeFilled, User, TrendCharts, OfficeBuilding, Document, Reading, ChatDotRound, Avatar, Aim, School
 } from "@element-plus/icons-vue";
 import useGlobalStore from "@/stores/modules/global.ts";
 import useUserStore from "@/stores/modules/user.ts";
@@ -110,6 +110,7 @@ const menuGroups = computed(() => [
     label: "menu.teacher.side.service",
     items: [
       { path: "/teacher/jobs", title: "menu.teacher.side.jobs", icon: OfficeBuilding },
+      { path: "/teacher/schools", title: "menu.teacher.side.schools", icon: School },
       { path: "/teacher/resumes", title: "menu.teacher.side.resumes", icon: Document },
       { path: "/teacher/articles", title: "menu.teacher.side.articles", icon: Reading }
     ]

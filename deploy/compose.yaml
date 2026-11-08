@@ -31,6 +31,8 @@ services:
       # 开发环境启动即装载演示初始数据（幂等；prod 覆盖层 APP_ENV=production 时默认关闭，
       # 比赛演示部署需在 prod 环境或本行显式置 true，见 环境配置与部署指南.md §8）
       SEED_DEMO_ON_START: "true"
+      # 知识摄取 worker 依赖 ingestion_jobs 表（重构迁移 0011 已移除），先关闭避免启动报错
+      INGESTION_WORKER_ENABLED: "false"
 
 
     ports:

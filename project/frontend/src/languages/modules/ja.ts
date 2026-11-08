@@ -168,33 +168,6 @@ export default {
       changePassword: "パスワード変更"
     },
 
-    schools: {
-      back: "院校專業庫へ戻る",
-      favorite: "お気に入り",
-      favorited: "お気に入り済み",
-      location: "中国·北京",
-      majors: "募集専業 {n} 個",
-      scores: "合格点 {n} 組",
-      minLine: "最低再試験点 {n} ({year})",
-      intro: "学校紹介",
-      majorList: "募集専業",
-      majorTip: "専業をクリックで右図連動",
-      majorLine: "{year} 最低再試験点 {n}",
-      majorCount: "全 {n} 組データ",
-      scoreHistory: "歴年合格点",
-      scoreSub: "{major} · {range} · 大学院入試",
-      setTarget: "進学目標に設定·{major}",
-      targetSet: "進学目標に設定：{major}",
-      service: "オンライン相談",
-      serviceHint: "相談機能は近日公開",
-      year: "年度",
-      type: "類型",
-      line: "再試験点",
-      apply: "出願",
-      admit: "合格",
-      ratio: "倍率",
-      remark: "備考"
-    },
     admin: {
       title: "管理コンソール",
       role: "管理者",
@@ -223,6 +196,7 @@ export default {
         jobs: "求人情報",
         resumes: "履歴書審査",
         articles: "政策記事",
+        schools: "大学・専攻",
         account: "メッセージとアカウント",
         destination: "私の進路",
         chat: "相談メッセージ",
@@ -373,6 +347,33 @@ export default {
     empty: { noData: "データなし", noRecord: "記録なし" }
   },
   views: {
+    schools: {
+      back: "院校專業庫へ戻る",
+      favorite: "お気に入り",
+      favorited: "お気に入り済み",
+      location: "中国·北京",
+      majors: "募集専業 {n} 個",
+      scores: "合格点 {n} 組",
+      minLine: "最低再試験点 {n} ({year})",
+      intro: "学校紹介",
+      majorList: "募集専業",
+      majorTip: "専業をクリックで右図連動",
+      majorLine: "{year} 最低再試験点 {n}",
+      majorCount: "全 {n} 組データ",
+      scoreHistory: "歴年合格点",
+      scoreSub: "{major} · {range}",
+      setTarget: "進学目標に設定·{major}",
+      targetSet: "進学目標に設定：{major}",
+      service: "オンライン相談",
+      serviceHint: "相談機能は近日公開",
+      year: "年度",
+      type: "類型",
+      line: "再試験点",
+      apply: "出願",
+      admit: "合格",
+      ratio: "倍率",
+      remark: "備考"
+    },
     portal: {
       plan: {
         title: "進学計画",
@@ -446,20 +447,46 @@ export default {
       },
       schools: {
         title: "院校専業",
-        subtitle: "985/211/双一流と海外名門校",
+        subtitle: "985/211/双一流と海外名門校、合格データで進学先を支援",
+        totalLabel: "収録 {n} 校",
+        subjectCount: "{n} 学科",
         favorited: "お気に入り {n} 校",
-        search: "校名で検索",
+        search: "校名・キーワード検索",
         recommend: "推奨院校",
+        recommendSub: "GPA・目標方向・専攻類似度で総合評価しランク付け",
+        recommendTip: "競争力が基準相当で合格確率が高い",
         reach: "挑戦",
         stable: "安定",
         safe: "安全",
         recReach: "2025合格線 {n}、挑戦評価",
         recStable: "近年最低合格線 {n}、安定評価",
         recSafe: "近年最低合格線 {n}、安全評価",
+        recLine: "近年最低合格線 {n}",
+        recPlan: "統考枠 {n}",
+        recPlanFew: "統考枠少",
+        recRatio: "推免率約 {n}%",
+        recLang: "語言要件 {n}",
         minLine: "{n}点（{year}最低合格線）",
-        detail: "詳細を見る",
-        level: { all: "全て", l985: "985", l211: "211", other: "その他" },
-        filter: { region: "地域", allRegion: "全地域" }
+        detail: "詳細",
+        majorCount: "専攻 {n}",
+        scoreCount: "合格線 {n} 組",
+        noLine: "合格データなし",
+        level: {
+          all: "全て",
+          l985: "985",
+          l211: "211",
+          doubleFirst: "双一流",
+          nonDouble: "その他",
+          overseas: "海外"
+        },
+        type: { all: "全タイプ", kaoyan: "大学院", baoyan: "推免", liuxue: "留学" },
+        filter: {
+          region: "地域",
+          allRegion: "全地域",
+          discipline: "学科",
+          allDiscipline: "全学科",
+          myFav: "お気に入り"
+        }
       },
       board: {
         hello: "こんにちは、{name}",
@@ -727,20 +754,6 @@ export default {
           confirmDelete: "文書「{title}」を削除しますか？この操作は取り消せません。", deleteSuccess: "削除成功",
           confirmUpload: "アップロードを送信しますか？", uploadSuccess: "アップロード成功、審査待ち",
           reqTitle: "タイトルを入力してください", reqCategory: "カテゴリを選択してください", reqPublisher: "発行元を入力してください", reqScope: "適用範囲を入力してください", reqVersion: "バージョンを入力してください", reqEffectiveDate: "発効日を選択してください"
-        }
-      },
-      dictionary: {
-        title: "辞書管理", addCategory: "カテゴリ追加", addItem: "項目追加",
-        cardCategory: "辞書カテゴリ", cardItem: "左のカテゴリを選択",
-        table: { name: "名称", code: "code", system: "システム", label: "ラベル", sortOrder: "ソート", status: "ステータス", operation: "操作" },
-        dialog: { editCategory: "カテゴリ編集", addCategory: "カテゴリ追加", editItem: "項目編集", addItem: "項目追加" },
-        form: { code: "code", name: "名称", description: "説明", sortOrder: "ソート", label: "ラベル", enabled: "有効" },
-        placeholder: { name: "表示名", description: "任意", label: "表示ラベル、例：高", code: "英語識別子、例：priority", value: "英語識別子、例：high" },
-        msg: {
-          loadFail: "辞書の読み込みに失敗", loadItemFail: "項目の読み込みに失敗",
-          reqCode: "codeを入力してください", reqName: "名称を入力してください", reqValue: "valueを入力してください", reqLabel: "ラベルを入力してください",
-          categoryProtected: "カテゴリ編集は利用できません（システムカテゴリ保護）", createSuccess: "作成成功", updateSuccess: "更新成功",
-          confirmDelete: "項目{value}（{label}）を削除しますか？", deleteSuccess: "削除成功", deleteFail: "削除失敗"
         }
       },
       announcement: {
