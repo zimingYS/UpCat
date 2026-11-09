@@ -56,14 +56,23 @@ pub async fn seed_demo(pool: &PgPool, hasher: &Argon2PasswordHasher) -> Result<S
     .await
     .context("写入演示学校失败")?;
 
-    let student_id = upsert_account(&mut tx, hasher, "student", "student").await?;
-    let _teacher_id = upsert_account(&mut tx, hasher, "teacher", "teacher").await?;
-    let _admin_id = upsert_account(&mut tx, hasher, "admin", "admin").await?;
+    let student_id = upsert_account(&mut tx, hasher, "student", "student", "许星河").await?;
+    let teacher_id = upsert_account(&mut tx, hasher, "teacher", "teacher", "李文静").await?;
+    let _admin_id = upsert_account(&mut tx, hasher, "admin", "admin", "系统管理员").await?;
 
     sqlx::query(
-        "INSERT INTO student_profiles (user_id, student_no, school_id) VALUES ($1, $2, $3)
+        "INSERT INTO student_profiles
+             (user_id, student_no, school_id, college, major, grade, class_name, gpa)
+         VALUES ($1, $2, $3, '信息工程学院', '计算机科学与技术', '2023级', '计科2301', 3.60)
          ON CONFLICT (user_id) DO UPDATE
-         SET student_no = EXCLUDED.student_no, school_id = EXCLUDED.school_id, updated_at = now()",
+         SET student_no = EXCLUDED.student_no,
+             school_id = EXCLUDED.school_id,
+             college = COALESCE(student_profiles.college, EXCLUDED.college),
+             major = COALESCE(student_profiles.major, EXCLUDED.major),
+             grade = COALESCE(student_profiles.grade, EXCLUDED.grade),
+             class_name = COALESCE(student_profiles.class_name, EXCLUDED.class_name),
+             gpa = COALESCE(student_profiles.gpa, EXCLUDED.gpa),
+             updated_at = now()",
     )
     .bind(student_id)
     .bind(DEMO_STUDENT_NO)
@@ -75,6 +84,7 @@ pub async fn seed_demo(pool: &PgPool, hasher: &Argon2PasswordHasher) -> Result<S
     let tag_ids = seed_tags(&mut tx).await?;
     seed_institutions(&mut tx, student_id, &tag_ids).await?;
     seed_knowledge_docs(&mut tx, school_id, _admin_id).await?;
+    seed_jobs(&mut tx, teacher_id).await?;
 
     tx.commit().await.context("提交数据库事务失败")?;
 
@@ -89,21 +99,26 @@ async fn upsert_account(
     hasher: &Argon2PasswordHasher,
     username: &str,
     role: &str,
+    display_name: &str,
 ) -> Result<Uuid> {
     let password_hash = hasher
         .hash(DEMO_PASSWORD)
         .map_err(|err| anyhow::anyhow!("生成演示口令哈希失败：{err:?}"))?;
 
     let id: Uuid = sqlx::query_scalar(
-        "INSERT INTO users (username, password_hash, status, role) VALUES ($1, $2, 'active', $3)
-         ON CONFLICT (username) DO UPDATE
-         SET password_hash = EXCLUDED.password_hash, status = 'active', role = EXCLUDED.role,
-             updated_at = now()
+        // display_name 只在为空时补：管理员改过的名字不被每次启动覆盖
+        "INSERT INTO users (username, password_hash, status, role, display_name) \
+         VALUES ($1, $2, 'active', $3, $4) \
+         ON CONFLICT (username) DO UPDATE \
+         SET password_hash = EXCLUDED.password_hash, status = 'active', role = EXCLUDED.role, \
+             display_name = COALESCE(users.display_name, EXCLUDED.display_name), \
+             updated_at = now() \
          RETURNING id",
     )
     .bind(username)
     .bind(password_hash)
     .bind(role)
+    .bind(display_name)
     .fetch_one(&mut **tx)
     .await
     .with_context(|| format!("写入演示账号 {username} 失败"))?;
@@ -129,6 +144,50 @@ const DEMO_JOB_CATEGORIES: &[(&str, &str, &str, i32, &str)] = &[
     ("测试", "test", "#909399", 50, "测试开发职位"),
     ("运维", "devops", "#9C27B0", 60, "运维开发职位"),
     ("产品", "pm", "#00BCD4", 70, "产品经理职位"),
+];
+
+/// 演示职位：(标题, 公司, 类型, 城市, 薪资下, 薪资上, 学历, 技能, 描述, 分类slug)
+const DEMO_JOBS: &[(&str, &str, &str, &str, i32, i32, &str, &[&str], &str, &str)] = &[
+    ("Java后端开发工程师", "字节跳动", "全职", "北京", 20, 40, "本科", &["Java", "Spring", "MySQL", "Redis"], "负责高并发后端服务开发，参与系统架构设计。", "backend"),
+    ("前端开发工程师", "腾讯", "全职", "深圳", 18, 35, "本科", &["Vue", "React", "TypeScript"], "负责 Web 前端开发，打造流畅用户交互体验。", "frontend"),
+    ("算法工程师", "阿里巴巴", "全职", "杭州", 25, 50, "硕士", &["Python", "PyTorch", "NLP"], "负责 NLP/推荐算法研发，落地业务场景。", "algo"),
+    ("数据分析师", "美团", "全职", "北京", 15, 30, "本科", &["SQL", "Python", "Tableau"], "负责业务数据分析，驱动增长决策。", "data"),
+    ("测试开发工程师", "网易", "实习", "武汉", 3, 8, "本科", &["Python", "Java", "Selenium"], "负责接口自动化测试，保障交付质量。", "test"),
+    ("运维工程师", "百度", "全职", "北京", 18, 35, "本科", &["Linux", "Docker", "K8s"], "负责集群运维与稳定性建设。", "devops"),
+    ("产品经理", "京东", "全职", "北京", 20, 40, "本科", &["Axure", "数据分析"], "负责产品规划与需求落地，协同研发交付。", "pm"),
+    ("Go后端开发工程师", "字节跳动", "全职", "上海", 25, 45, "本科", &["Go", "gRPC", "K8s"], "用 Go 构建高性能微服务，支撑亿级流量。", "backend"),
+    ("React前端开发", "阿里巴巴", "全职", "杭州", 20, 38, "本科", &["React", "Redux", "Webpack"], "负责中后台 React 应用开发与组件库建设。", "frontend"),
+    ("机器学习工程师", "华为", "全职", "深圳", 30, 60, "硕士", &["Python", "TensorFlow", "C++"], "负责模型训练与部署，优化推理性能。", "algo"),
+    ("数据工程师", "蚂蚁集团", "全职", "杭州", 22, 42, "本科", &["Spark", "Hadoop", "Hive"], "负责数据仓库建设与 ETL 管道开发。", "data"),
+    ("自动化测试工程师", "腾讯", "全职", "深圳", 16, 32, "本科", &["Python", "Appium", "Jest"], "负责端到端自动化测试体系建设。", "test"),
+    ("DevOps工程师", "美团", "全职", "北京", 20, 38, "本科", &["Jenkins", "GitLab", "Ansible"], "负责 CI/CD 管道与发布平台建设。", "devops"),
+    ("高级产品经理", "拼多多", "全职", "上海", 25, 50, "本科", &["SQL", "用户研究"], "负责核心业务产品规划，数据驱动迭代。", "pm"),
+    ("Python后端开发", "知乎", "全职", "北京", 18, 35, "本科", &["Python", "Django", "PostgreSQL"], "负责社区后端服务开发与性能优化。", "backend"),
+    ("Vue前端开发", "哔哩哔哩", "全职", "上海", 18, 35, "本科", &["Vue", "Nuxt", "SCSS"], "负责 B 站前端开发，追求极致体验。", "frontend"),
+    ("深度学习工程师", "商汤科技", "全职", "上海", 35, 70, "硕士", &["PyTorch", "CUDA", "C++"], "负责视觉模型研发与工程化部署。", "algo"),
+    ("商业分析师", "小红书", "全职", "上海", 20, 40, "本科", &["SQL", "R", "Excel"], "负责商业化数据分析与策略输出。", "data"),
+    ("性能测试工程师", "京东", "全职", "北京", 15, 30, "本科", &["JMeter", "LoadRunner"], "负责全链路性能压测与瓶颈定位。", "test"),
+    ("云原生工程师", "华为", "全职", "深圳", 22, 45, "本科", &["K8s", "Istio", "Helm"], "负责云原生架构演进与 Service Mesh 落地。", "devops"),
+    ("数据产品经理", "字节跳动", "全职", "北京", 25, 48, "本科", &["SQL", "数据可视化"], "负责数据平台产品规划与看板建设。", "pm"),
+    ("C++后端开发", "腾讯", "全职", "深圳", 22, 42, "本科", &["C++", "Linux", "protobuf"], "负责游戏/社交后端高性能服务开发。", "backend"),
+    ("移动端开发工程师", "阿里巴巴", "全职", "杭州", 20, 40, "本科", &["Flutter", "Dart", "iOS"], "负责跨端 App 开发，覆盖 iOS/Android。", "frontend"),
+    ("推荐算法工程师", "快手", "全职", "北京", 28, 55, "硕士", &["Python", "Spark", "ML"], "负责短视频推荐链路算法优化。", "algo"),
+    ("用户增长分析师", "拼多多", "全职", "上海", 18, 35, "本科", &["Python", "SQL", "A/B测试"], "负责增长实验设计与效果分析。", "data"),
+    ("嵌入式测试工程师", "华为", "实习", "深圳", 4, 10, "本科", &["C", "Python", "Linux"], "负责嵌入式系统功能与性能测试。", "test"),
+    ("SRE工程师", "字节跳动", "全职", "北京", 25, 50, "本科", &["Go", "K8s", "Prometheus"], "负责核心链路稳定性保障与故障演练。", "devops"),
+    ("技术产品经理", "美团", "全职", "北京", 22, 42, "本科", &["技术架构", "项目管理"], "负责平台型产品规划与技术方案落地。", "pm"),
+    ("Node.js后端开发", "滴滴", "全职", "北京", 18, 35, "本科", &["Node.js", "Express", "MongoDB"], "负责出行后端服务开发与实时数据处理。", "backend"),
+    ("全栈开发工程师", "小红书", "全职", "上海", 20, 40, "本科", &["Vue", "Node.js", "MySQL"], "负责社区功能全栈开发，端到端交付。", "frontend"),
+    ("NLP算法工程师", "百度", "全职", "北京", 30, 60, "硕士", &["Python", "NLP", "BERT"], "负责搜索/对话 NLP 算法研发。", "algo"),
+    ("风控数据分析师", "蚂蚁集团", "全职", "杭州", 22, 42, "本科", &["Python", "SQL", "风控建模"], "负责支付风控模型分析与策略迭代。", "data"),
+    ("接口测试工程师", "网易", "全职", "杭州", 12, 25, "本科", &["Python", "Postman", "Jenkins"], "负责接口质量保障与自动化用例维护。", "test"),
+    ("容器化运维工程师", "阿里巴巴", "全职", "杭州", 20, 40, "本科", &["Docker", "K8s", "Terraform"], "负责基础设施自动化与容器平台运维。", "devops"),
+    ("AI产品经理", "商汤科技", "全职", "上海", 28, 55, "硕士", &["AI", "产品设计"], "负责 AI 产品规划与商业化落地。", "pm"),
+    ("Rust后端开发工程师", "字节跳动", "全职", "北京", 30, 55, "本科", &["Rust", "Tokio", "gRPC"], "用 Rust 构建零成本抽象的高性能服务。", "backend"),
+    ("图形学开发工程师", "腾讯", "全职", "深圳", 25, 50, "硕士", &["C++", "OpenGL", "Shader"], "负责渲染引擎与图形效果开发。", "frontend"),
+    ("强化学习工程师", "华为", "全职", "深圳", 35, 70, "博士", &["Python", "RL", "PyTorch"], "负责决策智能体研发与仿真环境建设。", "algo"),
+    ("BI数据工程师", "京东", "全职", "北京", 15, 30, "本科", &["SQL", "PowerBI", "Python"], "负责 BI 报表建设与经营分析支持。", "data"),
+    ("安全测试工程师", "美团", "全职", "北京", 18, 35, "本科", &["Python", "Burp", "渗透测试"], "负责应用安全测试与漏洞修复跟进。", "test"),
 ];
 
 /// 写入演示标签，返回 slug → id 映射。
@@ -179,6 +238,69 @@ async fn seed_tags(
     }
 
     Ok(map)
+}
+
+/// 写入演示职位（幂等：按 title + company 去重），每个绑定一个 job_category 标签。
+async fn seed_jobs(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    publisher_id: Uuid,
+) -> Result<()> {
+    for (title, company, emp_type, location, smin, smax, degree, skills, desc, cat_slug) in DEMO_JOBS {
+        // 查分类标签 id
+        let tag_id: Option<Uuid> = sqlx::query_scalar(
+            "SELECT id FROM tags WHERE slug = $1 AND kind = 'job_category'",
+        )
+        .bind(cat_slug)
+        .fetch_optional(&mut **tx)
+        .await
+        .with_context(|| format!("查询职位分类 {cat_slug} 失败"))?;
+
+        // 幂等：按 title + company 查重
+        let existing: Option<Uuid> = sqlx::query_scalar(
+            "SELECT id FROM jobs WHERE title = $1 AND company = $2 LIMIT 1",
+        )
+        .bind(title)
+        .bind(company)
+        .fetch_optional(&mut **tx)
+        .await?;
+
+        let job_id = match existing {
+            Some(id) => id,
+            None => {
+                sqlx::query_scalar(
+                    "INSERT INTO jobs (publisher_id, title, company, employment_type, location, \
+                            salary_min, salary_max, degree_required, skills, description, status, published_at) \
+                     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'published', now()) \
+                     RETURNING id",
+                )
+                .bind(publisher_id)
+                .bind(title)
+                .bind(company)
+                .bind(emp_type)
+                .bind(location)
+                .bind(smin)
+                .bind(smax)
+                .bind(degree)
+                .bind(skills)
+                .bind(desc)
+                .fetch_one(&mut **tx)
+                .await
+                .with_context(|| format!("写入演示职位 {title} 失败"))?
+            }
+        };
+
+        // 绑定标签（幂等）
+        if let Some(tag_id) = tag_id {
+            sqlx::query(
+                "INSERT INTO job_tags (job_id, tag_id) VALUES ($1, $2) ON CONFLICT DO NOTHING",
+            )
+            .bind(job_id)
+            .bind(tag_id)
+            .execute(&mut **tx)
+            .await?;
+        }
+    }
+    Ok(())
 }
 
 /// 演示院校库：(名称, 省份, 城市, 层次, 官网, 简介, [(专业, 类别, 3 年位次区间)])
@@ -557,22 +679,37 @@ async fn seed_institutions(
             .await
             .with_context(|| format!("写入演示专业 {name}/{major_name} 失败"))?;
 
-            // 近三年录取位次（min_rank = 最好位次，max_rank = 最差位次）。
+            // 近三年录取数据：位次 + 复试线 + 招生计划 + 报考数（按位次推算，贴近真实）。
             // 位次下限钳到 1：头部院校（如北大 25~30 名）减 30 会得到 0 或负数。
             for (offset, rank) in ranks.iter().enumerate() {
                 let year = 2025 - offset as i32;
                 let min_rank = (rank - 30).max(1);
                 let max_rank = (rank + 30).max(min_rank + 1);
+                // 复试线：位次越小（越好）分数越高，范围 300~400
+                let min_score = (300 + (5000 - rank).max(0) / 40).min(400);
+                let max_score = min_score + 8;
+                // 招生计划：位次越大（越靠后）招生越多
+                let plan_count = (rank / 25).max(3);
+                // 报考数：报录比随位次增大而升高（3:1 ~ 8:1）
+                let applied_count = plan_count * (3 + rank / 1500);
                 sqlx::query(
-                    "INSERT INTO admission_records (major_id, year, exam_type, min_rank, max_rank)
-                     VALUES ($1, $2, 'kaoyan', $3, $4)
+                    "INSERT INTO admission_records
+                        (major_id, year, exam_type, min_rank, max_rank, min_score, max_score, plan_count, applied_count)
+                     VALUES ($1, $2, 'kaoyan', $3, $4, $5, $6, $7, $8)
                      ON CONFLICT (major_id, year, exam_type) DO UPDATE
-                     SET min_rank = EXCLUDED.min_rank, max_rank = EXCLUDED.max_rank, updated_at = now()",
+                     SET min_rank = EXCLUDED.min_rank, max_rank = EXCLUDED.max_rank,
+                         min_score = EXCLUDED.min_score, max_score = EXCLUDED.max_score,
+                         plan_count = EXCLUDED.plan_count, applied_count = EXCLUDED.applied_count,
+                         updated_at = now()",
                 )
                 .bind(major_id)
                 .bind(year)
                 .bind(min_rank)
                 .bind(max_rank)
+                .bind(min_score)
+                .bind(max_score)
+                .bind(plan_count)
+                .bind(applied_count)
                 .execute(&mut **tx)
                 .await
                 .with_context(|| format!("写入演示分数线 {name}/{major_name}/{year} 失败"))?;

@@ -6,7 +6,8 @@ use uuid::Uuid;
 use crate::domain::ports::PasswordHasher;
 use crate::domain::user::{CurrentUser, Role};
 use crate::domain::user_manage::{
-    CreateUserCmd, UpdateUserCmd, UserListFilter, UserManageRepo, UserRecord, map_repo_error,
+    CreateUserCmd, StudentFilter, StudentRecord, StudentSummary, UpdateUserCmd, UserListFilter,
+    UserManageRepo, UserRecord, map_repo_error,
 };
 use crate::error::AppError;
 
@@ -86,6 +87,36 @@ impl UserManageService {
             return Err(AppError::forbidden("不能删除自己"));
         }
         self.repo.delete(id).await.map_err(map_repo_error)
+    }
+
+    /// 学生名单（只读，管理端学生页）。
+    pub async fn list_students(
+        &self,
+        actor: &CurrentUser,
+        filter: StudentFilter,
+    ) -> Result<Vec<StudentRecord>, AppError> {
+        require_system_admin(actor)?;
+        self.repo.list_students(&filter).await.map_err(map_repo_error)
+    }
+
+    pub async fn count_students(
+        &self,
+        actor: &CurrentUser,
+        filter: &StudentFilter,
+    ) -> Result<i64, AppError> {
+        require_system_admin(actor)?;
+        self.repo.count_students(filter).await.map_err(map_repo_error)
+    }
+
+    /// 年级筛选项 + 顶部汇总卡片（口径固定全站学生，不受筛选影响）。
+    pub async fn student_overview(
+        &self,
+        actor: &CurrentUser,
+    ) -> Result<(Vec<String>, StudentSummary), AppError> {
+        require_system_admin(actor)?;
+        let grades = self.repo.student_grades().await.map_err(map_repo_error)?;
+        let summary = self.repo.student_summary().await.map_err(map_repo_error)?;
+        Ok((grades, summary))
     }
 }
 

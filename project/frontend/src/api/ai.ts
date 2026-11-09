@@ -3,6 +3,7 @@
  * 前端 /api/v1/ai/* 经同源代理转发到后端 /api/v1/ai/*
  */
 import { request } from "@/utils/request.ts";
+import { getToken } from "@/utils/storage.ts";
 
 /** 会话项 */
 export interface ChatSession {
@@ -36,12 +37,71 @@ export interface PendingAction {
   fields: PendingField[];
 }
 
+/** 执行轨迹节点（SSE node 帧） */
+export interface TraceNode {
+  node: string;
+  label: string;
+  status: "start" | "end" | "error";
+  elapsed_ms?: number;
+  detail?: { route?: string; reason?: string; mode?: string; hits?: number };
+}
+
+/** 知识引用（SSE citation 帧，含向量相似度分数） */
+export interface ChatCitation {
+  chunk_id?: string;
+  document_id?: string;
+  title: string;
+  snippet: string;
+  score?: number;
+  heading_path?: string;
+  category?: string;
+}
+
+/** 院校卡片（SSE schools 帧，AI 检索院校结果） */
+export interface SchoolCard {
+  id: string;
+  name: string;
+  level: string;
+  province: string | null;
+  city: string | null;
+  min_rank: number | null;
+  min_rank_year: number | null;
+  tags: { id: string; name: string; slug: string; color: string }[];
+}
+
+/** 一轮回答的执行轨迹（仅实时流产生，历史消息只有 sources） */
+export interface ChatTrace {
+  intent?: string;
+  nodes: TraceNode[];
+  citations: ChatCitation[];
+}
+
+/** 模型来源（聊天尾巴）：对话供应商 + 检索向量供应商，可能不是同一家 */
+export interface ModelBadge {
+  provider: string;
+  name: string;
+  host?: string;
+  embedding?: { provider: string; name: string };
+}
+
+/** 消息所处相位：思考（执行过程卡片播放中）→ 输出（打字机）→ 完成 */
+export type MessagePhase = "thinking" | "typing" | "done";
+
 /** 消息项 */
 export interface ChatMessage {
   id: string;
   role: "user" | "assistant";
   content: string;
   sources?: ChatSource[];
+  trace?: ChatTrace;
+  /** AI 检索到的院校卡片（SSE schools 帧） */
+  schools?: SchoolCard[];
+  /** 是否仍在流式输出（前端本地状态，用于打字光标） */
+  streaming?: boolean;
+  /** 呈现相位（前端本地状态）：卡片播放完成前不吐字 */
+  phase?: MessagePhase;
+  /** 模型来源，历史消息也带（落库在 chat_messages.model） */
+  model?: ModelBadge;
   pending_action?: PendingAction;
   feedback?: "like" | "dislike" | null;
   feedback_reason?: string;
@@ -106,19 +166,26 @@ export const clearChatSessionsApi = (): Promise<void> => {
 
 /**
  * 发送消息（SSE 流式接收）
- * 返回一个可中止的控制器与处理回调
+ * 帧类型：{"chunk"} 文本增量、{"meta"/"node"/"citation"} 执行轨迹、{"message"} 收尾、[DONE]
+ * onEvent 收到除 chunk/message 之外的所有帧（meta/node/citation），供执行过程卡片消费
  */
 export const sendChatMessageApi = (
   params: SendMessageParams,
   onMessage: (chunk: string) => void,
   onDone: (message: ChatMessage) => void,
-  onError: (err: Error) => void
+  onError: (err: Error) => void,
+  onEvent?: (frame: Record<string, unknown>) => void
 ): AbortController => {
   const controller = new AbortController();
+  const token = getToken();
   // SSE 流式接收：fetch + ReadableStream 解析 text/event-stream
   fetch("/api/v1/ai/chat/stream", {
     method: "POST",
-    headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "text/event-stream",
+      ...(token ? { Authorization: `Bearer ${token}` } : {})
+    },
     body: JSON.stringify(params),
     signal: controller.signal
   })
@@ -140,9 +207,10 @@ export const sendChatMessageApi = (
           if (!data) continue;
           if (data === "[DONE]") return;
           try {
-            const parsed = JSON.parse(data);
-            if (parsed.chunk) onMessage(parsed.chunk);
-            if (parsed.message) onDone(parsed.message);
+            const parsed = JSON.parse(data) as Record<string, unknown>;
+            if (parsed.chunk) onMessage(parsed.chunk as string);
+            else if (parsed.message) onDone(parsed.message as ChatMessage);
+            else onEvent?.(parsed);
           } catch {
             /* 忽略非 JSON 心跳行 */
           }

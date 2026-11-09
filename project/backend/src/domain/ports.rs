@@ -7,7 +7,7 @@ use uuid::Uuid;
 use crate::domain::auth::{Account, NewAccount, NewSession, Session};
 use crate::domain::knowledge::{
     ChunkRecord, DetectedFileType, DocumentFilter, DocumentRecord, DocumentScope, DocumentStats,
-    JobRecord, JobStage, ParsedDocument, RetrievalHit,
+    JobRecord, JobStage, ParsedDocument, PendingEmbedding, RetrievalHit,
 };
 use crate::domain::user::{Profile, RoleAssignment};
 
@@ -91,6 +91,35 @@ pub trait AccountRepo: Send + Sync {
     async fn find_by_id(&self, user_id: Uuid) -> RepoResult<Option<Account>>;
     /// 创建账号（含默认 student 角色）；用户名冲突返回 `RepoError::Conflict`。
     async fn create(&self, account: &NewAccount) -> RepoResult<()>;
+    /// 更新个人资料（只更新 `Some` 的字段；`Some("")` 视为清空为 NULL）。
+    async fn update_profile(&self, user_id: Uuid, patch: &ProfilePatch) -> RepoResult<()>;
+    /// 更新密码哈希（改密用例）。
+    async fn set_password(&self, user_id: Uuid, password_hash: &str) -> RepoResult<()>;
+    /// 读取个人资料扩展列（email/phone/gender/age/bio）。
+    async fn profile_extras(&self, user_id: Uuid) -> RepoResult<ProfileExtras>;
+}
+
+/// `PATCH /me` 的输入：`None` 表示不改；文本字段 `Some("")` 视为清空。
+#[derive(Debug, Clone, Default)]
+pub struct ProfilePatch {
+    pub display_name: Option<String>,
+    pub email: Option<String>,
+    pub phone: Option<String>,
+    pub gender: Option<String>,
+    pub age: Option<i16>,
+    pub bio: Option<String>,
+}
+
+/// 个人资料扩展列。
+#[derive(Debug, Clone, Default)]
+pub struct ProfileExtras {
+    pub email: Option<String>,
+    pub phone: Option<String>,
+    pub gender: Option<String>,
+    pub age: Option<i16>,
+    pub bio: Option<String>,
+    /// 账号创建时间（个人中心「账户概览」展示注册时间）。
+    pub created_at: Option<chrono::DateTime<chrono::Utc>>,
 }
 
 #[async_trait]
@@ -342,6 +371,16 @@ pub trait KnowledgeRepo: Send + Sync {
     async fn search_chunks(&self, filter: &RetrievalFilter) -> RepoResult<Vec<RetrievalHit>>;
     /// 已带向量的有效片段总数。
     async fn count_embedded_chunks(&self) -> RepoResult<i64>;
+    /// 列出尚无向量的活跃片段（只取 id 与正文），最多 `limit` 条。
+    async fn list_chunks_missing_embedding(&self, limit: i64) -> RepoResult<Vec<PendingEmbedding>>;
+    /// 只回填向量三列；片段正文与文档状态一概不动。
+    async fn set_chunk_embedding(
+        &self,
+        chunk_id: Uuid,
+        embedding: &[f32],
+        model: &str,
+        dimensions: i32,
+    ) -> RepoResult<()>;
 }
 
 /// 入库任务仓储。

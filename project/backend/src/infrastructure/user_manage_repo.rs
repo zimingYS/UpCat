@@ -6,7 +6,10 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::domain::ports::{RepoError, RepoResult};
-use crate::domain::user_manage::{CreateUserCmd, UpdateUserCmd, UserListFilter, UserManageRepo, UserRecord};
+use crate::domain::user_manage::{
+    CreateUserCmd, StudentFilter, StudentRecord, StudentSummary, UpdateUserCmd, UserListFilter,
+    UserManageRepo, UserRecord,
+};
 
 fn pool_or_unavailable(pool: &Option<PgPool>) -> RepoResult<&PgPool> {
     pool.as_ref().ok_or(RepoError::Unavailable)
@@ -213,6 +216,147 @@ impl UserManageRepo for SqlxUserManageRepo {
             return Err(RepoError::NotFound);
         }
         Ok(())
+    }
+
+    async fn list_students(&self, filter: &StudentFilter) -> RepoResult<Vec<StudentRecord>> {
+        let pool = pool_or_unavailable(&self.pool)?;
+
+        // 学生名单 = users(role='student') LEFT JOIN 学生档案：
+        // 未建档案的学生也要出现（学号/年级为空），否则会「名单里少人」。
+        let rows = sqlx::query_as::<_, (
+            Uuid,
+            String,
+            Option<String>,
+            Option<String>,
+            Option<String>,
+            Option<String>,
+            Option<String>,
+            Option<String>,
+            Option<f64>,
+            Option<String>,
+            String,
+            DateTime<Utc>,
+        )>(
+            "SELECT u.id, u.username, u.display_name,
+                    sp.student_no, sp.grade, sp.major, sp.college, sp.class_name,
+                    sp.gpa::float8 AS gpa,
+                    s.name AS school_name,
+                    u.status, u.created_at
+             FROM users u
+             LEFT JOIN student_profiles sp ON sp.user_id = u.id
+             LEFT JOIN schools s ON s.id = sp.school_id
+             WHERE u.role = 'student'
+               AND ($1::text IS NULL
+                    OR u.username ILIKE '%' || $1 || '%'
+                    OR u.display_name ILIKE '%' || $1 || '%'
+                    OR sp.student_no ILIKE '%' || $1 || '%')
+               AND ($2::text IS NULL OR sp.grade = $2)
+               AND ($3::text IS NULL OR u.status = $3)
+             ORDER BY NULLIF(sp.student_no, '') NULLS LAST, u.created_at DESC
+             LIMIT $4 OFFSET $5",
+        )
+        .bind(filter.search.as_deref())
+        .bind(filter.grade.as_deref())
+        .bind(filter.status.as_deref())
+        .bind(filter.limit)
+        .bind(filter.offset)
+        .fetch_all(pool)
+        .await
+        .map_err(map_db_error)?;
+
+        Ok(rows
+            .into_iter()
+            .map(
+                |(
+                    user_id,
+                    username,
+                    display_name,
+                    student_no,
+                    grade,
+                    major,
+                    college,
+                    class_name,
+                    gpa,
+                    school_name,
+                    status,
+                    created_at,
+                )| StudentRecord {
+                    user_id,
+                    username,
+                    display_name,
+                    student_no,
+                    grade,
+                    major,
+                    college,
+                    class_name,
+                    gpa,
+                    school_name,
+                    status,
+                    created_at,
+                },
+            )
+            .collect())
+    }
+
+    async fn count_students(&self, filter: &StudentFilter) -> RepoResult<i64> {
+        let pool = pool_or_unavailable(&self.pool)?;
+        let count: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*)
+             FROM users u
+             LEFT JOIN student_profiles sp ON sp.user_id = u.id
+             WHERE u.role = 'student'
+               AND ($1::text IS NULL
+                    OR u.username ILIKE '%' || $1 || '%'
+                    OR u.display_name ILIKE '%' || $1 || '%'
+                    OR sp.student_no ILIKE '%' || $1 || '%')
+               AND ($2::text IS NULL OR sp.grade = $2)
+               AND ($3::text IS NULL OR u.status = $3)",
+        )
+        .bind(filter.search.as_deref())
+        .bind(filter.grade.as_deref())
+        .bind(filter.status.as_deref())
+        .fetch_one(pool)
+        .await
+        .map_err(map_db_error)?;
+        Ok(count)
+    }
+
+    async fn student_grades(&self) -> RepoResult<Vec<String>> {
+        let pool = pool_or_unavailable(&self.pool)?;
+        let grades: Vec<String> = sqlx::query_scalar(
+            "SELECT DISTINCT sp.grade
+             FROM users u
+             JOIN student_profiles sp ON sp.user_id = u.id
+             WHERE u.role = 'student' AND sp.grade IS NOT NULL AND sp.grade <> ''
+             ORDER BY sp.grade DESC",
+        )
+        .fetch_all(pool)
+        .await
+        .map_err(map_db_error)?;
+        Ok(grades)
+    }
+
+    async fn student_summary(&self) -> RepoResult<StudentSummary> {
+        let pool = pool_or_unavailable(&self.pool)?;
+        let (total, active, with_gpa, avg_gpa): (i64, i64, i64, f64) = sqlx::query_as(
+            "SELECT COUNT(*),
+                    COUNT(*) FILTER (WHERE u.status = 'active'),
+                    COUNT(*) FILTER (WHERE sp.gpa IS NOT NULL),
+                    COALESCE(AVG(sp.gpa)::float8, 0)
+             FROM users u
+             LEFT JOIN student_profiles sp ON sp.user_id = u.id
+             WHERE u.role = 'student'",
+        )
+        .fetch_one(pool)
+        .await
+        .map_err(map_db_error)?;
+        Ok(StudentSummary {
+            total,
+            active,
+            with_gpa,
+            // 保留两位，避免把 3.7000000000000002 这种浮点噪声送到页面
+            avg_gpa: (avg_gpa * 100.0).round() / 100.0,
+        })
     }
 }
 

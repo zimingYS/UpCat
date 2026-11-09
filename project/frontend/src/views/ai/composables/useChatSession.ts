@@ -1,6 +1,15 @@
 import { ref, reactive, computed } from "vue";
+import { useI18n } from "vue-i18n";
 import { ElMessage, ElMessageBox } from "element-plus";
-import { type ChatSession, type ChatMessage } from "@/api/ai.ts";
+import {
+  clearChatSessionsApi,
+  createChatSessionApi,
+  deleteChatSessionApi,
+  getChatSessionDetailApi,
+  getChatSessionsApi,
+  type ChatSession,
+  type ChatMessage
+} from "@/api/ai.ts";
 
 /** 格式化时间 */
 export const formatTime = (t: string): string => {
@@ -14,12 +23,20 @@ export const formatTime = (t: string): string => {
   return `${d.getMonth() + 1}-${d.getDate()}`;
 };
 
-/** 会话管理 composable */
+/**
+ * 会话管理 composable —— 全部数据来自 `/api/v1/ai/sessions`。
+ *
+ * 落库在 Rust 侧：创建会话、切换会话读历史、发送消息后的助手回复都由后端写入
+ * `chat_sessions` / `chat_messages`，这里只做视图状态与请求编排。
+ */
 export function useChatSession() {
+  const { t } = useI18n();
   /** 会话列表 */
   const sessions = ref<ChatSession[]>([]);
   /** 当前会话 ID */
   const activeSessionId = ref<string>("");
+  /** 正在删除的会话 ID（行内按钮转圈） */
+  const deletingId = ref<string>("");
   /** 消息列表 */
   const messages = ref<ChatMessage[]>([]);
   /** 已确认消息映射 */
@@ -43,106 +60,100 @@ export function useChatSession() {
   /** 加载会话列表 */
   const loadSessions = async () => {
     try {
-      // 模拟数据
-      sessions.value = [
-        { id: "s1", title: "宿舍熄灯时间咨询", updated_at: new Date(Date.now() - 3600000).toISOString(), message_count: 4 },
-        { id: "s2", title: "请假流程咨询", updated_at: new Date(Date.now() - 86400000).toISOString(), message_count: 6 },
-        { id: "s3", title: "奖学金申请条件", updated_at: new Date(Date.now() - 259200000).toISOString(), message_count: 3 }
-      ];
-    } catch (e) {
-      ElMessage.error("加载会话列表失败");
+      const result = await getChatSessionsApi();
+      sessions.value = result.list;
+    } catch {
+      ElMessage.error(t("views.ai.studio.loadFailed"));
     }
   };
 
-  /** 新建会话 */
+  /** 读取某个会话的历史消息 */
+  const loadDetail = async (id: string) => {
+    try {
+      const detail = await getChatSessionDetailApi(id);
+      messages.value = detail.messages;
+      pendingSet.value = new Set(
+        detail.messages.filter((item) => item.pending_action).map((item) => item.id)
+      );
+    } catch {
+      messages.value = [];
+      ElMessage.error(t("views.ai.studio.loadFailed"));
+    }
+  };
+
+  /** 新建会话（后端生成 id，立即成为当前会话） */
   const createSession = async () => {
     try {
-      // 模拟数据
-      const s: ChatSession = {
-        id: `s${Date.now()}`,
-        title: "新对话",
-        updated_at: new Date().toISOString(),
-        message_count: 0
-      };
-      sessions.value.unshift(s);
-      activeSessionId.value = s.id;
+      const session = await createChatSessionApi();
+      sessions.value.unshift(session);
+      activeSessionId.value = session.id;
       messages.value = [];
-    } catch (e) {
-      ElMessage.error("新建会话失败");
+    } catch {
+      ElMessage.error(t("views.ai.studio.createFailed"));
     }
   };
 
-  /** 切换会话 */
+  /** 切换会话：拉取该会话的历史消息 */
   const switchSession = async (id: string) => {
     if (id === activeSessionId.value) return;
     activeSessionId.value = id;
+    await loadDetail(id);
+  };
+
+  /** 删除单个会话：删掉当前会话后自动落到下一条（没有则回到首页态） */
+  const deleteSession = async (id: string) => {
+    const target = sessions.value.find((item) => item.id === id);
     try {
-      // 模拟数据
-      if (id === "s1") {
-        messages.value = [
-          { id: "m1", role: "user", content: "宿舍几点熄灯？", created_at: "" },
-          {
-            id: "m2",
-            role: "assistant",
-            content: "根据《学生宿舍管理规定》，宿舍熄灯时间为晚上 23:00。周末和节假日延长至 23:30。如因学习需要延长，可向宿管申请。",
-            sources: [
-              { doc_id: "d1", doc_name: "学生宿舍管理规定", clause: "第十二条", page: 8, snippet: "宿舍熄灯时间为晚上 23:00，周末及法定节假日可延长至 23:30。" }
-            ],
-            feedback: null,
-            created_at: ""
-          }
-        ];
-      } else if (id === "s2") {
-        messages.value = [
-          { id: "m3", role: "user", content: "如何请假？", created_at: "" },
-          {
-            id: "m4",
-            role: "assistant",
-            content: "请假需填写请假申请单，经辅导员审批。病假需附医院证明，事假需说明具体原因。3 天以内辅导员审批，3 天以上需学院审批。",
-            pending_action: {
-              action_type: "leave_apply",
-              action_label: "是否为您发起请假申请？",
-              summary: "已为您提取以下请假信息，请确认后提交申请。",
-              fields: [
-                { key: "type", label: "请假类型", value: "事假" },
-                { key: "days", label: "请假天数", value: "1 天" },
-                { key: "reason", label: "请假原因", value: "家中有事" }
-              ]
-            },
-            feedback: null,
-            created_at: ""
-          }
-        ];
-        pendingSet.value.add("m4");
-      } else {
-        messages.value = [];
+      await ElMessageBox.confirm(
+        t("views.ai.studio.confirmDelete", { title: target?.title ?? "" }),
+        t("views.ai.studio.deleteSession"),
+        {
+          type: "warning",
+          confirmButtonText: t("views.ai.studio.delete"),
+          cancelButtonText: t("button.cancel")
+        }
+      );
+    } catch {
+      return; // 用户取消
+    }
+    deletingId.value = id;
+    try {
+      await deleteChatSessionApi(id);
+      sessions.value = sessions.value.filter((item) => item.id !== id);
+      if (activeSessionId.value === id) {
+        const next = sessions.value[0];
+        activeSessionId.value = next?.id ?? "";
+        if (next) await loadDetail(next.id);
+        else messages.value = [];
       }
-    } catch (e) {
-      ElMessage.error("加载会话失败");
+      ElMessage.success(t("views.ai.studio.deleted"));
+    } catch {
+      ElMessage.error(t("views.ai.studio.deleteFailed"));
+    } finally {
+      deletingId.value = "";
     }
   };
 
   /** 清空所有会话 */
   const clearAllSessions = async () => {
+    if (!sessions.value.length) return;
     try {
-      await ElMessageBox.confirm("确定清空所有会话吗？此操作不可恢复", "提示", { type: "warning" });
+      await ElMessageBox.confirm(t("views.ai.studio.confirmClear"), t("views.ai.studio.clearAll"), {
+        type: "warning",
+        confirmButtonText: t("views.ai.studio.clear"),
+        cancelButtonText: t("button.cancel")
+      });
+    } catch {
+      return; // 用户取消
+    }
+    try {
+      await clearChatSessionsApi();
       sessions.value = [];
       activeSessionId.value = "";
       messages.value = [];
-      ElMessage.success("已清空所有会话");
-    } catch (e) {
-      /* 取消 */
-    }
-  };
-
-  /** 清空当前会话消息 */
-  const clearMessages = async () => {
-    try {
-      await ElMessageBox.confirm("确定清空当前对话消息吗？", "提示", { type: "warning" });
-      messages.value = [];
-      ElMessage.success("已清空消息");
-    } catch (e) {
-      /* 取消 */
+      ElMessage.success(t("views.ai.studio.cleared"));
+    } catch {
+      ElMessage.error(t("views.ai.studio.clearFailed"));
     }
   };
 
@@ -180,6 +191,7 @@ export function useChatSession() {
   return {
     sessions,
     activeSessionId,
+    deletingId,
     messages,
     confirmedMap,
     pendingSet,
@@ -188,8 +200,8 @@ export function useChatSession() {
     loadSessions,
     createSession,
     switchSession,
+    deleteSession,
     clearAllSessions,
-    clearMessages,
     confirmAction,
     handleFeedback,
     handleFeedbackSubmit

@@ -1,14 +1,16 @@
 <template>
-  <div class="settings-page">
-    <header class="board-head">
+  <div class="admin-page">
+    <header class="page-head">
       <div>
-        <h1>{{ $t("views.admin.settings.title") }}</h1>
-        <p class="board-sub">{{ $t("views.admin.settings.subtitle") }}</p>
+        <h1>平台设置</h1>
+        <p class="page-sub">服务健康探针、Redis 缓存管理与运行时信息</p>
       </div>
+      <el-button :loading="loading" @click="refreshAll">
+        <el-icon><Refresh /></el-icon>全部刷新
+      </el-button>
     </header>
 
     <div class="settings-layout">
-      <!-- 左侧二级菜单 -->
       <nav class="sub-menu">
         <button
           v-for="tab in tabs"
@@ -23,190 +25,303 @@
         </button>
       </nav>
 
-      <!-- 右侧内容 -->
       <div class="sub-content">
         <!-- 服务状态 -->
-        <template v-if="activeTab === 'service'">
-          <div class="card-head-row">
-            <h2>{{ $t("views.admin.settings.service.title") }}</h2>
-            <el-button size="small" @click="refresh">
-              <el-icon><Refresh /></el-icon>{{ $t("views.admin.settings.service.refresh") }}
-            </el-button>
-          </div>
-          <p class="card-tip">{{ $t("views.admin.settings.service.tip") }}</p>
-          <div class="service-list">
-            <div v-for="svc in services" :key="svc.name" class="service-row">
-              <div class="svc-info">
-                <span class="svc-name">{{ svc.name }}</span>
-                <span class="svc-desc">{{ svc.desc }}</span>
-              </div>
-              <el-tag size="small" :type="svc.status === 'ok' ? 'success' : 'warning'" effect="light">
-                {{ svc.status === 'ok' ? $t('views.admin.settings.service.ok') : $t('views.admin.settings.service.loading') }}
-              </el-tag>
+        <section v-if="activeTab === 'service'" class="panel">
+          <div class="panel-head">
+            <div>
+              <h2>服务状态</h2>
+              <p class="panel-tip">
+                五个探针并发探测，各自独立超时；任一依赖异常只标记 degraded，不会让本页报错。
+              </p>
             </div>
+            <el-tag :type="health?.status === 'ok' ? 'success' : 'warning'" effect="dark">
+              {{ health?.status === "ok" ? "运行正常" : "存在降级项" }}
+            </el-tag>
           </div>
-          <div class="stat-cards">
-            <article v-for="stat in jvmStats" :key="stat.label" class="mini-card">
-              <span class="mini-label">{{ stat.label }}</span>
-              <span class="mini-value">{{ stat.value }}</span>
-            </article>
+
+          <div v-loading="healthLoading" class="probe-list">
+            <div v-for="probe in probes" :key="probe.name" class="probe-row">
+              <div class="probe-info">
+                <span class="probe-name">{{ probeLabel(probe.name) }}</span>
+                <span class="probe-detail">{{ probe.detail }}</span>
+              </div>
+              <div class="probe-status">
+                <span v-if="probe.latency_ms !== null" class="probe-latency">{{ probe.latency_ms }}ms</span>
+                <el-tag :type="probeTagType(probe.status)" size="small" effect="light">
+                  {{ probeText(probe.status) }}
+                </el-tag>
+              </div>
+            </div>
+            <p v-if="!probes.length" class="empty-text">暂无探针数据，点击「全部刷新」重试。</p>
           </div>
-        </template>
+          <p v-if="health" class="checked-at">最近检查：{{ formatTime(health.checked_at) }}</p>
+        </section>
 
         <!-- 缓存管理 -->
-        <template v-if="activeTab === 'cache'">
-          <h2>{{ $t("views.admin.settings.cache.title") }}</h2>
-          <p class="card-tip">{{ $t("views.admin.settings.cache.tip") }}</p>
-          <div class="cache-list">
-            <div v-for="cache in caches" :key="cache.name" class="cache-row">
-              <div class="svc-info">
-                <span class="svc-name">{{ cache.name }}</span>
-                <span class="svc-desc">{{ cache.desc }}</span>
-              </div>
-              <div class="flex flex-items-center gap-8px">
-                <span class="text-12px text-[--el-text-color-secondary]">{{ cache.size }}</span>
-                <el-button text size="small" type="primary">{{ $t("views.admin.settings.cache.clear") }}</el-button>
-              </div>
+        <section v-else-if="activeTab === 'cache'" class="panel">
+          <div class="panel-head">
+            <div>
+              <h2>Redis 热点缓存</h2>
+              <p class="panel-tip">
+                仅展示本应用前缀 <code>upcat:</code> 的键；清理动作不会影响同一实例上的其他业务。
+              </p>
+            </div>
+            <div class="panel-actions">
+              <el-button size="small" :loading="cacheLoading" @click="loadCache">刷新</el-button>
+              <el-button
+                size="small"
+                type="danger"
+                plain
+                :disabled="!cache || !cache.items.length"
+                @click="purge('upcat:*', '全部缓存')"
+              >
+                清空全部缓存
+              </el-button>
             </div>
           </div>
-        </template>
+
+          <el-alert
+            v-if="cache && !cache.cache_available"
+            type="info"
+            show-icon
+            :closable="false"
+            title="缓存未启用"
+            description="未配置 REDIS_URL 或连接失败，业务已自动降级为直连数据库，功能不受影响。"
+          />
+
+          <div v-loading="cacheLoading" class="cache-body">
+            <div class="cache-groups">
+              <div v-for="group in cache?.groups ?? []" :key="group.group" class="group-card">
+                <div class="group-info">
+                  <span class="group-name">upcat:{{ group.group }}:*</span>
+                  <span class="group-meta">{{ group.count }} 个键 · {{ formatBytes(group.bytes) }}</span>
+                </div>
+                <el-button link type="danger" size="small" @click="purge(`upcat:${group.group}:*`, group.group)">
+                  清理
+                </el-button>
+              </div>
+              <p v-if="!cache?.groups?.length" class="empty-text">当前没有缓存键（访问大盘或职位广场后会生成）。</p>
+            </div>
+
+            <el-table v-if="cache?.items?.length" :data="cache.items" size="small" stripe>
+              <el-table-column prop="key" label="键" min-width="260" />
+              <el-table-column label="剩余 TTL" width="110">
+                <template #default="{ row }">{{ row.ttl < 0 ? "永久" : `${row.ttl}s` }}</template>
+              </el-table-column>
+              <el-table-column label="体积" width="100">
+                <template #default="{ row }">{{ formatBytes(row.bytes) }}</template>
+              </el-table-column>
+            </el-table>
+            <p v-if="cache?.items?.length" class="cache-total">
+              合计 {{ cache.items.length }} 个键 · {{ formatBytes(cache.total_bytes) }}
+            </p>
+          </div>
+        </section>
 
         <!-- 系统信息 -->
-        <template v-if="activeTab === 'info'">
-          <h2>{{ $t("views.admin.settings.info.title") }}</h2>
-          <p class="card-tip">{{ $t("views.admin.settings.info.tip") }}</p>
-          <div class="info-grid">
-            <article v-for="info in systemInfo" :key="info.label" class="info-card">
-              <span class="info-label">{{ info.label }}</span>
-              <span class="info-value">{{ info.value }}</span>
+        <section v-else class="panel">
+          <div class="panel-head">
+            <div>
+              <h2>系统信息</h2>
+              <p class="panel-tip">版本、依赖与运行时状态，全部取自后端实时查询。</p>
+            </div>
+            <el-button size="small" :loading="infoLoading" @click="loadInfo">刷新</el-button>
+          </div>
+
+          <div v-loading="infoLoading" class="info-grid">
+            <article v-for="item in infoItems" :key="item.label" class="info-card">
+              <span class="info-label">{{ item.label }}</span>
+              <span class="info-value" :class="{ mono: item.mono }">{{ item.value }}</span>
             </article>
           </div>
-        </template>
+        </section>
       </div>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, computed } from "vue";
+import { computed, onMounted, ref } from "vue";
+import { ElMessage, ElMessageBox } from "element-plus";
 import { Refresh } from "@element-plus/icons-vue";
-import { useI18n } from "vue-i18n";
+import {
+  opsApi,
+  type AdminHealth,
+  type CacheKeysResponse,
+  type ProbeItem,
+  type SystemInfo
+} from "@/api/admin/ops.ts";
 
-const { t } = useI18n();
+interface TabItem {
+  key: "service" | "cache" | "info";
+  title: string;
+  desc: string;
+}
 
-const tabs = computed(() => [
-  { key: "service", title: t("views.admin.settings.service.title"), desc: t("views.admin.settings.service.desc") },
-  { key: "cache", title: t("views.admin.settings.cache.title"), desc: t("views.admin.settings.cache.desc") },
-  { key: "info", title: t("views.admin.settings.info.title"), desc: t("views.admin.settings.info.desc") }
-]);
+const tabs: TabItem[] = [
+  { key: "service", title: "服务状态", desc: "各依赖健康与延迟" },
+  { key: "cache", title: "缓存管理", desc: "热点键与清理" },
+  { key: "info", title: "系统信息", desc: "版本与运行时" }
+];
 
-const activeTab = ref("service");
+const activeTab = ref<TabItem["key"]>("service");
+const loading = ref(false);
+const healthLoading = ref(false);
+const cacheLoading = ref(false);
+const infoLoading = ref(false);
 
-const services = ref([
-  { name: "任务队列 (agent_queue)", desc: "智能体任务调度队列", status: "ok" },
-  { name: "Redis 缓存服务", desc: "会话/验证码/限流缓存", status: "ok" },
-  { name: "向量库引擎 (weaviate / milvus)", desc: "知识库向量检索", status: "loading" },
-  { name: "关系数据库 (PostgreSQL)", desc: "核心业务数据", status: "ok" },
-  { name: "对象存储 (阿里云 OSS)", desc: "文档/图片存储", status: "ok" }
-]);
+const health = ref<AdminHealth | null>(null);
+const cache = ref<CacheKeysResponse | null>(null);
+const info = ref<SystemInfo | null>(null);
 
-const jvmStats = computed(() => [
-  { label: t("views.admin.settings.service.jvmUsed"), value: "256 MB" },
-  { label: t("views.admin.settings.service.jvmFree"), value: "128 MB" },
-  { label: t("views.admin.settings.service.jvmTotal"), value: "384 MB" },
-  { label: t("views.admin.settings.service.users"), value: "28" },
-  { label: t("views.admin.settings.service.storage"), value: "1.2 GB" }
-]);
+const probes = computed<ProbeItem[]>(() => health.value?.probes ?? []);
 
-const caches = ref([
-  { name: "会话缓存", desc: "用户登录态", size: "12 条" },
-  { name: "验证码缓存", desc: "图形验证码", size: "3 条" },
-  { name: "字典缓存", desc: "全局字典", size: "48 条" },
-  { name: "知识库缓存", desc: "文档元数据", size: "101 条" },
-  { name: "限流缓存", desc: "API 限流计数", size: "0 条" }
-]);
+const probeLabel = (name: string): string =>
+  ({
+    rust_api: "Rust API",
+    postgresql: "PostgreSQL",
+    redis: "Redis",
+    embedding: "向量服务（Embedding）",
+    ai_service: "AI 服务（Python）",
+    ai_engine: "模型上游（DeepSeek）"
+  })[name] ?? name;
 
-const systemInfo = computed(() => [
-  { label: t("views.admin.settings.info.version"), value: "v1.0.0" },
-  { label: t("views.admin.settings.info.env"), value: "development" },
-  { label: t("views.admin.settings.info.rust"), value: "1.82.0" },
-  { label: t("views.admin.settings.info.db"), value: "PostgreSQL 16" },
-  { label: t("views.admin.settings.info.demoAccounts"), value: "student / teacher / admin" },
-  { label: t("views.admin.settings.info.demoPassword"), value: "abc123456" }
-]);
+const probeText = (status: string): string =>
+  ({ ok: "正常", degraded: "降级", down: "异常", disabled: "未启用" })[status] ?? status;
 
-const refresh = () => { services.value = [...services.value]; };
+const probeTagType = (status: string): "success" | "warning" | "danger" | "info" =>
+  status === "ok" ? "success" : status === "down" ? "danger" : status === "degraded" ? "warning" : "info";
+
+const formatTime = (value: string | null): string => {
+  if (!value) return "—";
+  return value.replace("T", " ").slice(0, 19);
+};
+
+const formatBytes = (bytes: number): string => {
+  if (!bytes) return "0 B";
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / 1024 / 1024).toFixed(2)} MB`;
+};
+
+const formatUptime = (seconds: number): string => {
+  if (seconds < 60) return `${seconds} 秒`;
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes} 分 ${seconds % 60} 秒`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours} 小时 ${minutes % 60} 分`;
+  return `${Math.floor(hours / 24)} 天 ${hours % 24} 小时`;
+};
+
+const infoItems = computed(() => {
+  const data = info.value;
+  if (!data) return [];
+  return [
+    { label: "服务", value: data.service, mono: true },
+    { label: "版本", value: `v${data.version}`, mono: true },
+    { label: "环境", value: data.env, mono: true },
+    { label: "运行时长", value: formatUptime(data.uptime_seconds), mono: false },
+    { label: "启动时间", value: formatTime(data.started_at), mono: false },
+    { label: "进程 ID", value: String(data.pid), mono: true },
+    { label: "PostgreSQL", value: data.database_version ?? "未连接", mono: true },
+    { label: "Redis", value: data.redis_version ?? (data.cache_enabled ? "已配置" : "未启用"), mono: true },
+    { label: "缓存 TTL", value: data.cache_enabled ? `${data.cache_ttl_seconds}s` : "未启用", mono: false },
+    { label: "实时连接", value: `${data.ws_subscribers} 个 WebSocket`, mono: false },
+    { label: "AI 引擎", value: data.ai_configured ? "已配置" : "未配置（走关键词兜底）", mono: false },
+    { label: "Embedding 模型", value: data.ai_embedding_model || "—", mono: true },
+    { label: "Chat 模型", value: data.ai_chat_model || "—", mono: true },
+    { label: "入库 Worker", value: data.ingestion_worker_enabled ? "已启动" : "未启动", mono: false }
+  ];
+});
+
+const loadHealth = async (): Promise<void> => {
+  healthLoading.value = true;
+  try {
+    health.value = await opsApi.health();
+  } finally {
+    healthLoading.value = false;
+  }
+};
+
+const loadCache = async (): Promise<void> => {
+  cacheLoading.value = true;
+  try {
+    cache.value = await opsApi.cacheKeys({ pattern: "upcat:*", limit: 200 });
+  } finally {
+    cacheLoading.value = false;
+  }
+};
+
+const loadInfo = async (): Promise<void> => {
+  infoLoading.value = true;
+  try {
+    info.value = await opsApi.systemInfo();
+  } finally {
+    infoLoading.value = false;
+  }
+};
+
+const refreshAll = async (): Promise<void> => {
+  loading.value = true;
+  try {
+    await Promise.all([loadHealth(), loadCache(), loadInfo()]);
+  } finally {
+    loading.value = false;
+  }
+};
+
+const purge = async (pattern: string, label: string): Promise<void> => {
+  try {
+    await ElMessageBox.confirm(
+      `将清理 ${label}（${pattern}），业务会自动回源数据库重建，确定继续？`,
+      "清理缓存",
+      { type: "warning", confirmButtonText: "清理", cancelButtonText: "取消" }
+    );
+  } catch {
+    return;
+  }
+  const result = await opsApi.purgeCache(pattern);
+  ElMessage.success(`已清理 ${result.deleted} 个键`);
+  await loadCache();
+};
+
+onMounted(async () => {
+  await refreshAll();
+});
 </script>
 
 <style lang="scss" scoped>
-.settings-page { color: var(--el-text-color-primary); }
-
-.board-head { margin-bottom: 16px; }
-.board-head h1 { margin: 0; font-size: 22px; font-weight: 600; letter-spacing: -0.02em; }
-.board-sub { margin: 6px 0 0; font-size: 13px; color: var(--el-text-color-secondary); }
-
-.settings-layout {
-  display: grid;
-  grid-template-columns: 220px 1fr;
-  gap: 16px;
-}
-
-.sub-menu { display: flex; flex-direction: column; gap: 6px; }
-.sub-tab {
-  display: flex; flex-direction: column; gap: 2px;
-  padding: 12px 14px; border: 1px solid color-mix(in srgb, var(--el-border-color) 80%, transparent);
-  border-radius: 12px; background: color-mix(in srgb, var(--el-bg-color) 88%, transparent);
-  color: var(--el-text-color-regular); font: inherit; text-align: left; cursor: pointer;
-  transition: all 0.18s ease;
-}
-.sub-tab:hover { color: var(--el-color-primary); border-color: color-mix(in srgb, var(--el-color-primary) 40%, transparent); }
-.sub-tab.active {
-  background: color-mix(in srgb, var(--el-color-primary) 16%, var(--el-bg-color));
-  color: var(--el-color-primary); border-color: color-mix(in srgb, var(--el-color-primary) 40%, transparent);
-}
-.sub-tab-title { font-size: 14px; font-weight: 600; }
-.sub-tab-desc { font-size: 12px; opacity: 0.7; }
-
-.sub-content {
-  padding: 18px 20px;
-  background: color-mix(in srgb, var(--el-bg-color) 88%, transparent);
-  border: 1px solid color-mix(in srgb, var(--el-border-color) 80%, transparent);
-  border-radius: 16px;
-  min-height: 400px;
-}
-.card-head-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.sub-content h2 { margin: 0 0 4px; font-size: 16px; font-weight: 600; }
-.card-tip { margin: 0 0 14px; font-size: 12px; color: var(--el-text-color-secondary); }
-
-.service-list, .cache-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px; }
-.service-row, .cache-row {
-  display: flex; align-items: center; justify-content: space-between; gap: 8px;
-  padding: 10px 14px; border-radius: 10px;
-  background: color-mix(in srgb, var(--el-bg-color-page) 60%, transparent);
-}
-.svc-info { display: flex; flex-direction: column; gap: 2px; }
-.svc-name { font-size: 13px; font-weight: 500; }
-.svc-desc { font-size: 12px; color: var(--el-text-color-secondary); }
-
-.stat-cards { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; }
-.mini-card {
-  display: flex; flex-direction: column; gap: 4px; padding: 12px;
-  border-radius: 10px; background: color-mix(in srgb, var(--el-bg-color-page) 60%, transparent);
-}
-.mini-label { font-size: 12px; color: var(--el-text-color-secondary); }
-.mini-value { font-size: 18px; font-weight: 700; color: var(--el-color-primary); }
-
-.info-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
-.info-card {
-  display: flex; flex-direction: column; gap: 4px; padding: 12px 14px;
-  border-radius: 10px; background: color-mix(in srgb, var(--el-bg-color-page) 60%, transparent);
-}
+.admin-page { display: flex; flex-direction: column; gap: 12px; }
+.page-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; h1 { margin: 0; font-size: 22px; font-weight: 700; color: var(--el-text-color-primary); } .page-sub { margin: 4px 0 0; font-size: 13px; color: var(--el-text-color-secondary); } }
+.settings-layout { display: grid; grid-template-columns: 220px 1fr; gap: 12px; align-items: start; }
+.sub-menu { display: flex; flex-direction: column; gap: 6px; padding: 10px; background: var(--el-bg-color); border: 1px solid var(--el-border-color-light); border-radius: 14px; }
+.sub-tab { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; text-align: left; background: transparent; border: 1px solid transparent; border-radius: 10px; cursor: pointer; transition: background 0.15s, border-color 0.15s; &:hover { background: var(--el-fill-color-light); } &.active { background: var(--el-color-primary-light-9); border-color: var(--el-color-primary-light-7); } }
+.sub-tab-title { font-size: 14px; font-weight: 600; color: var(--el-text-color-primary); }
+.sub-tab-desc { font-size: 12px; color: var(--el-text-color-secondary); }
+.sub-content { min-width: 0; }
+.panel { display: flex; flex-direction: column; gap: 14px; padding: 16px; background: var(--el-bg-color); border: 1px solid var(--el-border-color-light); border-radius: 16px; }
+.panel-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; h2 { margin: 0; font-size: 16px; font-weight: 700; color: var(--el-text-color-primary); } }
+.panel-tip { margin: 6px 0 0; font-size: 12px; line-height: 1.6; color: var(--el-text-color-secondary); code { padding: 1px 4px; background: var(--el-fill-color); border-radius: 4px; } }
+.panel-actions { display: flex; gap: 8px; }
+.probe-list { display: flex; flex-direction: column; gap: 8px; }
+.probe-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; background: var(--el-fill-color-lighter); border-radius: 12px; }
+.probe-info { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.probe-name { font-size: 13px; font-weight: 600; color: var(--el-text-color-primary); }
+.probe-detail { font-size: 12px; color: var(--el-text-color-secondary); }
+.probe-status { display: flex; align-items: center; gap: 10px; flex: none; }
+.probe-latency { font-size: 12px; color: var(--el-text-color-secondary); font-variant-numeric: tabular-nums; }
+.checked-at { margin: 0; font-size: 12px; color: var(--el-text-color-secondary); }
+.empty-text { margin: 8px 2px; font-size: 12px; color: var(--el-text-color-secondary); }
+.cache-body { display: flex; flex-direction: column; gap: 12px; }
+.cache-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
+.group-card { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 14px; background: var(--el-fill-color-lighter); border-radius: 12px; }
+.group-info { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.group-name { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; color: var(--el-color-primary); }
+.group-meta { font-size: 12px; color: var(--el-text-color-secondary); }
+.cache-total { margin: 0; font-size: 12px; color: var(--el-text-color-secondary); }
+.info-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
+.info-card { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; background: var(--el-fill-color-lighter); border-radius: 12px; }
 .info-label { font-size: 12px; color: var(--el-text-color-secondary); }
-.info-value { font-size: 14px; font-weight: 500; }
-
-@media (max-width: 960px) {
-  .settings-layout { grid-template-columns: 1fr; }
-  .stat-cards { grid-template-columns: repeat(2, 1fr); }
-  .info-grid { grid-template-columns: 1fr; }
-}
+.info-value { font-size: 14px; font-weight: 600; color: var(--el-text-color-primary); word-break: break-all; &.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; } }
 </style>

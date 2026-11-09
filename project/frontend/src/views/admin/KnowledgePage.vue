@@ -206,6 +206,18 @@
             {{ $t("views.admin.knowledgeManage.vector.model") }}：{{ stats.embedding_model }}
           </p>
           <p v-else class="card-meta warn">{{ $t("views.admin.knowledgeManage.vector.noKey") }}</p>
+          <el-button
+            v-if="stats.embedding_model"
+            class="backfill-btn"
+            size="small"
+            :loading="backfilling"
+            @click="runBackfill"
+          >
+            {{ $t("views.admin.knowledgeManage.vector.backfill") }}
+          </el-button>
+          <p v-if="stats.embedding_model" class="card-tip">
+            {{ $t("views.admin.knowledgeManage.vector.backfillTip") }}
+          </p>
         </div>
 
         <div class="side-card">
@@ -445,6 +457,7 @@ const stats = ref<KnowledgeStats>({
 
 const documents = ref<KnowledgeDocument[]>([]);
 const loading = ref(false);
+const backfilling = ref(false);
 const page = ref(1);
 const pageSize = ref(10);
 const total = ref(0);
@@ -737,6 +750,25 @@ const onCommand = (command: string | number | object, row: KnowledgeDocument): v
   if (action === "edit") openEdit(row);
   else if (action === "reprocess") void doReprocess(row);
   else if (action === "delete") void doDelete(row);
+};
+
+/** 补向量：只给存量片段写 embedding，不重切分、不改文档状态 */
+const runBackfill = async (): Promise<void> => {
+  backfilling.value = true;
+  try {
+    const result = await knowledgeApi.backfillEmbeddings();
+    ElMessage.success(
+      t("views.admin.knowledgeManage.vector.backfillDone", {
+        n: result.embedded,
+        left: result.remaining
+      })
+    );
+    await Promise.all([loadStats(), loadDocs()]);
+  } catch {
+    ElMessage.error(t("views.admin.knowledgeManage.vector.backfillFailed"));
+  } finally {
+    backfilling.value = false;
+  }
 };
 
 const runSearch = async (): Promise<void> => {

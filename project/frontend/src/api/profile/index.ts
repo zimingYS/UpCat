@@ -19,6 +19,13 @@ export interface UserProfile {
   college: string | null;
   major: string | null;
   grade: string | null;
+  email: string | null;
+  phone: string | null;
+  gender: string | null;
+  age: number | null;
+  bio: string | null;
+  /** 注册时间（RFC3339），个人中心「账户概览」用 */
+  created_at: string | null;
   roles: string[];
 }
 
@@ -63,9 +70,16 @@ export const getProfileApi = (): Promise<UserProfile> => {
   return request<UserProfile>({ url: "/me", method: "get" });
 };
 
-/** 更新用户资料（后端 PATCH /me 未实现，当前显式 404；保留契约路径待对接） */
-export const updateProfileApi = (data: Partial<Pick<UserProfile, "display_name">>): Promise<void> => {
-  return request<void>({ url: "/me", method: "patch", data });
+/** 更新用户资料（PATCH /me；字段缺省 = 不修改，空串 = 清空） */
+export const updateProfileApi = (
+  data: Partial<Pick<UserProfile, "display_name" | "email" | "phone" | "gender" | "age" | "bio">>
+): Promise<{ email: string | null; phone: string | null; gender: string | null; age: number | null; bio: string | null }> => {
+  return request({ url: "/me", method: "patch", data });
+};
+
+/** 修改密码（POST /me/password） */
+export const changePasswordApi = (oldPassword: string, newPassword: string): Promise<void> => {
+  return request({ url: "/me/password", method: "post", data: { old_password: oldPassword, new_password: newPassword } });
 };
 
 
@@ -109,12 +123,38 @@ export const getMyTicketsApi = async (): Promise<MyTicket[]> => {
   }));
 };
 
-/** 获取 AI 对话历史会话列表（后端未实现，保留原端点） */
-export const getChatHistoryApi = (): Promise<ChatSession[]> => {
-  return request<ChatSession[]>({ url: "/profile/chats", method: "get" });
+/** 我的收藏（GET /me/study-targets，kind='favorite' 的院校） */
+export interface MyFavorite {
+  id: string;
+  name: string;
+  favorited_at: string;
+}
+
+/** 获取 AI 对话历史会话列表（GET /ai/sessions） */
+export const getChatHistoryApi = async (): Promise<ChatSession[]> => {
+  const res = await request<{ list: Array<{ id: string; title: string; message_count: number; updated_at: string }> }>({
+    url: "/ai/sessions",
+    method: "get"
+  });
+  return (res.list ?? []).map((item) => ({
+    id: item.id,
+    title: item.title,
+    message_count: item.message_count,
+    last_time: item.updated_at
+  }));
 };
 
-/** 获取回答反馈记录（后端未实现，保留原端点） */
-export const getFeedbackListApi = (): Promise<FeedbackItem[]> => {
-  return request<FeedbackItem[]>({ url: "/profile/feedbacks", method: "get" });
+/** 获取回答反馈记录（GET /me/feedbacks，粒度到消息） */
+export const getFeedbackListApi = async (): Promise<FeedbackItem[]> => {
+  const res = await request<{ items: Array<{ message_id: string; session_title: string | null; rating: string; remark: string; content_preview: string | null; created_at: string }> }>({
+    url: "/me/feedbacks",
+    method: "get"
+  });
+  return (res.items ?? []).map((item) => ({
+    id: item.message_id,
+    question: item.session_title ? `【${item.session_title}】${item.content_preview ?? ""}` : (item.content_preview ?? ""),
+    rating: item.rating,
+    remark: item.remark,
+    time: item.created_at
+  }));
 };

@@ -3,6 +3,7 @@
 //! 分层约束：业务规则委托 `domain::knowledge`；本层只做授权/范围隔离、取数、事务结果映射，
 //! 不依赖 `sqlx`/`reqwest`/`axum`，也不返回 SQLx 实体。
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use chrono::{Datelike, NaiveDate, Utc};
@@ -11,10 +12,10 @@ use uuid::Uuid;
 use crate::domain::knowledge::{
     ChunkConfig, DocumentFields, DocumentFilter, DocumentRecord, DocumentScope, DocumentStats,
     DocumentStatus, FileCheckError, JobRecord, JobStatus, KnowledgeRuleError, ProcessingStatus,
-    PublishStatus, RetrievalMode, RetrievalOutcome, RetrievalQuery, can_archive,
+    PublishStatus, RetrievalHit, RetrievalMode, RetrievalOutcome, RetrievalQuery, can_archive,
     can_manage_document_scope,
     can_publish, can_reprocess, detect_article_no, display_status, inspect_file, is_knowledge_admin,
-    normalize_category, validate_document_fields,
+    normalize_category, validate_document_fields, PROCESSING_DIMENSIONS,
 };
 use crate::domain::ports::{
     AuditEntry, AuditRepo, CreatedDocument, DocumentHasher, DocumentMetadataUpdate, DocumentStorage,
@@ -23,6 +24,20 @@ use crate::domain::ports::{
 };
 use crate::domain::user::{CurrentUser, Role};
 use crate::error::{AppError, ErrorCode};
+
+/// 向量回填结果（管理端一次性操作，不落任务表）。
+pub struct BackfillOutcome {
+    /// 本轮扫到的待补片段总数
+    pub scanned: i64,
+    /// 成功写入向量
+    pub embedded: i64,
+    /// 失败条数（维度不符 / 单条写库失败 / 上游中断的剩余部分）
+    pub failed: i64,
+    /// 仍缺向量的片段数（`> 0` 说明还有遗留，可再点一次）
+    pub remaining: i64,
+    pub model: String,
+    pub dimensions: usize,
+}
 
 /// 上传输入（身份与学校范围由用例从 `CurrentUser`/授权校验决定）。
 pub struct UploadInput {
@@ -568,14 +583,133 @@ impl KnowledgeService {
         self.documents.stats().await.map_err(map_repo_error)
     }
 
-    /// 检索测试：配置了 Embedding 走向量检索，否则关键词兜底。
+    /// 检索测试（管理端）：配置了 Embedding 走向量检索，否则关键词兜底。
     pub async fn search(
         &self,
         query: RetrievalQuery,
         actor: &CurrentUser,
     ) -> Result<RetrievalOutcome, AppError> {
         require_admin(actor)?;
+        self.retrieve(query).await
+    }
 
+    /// 内网检索（AI 服务回调）：**不做角色校验**，调用方必须是 `/internal/tools/rag`
+    /// 这条已用服务令牌鉴权的路由；只允许检索已发布语料，避免把草稿喂给模型。
+    pub async fn search_internal(
+        &self,
+        query: RetrievalQuery,
+    ) -> Result<RetrievalOutcome, AppError> {
+        self.retrieve(RetrievalQuery {
+            include_unpublished: false,
+            ..query
+        })
+        .await
+    }
+
+    /// 回填向量（管理端）：只给「没有向量的活跃片段」补 `embedding` 三列，
+    /// **不重新切分、不改文档状态**，因此可以对已发布语料安全执行。
+    ///
+    /// 为什么需要它：`POST /admin/documents/{id}/reprocess` 要求先归档已发布文档——
+    /// 只是想把新配的 Embedding 模型作用到存量语料，不该让线上文档先下线。
+    ///
+    /// 幂等：跑完仍无向量的片段才留在结果里，重复调用不会重复计费。
+    pub async fn backfill_embeddings(
+        &self,
+        actor: &CurrentUser,
+    ) -> Result<BackfillOutcome, AppError> {
+        require_admin(actor)?;
+
+        let model = self.embedding.model_id().trim().to_string();
+        if model.is_empty() {
+            return Err(AppError::business_rule_violation(
+                "未配置 Embedding 模型（AI_BASE_URL / AI_API_KEY / AI_EMBEDDING_MODEL），无法回填向量",
+            ));
+        }
+        let dimensions = self.embedding.dimensions();
+        if dimensions != PROCESSING_DIMENSIONS {
+            return Err(AppError::business_rule_violation(format!(
+                "Embedding 维度 {dimensions} 与向量列 {PROCESSING_DIMENSIONS} 不一致，请调整 AI_EMBEDDING_DIMENSIONS"
+            )));
+        }
+
+        // 每轮取一批；`embed()` 内部还会按 `AI_EMBEDDING_BATCH_SIZE` 再分批。
+        const ROUND: i64 = 32;
+        // 硬上限：异常情况下（例如上游一直返回空向量）也不会无限循环。
+        const MAX_ROUNDS: usize = 200;
+
+        let mut scanned = 0i64;
+        let mut embedded = 0i64;
+        let mut failed = 0i64;
+
+        for _ in 0..MAX_ROUNDS {
+            let pending = self
+                .documents
+                .list_chunks_missing_embedding(ROUND)
+                .await
+                .map_err(map_repo_error)?;
+            if pending.is_empty() {
+                break;
+            }
+            scanned += pending.len() as i64;
+
+            let texts: Vec<String> = pending.iter().map(|item| item.content.clone()).collect();
+            let vectors = match self.embedding.embed(&texts).await {
+                Ok(vectors) if vectors.len() == pending.len() => vectors,
+                Ok(vectors) => {
+                    tracing::warn!(
+                        want = pending.len(),
+                        got = vectors.len(),
+                        "Embedding 返回条数与片段数不一致，终止回填"
+                    );
+                    failed += pending.len() as i64;
+                    break;
+                }
+                Err(err) => {
+                    // 上游故障（401/429/超时）不必继续打：直接停下，让调用方看到真实错误。
+                    tracing::warn!(error = ?err, "Embedding 调用失败，终止回填");
+                    failed += pending.len() as i64;
+                    break;
+                }
+            };
+
+            for (item, vector) in pending.iter().zip(vectors.iter()) {
+                if vector.len() != dimensions {
+                    failed += 1;
+                    continue;
+                }
+                match self
+                    .documents
+                    .set_chunk_embedding(item.chunk_id, vector, &model, dimensions as i32)
+                    .await
+                {
+                    Ok(()) => embedded += 1,
+                    Err(err) => {
+                        tracing::warn!(error = ?err, chunk = %item.chunk_id, "单条向量回填失败");
+                        failed += 1;
+                    }
+                }
+            }
+        }
+
+        // 剩余量：再查一次（上限 1000，超过则只是下界）；用于前端提示"是否还要再点一次"。
+        let remaining = self
+            .documents
+            .list_chunks_missing_embedding(1000)
+            .await
+            .map_err(map_repo_error)?
+            .len() as i64;
+
+        Ok(BackfillOutcome {
+            scanned,
+            embedded,
+            failed,
+            remaining,
+            model,
+            dimensions,
+        })
+    }
+
+    async fn retrieve(&self, query: RetrievalQuery) -> Result<RetrievalOutcome, AppError> {
         let text = query.text.trim().to_string();
         if text.is_empty() {
             return Err(AppError::validation("检索内容不能为空"));
@@ -590,37 +724,70 @@ impl KnowledgeService {
             .map_err(map_repo_error)?
             > 0;
 
-        let (query_vec, mode) = if vector_ready && !self.embedding.model_id().trim().is_empty() {
-            // BGE 系列查询侧需要"为这个句子生成表示…"前缀，漏了精度会明显下降。
-            let prefixed = format!("为这个句子生成表示以用于检索相关文章：{text}");
-            match self.embedding.embed(&[prefixed]).await {
-                Ok(mut vectors) if !vectors.is_empty() => {
-                    (vectors.pop(), RetrievalMode::Vector)
-                }
-                Ok(_) => (None, RetrievalMode::Keyword),
-                Err(err) => {
-                    tracing::warn!(error = ?err, "查询向量化失败，降级为关键词检索");
-                    (None, RetrievalMode::Keyword)
-                }
-            }
-        } else {
-            (None, RetrievalMode::Keyword)
-        };
-
-        let filter = RetrievalFilter {
-            query_vec,
+        let base = RetrievalFilter {
+            query_vec: None,
             keyword: Some(text.clone()),
             keywords: keyword_windows(&text),
             categories: query.categories,
             include_unpublished: query.include_unpublished,
-            limit,
+            // 两路各自多取一倍，给融合留出余量
+            limit: limit * 2,
         };
 
-        let hits = self
-            .documents
-            .search_chunks(&filter)
-            .await
-            .map_err(map_repo_error)?;
+        let query_vec = if vector_ready && !self.embedding.model_id().trim().is_empty() {
+            // bge-m3 是「无需指令」的模型，加了中文指令前缀反而会拉低相似度；
+            // 只有 bge-large-zh / small-zh 这类才需要 query instruction。
+            let model = self.embedding.model_id().to_ascii_lowercase();
+            let input = if model.contains("bge-m3") {
+                text.clone()
+            } else {
+                format!("为这个句子生成表示以用于检索相关文章：{text}")
+            };
+            match self.embedding.embed(&[input]).await {
+                Ok(mut vectors) if !vectors.is_empty() => vectors.pop(),
+                Ok(_) => None,
+                Err(err) => {
+                    tracing::warn!(error = ?err, "查询向量化失败，降级为关键词检索");
+                    None
+                }
+            }
+        } else {
+            None
+        };
+
+        // 配置了 Embedding 时**两路并行召回再融合**：纯向量会丢掉「熄灯」「三方协议」
+        // 这类精确词命中（小语料下尤其明显），纯关键词又召不回同义表述。
+        let (hits, mode) = match query_vec {
+            Some(vector) => {
+                let vector_hits = self
+                    .documents
+                    .search_chunks(&RetrievalFilter {
+                        query_vec: Some(vector),
+                        ..base.clone()
+                    })
+                    .await
+                    .map_err(map_repo_error)?;
+                let keyword_hits = self
+                    .documents
+                    .search_chunks(&base)
+                    .await
+                    .map_err(map_repo_error)?;
+                (
+                    fuse_rrf(vector_hits, keyword_hits, limit as usize),
+                    RetrievalMode::Hybrid,
+                )
+            }
+            None => (
+                self.documents
+                    .search_chunks(&base)
+                    .await
+                    .map_err(map_repo_error)?,
+                RetrievalMode::Keyword,
+            ),
+        };
+
+        // 融合后两路各多取了一倍，这里统一裁到调用方要的条数。
+        let hits = hits.into_iter().take(limit as usize).collect();
 
         Ok(RetrievalOutcome {
             mode,
@@ -795,4 +962,93 @@ fn keyword_windows(text: &str) -> Vec<String> {
         .collect();
     windows.truncate(24);
     windows
+}
+
+/// RRF（Reciprocal Rank Fusion）融合两路召回结果。
+///
+/// 只用**排名**不用原始分：向量余弦与 trigram 相似度不同量纲，直接加权相加没有意义；
+/// 排名融合不需要调阈值，也不会因为某一路整体分数偏高而压死另一路。
+/// 同一条片段被两路同时命中时分数相加，自然排到前面。
+///
+/// 返回的 `score` 仍是**来源侧的原始分**（相似度 / trigram），便于排查；
+/// 因此 `mode = hybrid` 时列表顺序按 RRF，`score` 不保证单调递减。
+fn fuse_rrf(
+    vector_hits: Vec<RetrievalHit>,
+    keyword_hits: Vec<RetrievalHit>,
+    limit: usize,
+) -> Vec<RetrievalHit> {
+    /// RRF 的平滑常数，取论文默认值：越大越弱化头部差距。
+    const RRF_K: f32 = 60.0;
+
+    let mut scores: HashMap<Uuid, f32> = HashMap::new();
+    let mut by_id: HashMap<Uuid, RetrievalHit> = HashMap::new();
+
+    for (rank, hit) in vector_hits.iter().enumerate() {
+        *scores.entry(hit.chunk_id).or_insert(0.0) += 1.0 / (RRF_K + rank as f32 + 1.0);
+        by_id.entry(hit.chunk_id).or_insert_with(|| hit.clone());
+    }
+    for (rank, hit) in keyword_hits.into_iter().enumerate() {
+        *scores.entry(hit.chunk_id).or_insert(0.0) += 1.0 / (RRF_K + rank as f32 + 1.0);
+        match by_id.get(&hit.chunk_id) {
+            // 两路都有时保留原始分更高的那条，展示更贴近直觉
+            Some(existing) if existing.score >= hit.score => {}
+            _ => {
+                by_id.insert(hit.chunk_id, hit);
+            }
+        }
+    }
+
+    let mut ranked: Vec<(Uuid, f32)> = scores.into_iter().collect();
+    ranked.sort_by(|a, b| b.1.total_cmp(&a.1));
+    ranked
+        .into_iter()
+        .take(limit)
+        .filter_map(|(chunk_id, _)| by_id.remove(&chunk_id))
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn hit(id: u128, score: f32) -> RetrievalHit {
+        RetrievalHit {
+            chunk_id: Uuid::from_u128(id),
+            document_id: Uuid::from_u128(1),
+            document_title: format!("doc-{id}"),
+            category: "general".to_string(),
+            source_type: "upload".to_string(),
+            heading_path: None,
+            excerpt: "x".to_string(),
+            score,
+        }
+    }
+
+    #[test]
+    fn rrf_puts_two_way_hit_first() {
+        // 1 号两路都命中（排名各第 2），2 号只在向量里第 1，3 号只在关键词里第 1。
+        let vector = vec![hit(2, 0.62), hit(1, 0.41)];
+        let keyword = vec![hit(3, 0.55), hit(1, 0.13)];
+        let fused = fuse_rrf(vector, keyword, 3);
+        assert_eq!(fused.len(), 3, "三条都应保留");
+        assert_eq!(fused[0].chunk_id, Uuid::from_u128(1), "两路共同命中应排第一");
+    }
+
+    #[test]
+    fn rrf_deduplicates_and_respects_limit() {
+        let vector = vec![hit(7, 0.9), hit(8, 0.8)];
+        let keyword = vec![hit(7, 0.3)];
+        let fused = fuse_rrf(vector, keyword, 1);
+        assert_eq!(fused.len(), 1);
+        assert_eq!(fused[0].chunk_id, Uuid::from_u128(7));
+        // 两路都有时保留原始分更高的那条（0.9 来自向量侧）
+        assert!((fused[0].score - 0.9).abs() < f32::EPSILON);
+    }
+
+    #[test]
+    fn rrf_handles_empty_lists() {
+        assert!(fuse_rrf(Vec::new(), Vec::new(), 5).is_empty());
+        let only_keyword = fuse_rrf(Vec::new(), vec![hit(9, 0.2)], 5);
+        assert_eq!(only_keyword.len(), 1);
+    }
 }

@@ -50,6 +50,46 @@ pub struct UserListFilter {
     pub offset: i64,
 }
 
+/// 学生名单记录（管理端学生页用：账号字段 + 学生档案字段）。
+///
+/// 只读视图，不对应单张表：`users` 提供账号，`student_profiles` 提供学籍。
+#[derive(Debug, Clone)]
+pub struct StudentRecord {
+    pub user_id: Uuid,
+    pub username: String,
+    pub display_name: Option<String>,
+    pub student_no: Option<String>,
+    pub grade: Option<String>,
+    pub major: Option<String>,
+    pub college: Option<String>,
+    pub class_name: Option<String>,
+    pub gpa: Option<f64>,
+    pub school_name: Option<String>,
+    pub status: String,
+    pub created_at: DateTime<Utc>,
+}
+
+/// 学生名单查询过滤。
+#[derive(Debug, Clone, Default)]
+pub struct StudentFilter {
+    pub search: Option<String>,
+    pub grade: Option<String>,
+    pub status: Option<String>,
+    pub limit: i64,
+    pub offset: i64,
+}
+
+/// 学生汇总（页面顶部卡片用）。
+///
+/// 口径固定为「全站学生账号」，**不随筛选条件变化**，避免卡片数字与列表条数互相误导。
+#[derive(Debug, Clone, Default)]
+pub struct StudentSummary {
+    pub total: i64,
+    pub active: i64,
+    pub with_gpa: i64,
+    pub avg_gpa: f64,
+}
+
 /// 用户管理仓储端口。
 #[async_trait]
 pub trait UserManageRepo: Send + Sync {
@@ -59,6 +99,13 @@ pub trait UserManageRepo: Send + Sync {
     async fn update(&self, id: Uuid, cmd: &UpdateUserCmd) -> RepoResult<UserRecord>;
     async fn toggle_status(&self, id: Uuid) -> RepoResult<UserRecord>;
     async fn delete(&self, id: Uuid) -> RepoResult<()>;
+
+    // ---- 学生名单（只读视图，管理端学生页）----
+    async fn list_students(&self, filter: &StudentFilter) -> RepoResult<Vec<StudentRecord>>;
+    async fn count_students(&self, filter: &StudentFilter) -> RepoResult<i64>;
+    /// 学生档案中已填写的年级去重列表（年级筛选项，倒序）。
+    async fn student_grades(&self) -> RepoResult<Vec<String>>;
+    async fn student_summary(&self) -> RepoResult<StudentSummary>;
 }
 
 /// 将 RepoError 映射为用户可读的消息（供 application 层复用）。

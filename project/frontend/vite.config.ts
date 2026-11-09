@@ -38,7 +38,9 @@ export default defineConfig(({ mode }) => {
         // 保留 /api/v1 前缀原样转发到后端（后端路由即 /api/v1/*）
         [env.VITE_WEB_BASE_API || '/api/v1']: {
           target: env.VITE_SERVER || 'http://localhost:8080',
-          changeOrigin: true
+          changeOrigin: true,
+          // WebSocket 通知通道（/ws/notifications）需要代理升级头
+          ws: true
         }
       }
     }

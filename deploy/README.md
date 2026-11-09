@@ -8,8 +8,10 @@
 |---|---|
 | `deploy/Dockerfile.backend` | 后端多阶段镜像（builder 编译 release；runtime 仅二进制、非 root） |
 | `deploy/Dockerfile.frontend` | 前端多阶段镜像（build → `dist/`；serve 为非 root Nginx） |
+| `deploy/Dockerfile.ai` | Python AI 服务镜像（`project/ai-service`，FastAPI + LangGraph，非 root） |
 | `deploy/compose.yaml` | 全栈编排（开发/基础层），`include` 复用数据库沙箱 |
 | `deploy/compose.prod.yaml` | 生产覆盖层（固定镜像、非 root、只读 + tmpfs、不暴露 DB 端口） |
+| `deploy/.env.example` | AI 密钥与内网令牌样例（复制为 `deploy/.env`，已被 gitignore） |
 | `project/backend/.dockerignore` | 后端构建上下文治理（保留 `migrations/`） |
 | `project/frontend/.dockerignore` | 前端构建上下文治理 |
 | `project/frontend/nginx/default.conf` | 静态服务配置（SPA 回退 + `/api` 反代 + 缓存） |
@@ -157,3 +159,43 @@ docker compose -f compose.yaml up -d --build backend   # 重启时迁移自动�
 ## 本轮不做
 
 业务代码/路由改动；既有迁移改写；`project/docs/` 契约修改；新依赖引入/升级；CI/CD；K8s/云平台/TLS 网关；真实模型与学校系统容器化；种子数据；压测；任何伪造的构建/运行/健康检查结论。
+
+## AI 服务与密钥
+
+`compose.yaml` 多了第 5 个服务 `ai`（容器 `campuslife-ai`，Python FastAPI + LangGraph）：
+
+- **不映射宿主端口**，只在 `campuslife` 网络内可达；前端永远不直连它。
+- 调用链：`浏览器 → /api/v1/ai/chat/stream（Rust，鉴权/落库）→ ai:8000/internal/chat/stream → DeepSeek`。
+- 检索回调 Rust `POST /api/v1/internal/tools/rag`，带 `X-Internal-Token`；未配置 `INTERNAL_TOKEN` 时该接口 503。
+
+配置（`deploy/.env`，复制 `.env.example` 后填写）：
+
+```
+LLM_BASE_URL=https://api.deepseek.com/v1
+LLM_MODEL=deepseek-chat
+LLM_API_KEY=sk-...            # 未填时对话只回"引擎未配置"提示，其他功能不受影响
+
+# 向量化（Rust 侧直连，可与对话供应商不同）
+AI_BASE_URL=https://api.siliconflow.cn/v1
+AI_API_KEY=sk-...
+AI_EMBEDDING_MODEL=BAAI/bge-m3
+AI_EMBEDDING_DIMENSIONS=1024   # 必须与 document_chunks.embedding 列一致
+
+INTERNAL_TOKEN=<openssl rand -hex 16>
+```
+
+改完 `docker compose -f deploy/compose.yaml up -d ai backend` 即可生效（只重启这两个）。
+
+配好 `AI_*` 后，老语料不需要「先归档再重新入库」：打开 `/admin/knowledge` 点**补齐向量**，
+或直接调 `POST /api/v1/admin/documents/embeddings/backfill`。它只写 `embedding` 三列，
+不重切分、不改文档状态，幂等可重复执行（`remaining > 0` 时再点一次）。
+
+> 检索是**向量 + 关键词 RRF 融合**（`mode=hybrid`），不是纯向量：小语料下纯余弦会把
+> 「宿舍熄灯」召回成无关文档，融合后精确词与同义表述都能命中。
+
+自检：
+
+```bash
+docker exec campuslife-ai python -c "import urllib.request,json;print(json.load(urllib.request.urlopen('http://127.0.0.1:8000/health')))"
+docker compose -f deploy/compose.yaml logs --no-log-prefix ai | tail
+```

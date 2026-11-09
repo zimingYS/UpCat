@@ -21,6 +21,10 @@ pub struct AppConfig {
     pub max_document_size_mb: u64,
     pub max_image_size_mb: u64,
     pub cors_allowed_origins: Vec<String>,
+    /// Redis 连接串（空表示不启用热点缓存，业务直连数据库）。
+    pub redis_url: String,
+    /// 热点缓存 TTL（秒）。
+    pub cache_ttl_seconds: u64,
     /// 会话/令牌有效期（秒）。
     pub auth_token_ttl_seconds: u64,
     /// Argon2 内存代价（KiB）。
@@ -52,6 +56,13 @@ pub struct AppConfig {
     pub ai_request_timeout_seconds: u64,
     pub ai_max_retries: u32,
     pub ai_embedding_batch_size: usize,
+    // ---- Python AI 服务（对话 / SSE）----
+    /// AI 服务基础地址（空表示未部署；此时聊天接口直接回"引擎未配置"，不报 5xx）。
+    pub ai_service_url: String,
+    /// 内网互信令牌：Rust → Python 的 `X-Internal-Token`，Python → Rust 的 `/internal/tools/rag` 用同一个值。
+    pub internal_token: String,
+    /// 单轮对话最长等待（含模型生成时间）。
+    pub ai_service_timeout_seconds: u64,
     /// 是否随 API 启动进程内入库 Worker。
     pub ingestion_worker_enabled: bool,
     pub ingestion_worker_concurrency: usize,
@@ -82,6 +93,8 @@ impl fmt::Debug for AppConfig {
                 "database_connect_timeout_seconds",
                 &self.database_connect_timeout_seconds,
             )
+            .field("redis_url", &self.redis_url)
+            .field("cache_ttl_seconds", &self.cache_ttl_seconds)
             .field("storage_root", &self.storage_root)
             .field("max_document_size_mb", &self.max_document_size_mb)
             .field("max_image_size_mb", &self.max_image_size_mb)
@@ -109,6 +122,12 @@ impl fmt::Debug for AppConfig {
             )
             .field("ai_max_retries", &self.ai_max_retries)
             .field("ai_embedding_batch_size", &self.ai_embedding_batch_size)
+            .field("ai_service_url", &self.ai_service_url)
+            .field("internal_token", &"<redacted>")
+            .field(
+                "ai_service_timeout_seconds",
+                &self.ai_service_timeout_seconds,
+            )
             .field("ingestion_worker_enabled", &self.ingestion_worker_enabled)
             .field(
                 "ingestion_worker_concurrency",
@@ -160,7 +179,65 @@ const DEFAULT_CAPTCHA_LENGTH: usize = 4;
 const MIN_CAPTCHA_LENGTH: usize = 4;
 const MAX_CAPTCHA_LENGTH: usize = 6;
 
+/// 域名片段 → 供应商展示名，只用于审计日志与前端「聊天尾巴」。
+/// 未收录的网关回退成 host，绝不猜测成别家。
+const PROVIDER_HINTS: &[(&str, &str)] = &[
+    ("deepseek", "DeepSeek"),
+    ("siliconflow", "硅基流动"),
+    ("dashscope", "阿里云百炼"),
+    ("aliyuncs", "阿里云百炼"),
+    ("moonshot", "月之暗面"),
+    ("bigmodel", "智谱"),
+    ("zhipu", "智谱"),
+    ("volces", "火山方舟"),
+    ("volcengine", "火山方舟"),
+    ("openai", "OpenAI"),
+];
+
+/// 从 OpenAI 兼容地址推导供应商名（`https://api.deepseek.com/v1` → `DeepSeek`）。
+pub fn provider_label(base_url: &str) -> String {
+    let host = base_url
+        .split("://")
+        .last()
+        .unwrap_or(base_url)
+        .split('/')
+        .next()
+        .unwrap_or("")
+        .split(':')
+        .next()
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    if host.is_empty() {
+        return "未配置".to_string();
+    }
+    for (fragment, label) in PROVIDER_HINTS {
+        if host.contains(fragment) {
+            return (*label).to_string();
+        }
+    }
+    host
+}
+
 impl AppConfig {
+    /// AI 引擎是否已配置（地址与密钥同时具备才算可用）。
+    /// 只用于诊断与前端提示，不参与业务分支：未配置时检索走关键词兜底、
+    /// 报告走聚合模板，功能本身不降级为「不可用」。
+    pub fn ai_configured(&self) -> bool {
+        !self.ai_base_url.trim().is_empty() && !self.ai_api_key.trim().is_empty()
+    }
+
+    /// Python AI 服务是否已部署（只影响对话链路，不影响知识库入库）。
+    pub fn ai_service_configured(&self) -> bool {
+        !self.ai_service_url.trim().is_empty()
+    }
+
+    /// 向量化供应商展示名（前端「聊天尾巴」里标注检索由谁做）。
+    ///
+    /// 与对话供应商可能不同：对话走 Python → `LLM_BASE_URL`，向量走本服务 → `AI_BASE_URL`。
+    pub fn embedding_provider(&self) -> String {
+        provider_label(&self.ai_base_url)
+    }
+
     /// 从进程环境变量加载（先尝试 `.env` 兜底）。
     pub fn from_env() -> Result<Self, ConfigError> {
         let _ = dotenvy::dotenv();
@@ -219,6 +296,8 @@ impl AppConfig {
                 "DATABASE_CONNECT_TIMEOUT_SECONDS",
                 5u64,
             )?,
+            redis_url: optional(&get, "REDIS_URL", ""),
+            cache_ttl_seconds: parse_bounded(&get, "CACHE_TTL_SECONDS", 60u64, 5)?,
             storage_root: optional(&get, "STORAGE_ROOT", "./storage"),
             max_document_size_mb,
             max_image_size_mb: parse_number(&get, "MAX_IMAGE_SIZE_MB", 5u64)?,
@@ -282,6 +361,14 @@ impl AppConfig {
             )?,
             ai_max_retries: parse_ranged(&get, "AI_MAX_RETRIES", 2u32, 0, 5)?,
             ai_embedding_batch_size: parse_ranged(&get, "AI_EMBEDDING_BATCH_SIZE", 16usize, 1, 64)?,
+            ai_service_url: optional(&get, "AI_SERVICE_URL", ""),
+            internal_token: optional(&get, "INTERNAL_TOKEN", ""),
+            ai_service_timeout_seconds: parse_bounded(
+                &get,
+                "AI_SERVICE_TIMEOUT_SECONDS",
+                120u64,
+                5,
+            )?,
             ingestion_worker_enabled: parse_bool(&get, "INGESTION_WORKER_ENABLED", true)?,
             ingestion_worker_concurrency: parse_ranged(
                 &get,
@@ -428,6 +515,20 @@ mod tests {
     }
 
     const FAKE_URL: &str = "postgres://demo:demo@localhost:5432/demo";
+
+    #[test]
+    fn provider_label_maps_known_hosts_and_falls_back_to_host() {
+        assert_eq!(
+            provider_label("https://api.deepseek.com/v1"),
+            "DeepSeek"
+        );
+        assert_eq!(
+            provider_label("https://api.siliconflow.cn/v1"),
+            "硅基流动"
+        );
+        assert_eq!(provider_label("http://127.0.0.1:8000/v1"), "127.0.0.1");
+        assert_eq!(provider_label(""), "未配置");
+    }
 
     #[test]
     fn missing_database_url_reports_item_name() {

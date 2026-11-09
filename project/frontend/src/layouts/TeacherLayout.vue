@@ -12,6 +12,8 @@
         <span class="end-tag <sm:hidden">{{ $t("menu.teacher.role") }}</span>
       </div>
       <div class="flex flex-items-center gap-8px">
+        <!-- 个人通知：WebSocket 实时推送，未读角标 -->
+        <NotificationBell />
         <div class="flex flex-items-center h-40px p-y-2px p-x-12px bg-#F4F4F5 dark:bg-#141414 border-1px border-solid border-#E4E7ED dark:border-#4C4D4F rounded-20px">
           <ThemeColor></ThemeColor>
           <Language></Language>
@@ -78,12 +80,13 @@ import { useRouter, useRoute } from "vue-router";
 import { useI18n } from "vue-i18n";
 import {
   Fold, Expand,
-  HomeFilled, User, TrendCharts, OfficeBuilding, Document, Reading, ChatDotRound, Avatar, Aim, School
+  HomeFilled, User, TrendCharts, OfficeBuilding, Document, Reading, ChatDotRound, Avatar
 } from "@element-plus/icons-vue";
 import useGlobalStore from "@/stores/modules/global.ts";
 import useUserStore from "@/stores/modules/user.ts";
 import { LOGIN_URL } from "@/config/index.ts";
 import logo from "@/assets/images/logo/UpCat.jpg";
+import NotificationBell from "@/components/NotificationBell.vue";
 import avatar from "@/assets/images/logo/UpCat.jpg";
 import Dark from "@/layouts/components/Header/components/Dark.vue";
 import Language from "@/layouts/components/Header/components/Language.vue";
@@ -103,14 +106,14 @@ const menuGroups = computed(() => [
     label: "menu.teacher.side.work",
     items: [
       { path: "/teacher/board", title: "menu.teacher.side.board", icon: HomeFilled },
-      { path: "/teacher/students", title: "menu.teacher.side.students", icon: User }
+      { path: "/teacher/students", title: "menu.teacher.side.students", icon: User },
+      { path: "/teacher/reports", title: "menu.teacher.side.reports", icon: TrendCharts }
     ]
   },
   {
     label: "menu.teacher.side.service",
     items: [
       { path: "/teacher/jobs", title: "menu.teacher.side.jobs", icon: OfficeBuilding },
-      { path: "/teacher/schools", title: "menu.teacher.side.schools", icon: School },
       { path: "/teacher/resumes", title: "menu.teacher.side.resumes", icon: Document },
       { path: "/teacher/articles", title: "menu.teacher.side.articles", icon: Reading }
     ]
@@ -118,7 +121,6 @@ const menuGroups = computed(() => [
   {
     label: "menu.teacher.side.account",
     items: [
-      { path: "/teacher/destination", title: "menu.teacher.side.destination", icon: Aim },
       { path: "/teacher/chat", title: "menu.teacher.side.chat", icon: ChatDotRound },
       { path: "/teacher/profile", title: "menu.teacher.side.profile", icon: Avatar }
     ]

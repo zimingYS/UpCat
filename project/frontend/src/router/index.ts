@@ -31,6 +31,10 @@ const portalOf = (to: RouteLocationNormalized): Portal | undefined =>
 const canEnterPortal = (portal: Portal) => {
   const userStore = useUserStore()
   const roles = userStore.roles || []
+  // roles 为空（本地状态损坏/旧缓存）时放行，避免守卫在
+  // 「canEnterPortal 失败 → next(roleHome()) → 再次失败」间无限重定向导致页面假死；
+  // 真正的权限仍由后端接口兜底（requireAdmin 分支单独校验，不受影响）。
+  if (!roles.length) return true
   if (portal === 'admin') return userStore.isAdmin
   if (portal === 'teacher') return roles.includes('teacher') || userStore.isAdmin
   return roles.includes('student')
@@ -134,7 +138,7 @@ const router = createRouter({
         {
           path: '/direction',
           name: 'direction',
-          component: blankPage,
+          component: () => import('@/views/destination/index.vue'),
           meta: { title: 'menu.portal.side.direction' }
         },
         {
@@ -173,13 +177,13 @@ const router = createRouter({
         {
           path: 'users',
           name: 'admin-users',
-          component: blankPage,
+          component: () => import('@/views/admin/UsersPage.vue'),
           meta: { title: 'menu.admin.side.users', requireAdmin: true }
         },
         {
           path: 'students',
           name: 'admin-students',
-          component: blankPage,
+          component: () => import('@/views/admin/StudentsPage.vue'),
           meta: { title: 'menu.admin.side.students', requireAdmin: true }
         },
         {
@@ -198,13 +202,13 @@ const router = createRouter({
         {
           path: 'resumes',
           name: 'admin-resumes',
-          component: blankPage,
+          component: () => import('@/views/admin/ResumesPage.vue'),
           meta: { title: 'menu.admin.side.resumes', requireAdmin: true }
         },
         {
           path: 'reports',
           name: 'admin-reports',
-          component: blankPage,
+          component: () => import('@/views/admin/ReportsPage.vue'),
           meta: { title: 'menu.admin.side.reports', requireAdmin: true }
         },
         {
@@ -265,6 +269,12 @@ const router = createRouter({
           meta: { title: 'menu.teacher.side.students', requireAdmin: true }
         },
         {
+          path: 'reports',
+          name: 'teacher-reports',
+          component: () => import('@/views/teacher/reports/index.vue'),
+          meta: { title: 'menu.teacher.side.reports', requireAdmin: true }
+        },
+        {
           path: 'jobs',
           name: 'teacher-jobs',
           component: () => import('@/views/teacher/jobs/index.vue'),
@@ -279,20 +289,7 @@ const router = createRouter({
           meta: { title: 'menu.teacher.side.jobs', requireAdmin: true }
         },
         {
-          path: 'schools',
-          name: 'teacher-schools',
-          // 复用学生端院校库页面：教师只读浏览（收藏按钮仅对学生显示）
-          component: () => import('@/views/schools/list.vue'),
-          meta: { title: 'menu.teacher.side.schools', requireAdmin: true }
-        },
-        {
-          // 端内院校详情：返回键回 /teacher/schools，不会再落到学生端
-          path: 'schools/:id',
-          name: 'teacher-school-detail',
-          component: () => import('@/views/schools/index.vue'),
-          meta: { title: 'menu.teacher.side.schools', requireAdmin: true }
-        },
-        {
+
           path: 'resumes',
           name: 'teacher-resumes',
           component: () => import('@/views/teacher/resumes/index.vue'),
@@ -311,12 +308,7 @@ const router = createRouter({
           meta: { title: 'menu.teacher.side.chat', requireAdmin: true }
         },
         {
-          path: 'destination',
-          name: 'teacher-destination',
-          component: () => import('@/views/teacher/destination/index.vue'),
-          meta: { title: 'menu.teacher.side.destination', requireAdmin: true }
-        },
-        {
+
           path: 'profile',
           name: 'teacher-profile',
           component: () => import('@/views/teacher/profile/index.vue'),

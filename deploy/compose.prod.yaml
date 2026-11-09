@@ -7,6 +7,18 @@
 # 未确认项：资源上限/重启策略（C10）、生产密钥来源（依赖 D13）。
 
 services:
+  redis:
+    # 生产只在内网使用，不映射宿主端口
+    ports: !reset []
+    read_only: true
+    tmpfs:
+      - /tmp
+    deploy:
+      resources:
+        limits:
+          cpus: "0.25"
+          memory: 128M
+
   backend:
     image: campuslife-backend:0.1.0
     build: !reset null
@@ -23,10 +35,23 @@ services:
           cpus: "1.0"
           memory: 512M
 
+  ai:
+    image: campuslife-ai:0.1.0
+    build: !reset null
+    user: "10001:10001"
+    read_only: true
+    tmpfs:
+      - /tmp
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 384M
+
   frontend:
     image: campuslife-frontend:0.1.0
-    build: !reset null
-    read_only: true
+    build: !reset null    read_only: true
     tmpfs:
       - /tmp
       - /var/cache/nginx

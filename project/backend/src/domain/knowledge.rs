@@ -757,6 +757,16 @@ pub struct ChunkRecord {
     pub created_at: DateTime<Utc>,
 }
 
+/// 待补向量的活跃切片：只带 id 与正文，够调用 embedding 用。
+///
+/// 与「重新入库」的区别：回填**只写 `embedding` 三列**，不动正文、不重切分、
+/// 不改文档状态，因此可以对已发布语料安全执行。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PendingEmbedding {
+    pub chunk_id: Uuid,
+    pub content: String,
+}
+
 /// 入库任务实体。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct JobRecord {
@@ -798,6 +808,8 @@ pub struct DocumentScope {
 pub enum RetrievalMode {
     Vector,
     Keyword,
+    /// 向量 + 关键词并行召回，RRF 融合。配置了 Embedding 时的默认模式。
+    Hybrid,
 }
 
 impl RetrievalMode {
@@ -805,6 +817,7 @@ impl RetrievalMode {
         match self {
             Self::Vector => "vector",
             Self::Keyword => "keyword",
+            Self::Hybrid => "hybrid",
         }
     }
 }

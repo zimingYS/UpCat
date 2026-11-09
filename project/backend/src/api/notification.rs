@@ -43,6 +43,12 @@ pub struct NotificationListDto {
     pub unread_count: i64,
 }
 
+/// 未读数 DTO（WS 重连对账 / 顶栏角标）。
+#[derive(Debug, Serialize)]
+pub struct UnreadCountDto {
+    pub count: i64,
+}
+
 /// 分页归一化：`page` 默认 1，`page_size` 默认 20、上限 100。
 fn normalize_page(page: Option<u32>, page_size: Option<u32>) -> Result<(u32, u32), AppError> {
     const MAX_PAGE_SIZE: u32 = 100;
@@ -97,6 +103,24 @@ pub async fn list_notifications(
                 total: result.total,
                 unread_count: result.unread_count,
             },
+            &request_id,
+            "请求成功",
+        ))),
+        Err(err) => Err(err.into_api(request_id)),
+    }
+}
+
+/// `GET /notifications/unread-count`
+///
+/// 只返回一个数字：WS 每次重连都调一次做对账，比拉整页列表便宜。
+pub async fn unread_count(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    context: AuthContext,
+) -> Result<Json<ApiResponse<UnreadCountDto>>, ApiError> {
+    match state.notification.unread_count(&context.user).await {
+        Ok(count) => Ok(Json(ApiResponse::ok(
+            UnreadCountDto { count },
             &request_id,
             "请求成功",
         ))),

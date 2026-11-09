@@ -1,205 +1,406 @@
 <template>
-  <div class="articles-page">
-    <header class="board-head">
+  <div class="admin-page">
+    <header class="page-head">
       <div>
-        <h1>{{ $t("views.admin.articles.title") }}</h1>
-        <p class="board-sub">{{ $t("views.admin.articles.subtitle") }}</p>
+        <h1>资讯文章</h1>
+        <p class="page-sub">维护学生端资讯内容：草稿、发布、下架与分类归属</p>
       </div>
-      <div class="flex flex-items-center gap-12px">
-        <span class="stat-inline">
-          {{ $t("views.admin.articles.stats.published") }} <b>{{ publishedCount }}</b>
-          · {{ $t("views.admin.articles.stats.reads") }} <b>{{ totalReads }}</b>
-        </span>
-        <el-button type="primary" size="small" @click="handlePublish">
-          <el-icon><Plus /></el-icon>{{ $t("views.admin.articles.publish") }}
-        </el-button>
-      </div>
+      <el-button type="primary" :icon="Plus" @click="openCreate">新建文章</el-button>
     </header>
 
-    <!-- 筛选区 -->
-    <div class="filter-bar">
-      <div class="cat-tabs">
-        <button
-          v-for="cat in categories"
-          :key="cat.key"
-          type="button"
-          class="cat-tab"
-          :class="{ active: activeCat === cat.key }"
-          @click="activeCat = cat.key"
-        >
-          {{ cat.label }} <span class="cat-count">{{ cat.count }}</span>
-        </button>
+    <div class="stat-cards">
+      <div class="stat-card">
+        <span class="stat-num">{{ stats.total }}</span><span class="stat-label">文章总数</span>
       </div>
-      <div class="flex flex-items-center gap-8px">
-        <el-select v-model="statusFilter" size="small" style="width: 120px" :placeholder="$t('views.admin.articles.filter.status')">
-          <el-option :label="$t('views.admin.articles.filter.allStatus')" value="" />
-          <el-option :label="$t('views.admin.articles.status.published')" value="published" />
-          <el-option :label="$t('views.admin.articles.status.draft')" value="draft" />
-          <el-option :label="$t('views.admin.articles.status.offline')" value="offline" />
-        </el-select>
-        <el-input v-model="searchKey" size="small" style="width: 220px" :placeholder="$t('views.admin.articles.filter.search')" :prefix-icon="Search" clearable />
+      <div class="stat-card">
+        <span class="stat-num">{{ stats.published }}</span><span class="stat-label">已发布</span>
+      </div>
+      <div class="stat-card">
+        <span class="stat-num">{{ stats.draft }}</span><span class="stat-label">草稿</span>
+      </div>
+      <div class="stat-card">
+        <span class="stat-num">{{ stats.offline }}</span><span class="stat-label">已下架</span>
       </div>
     </div>
 
-    <!-- 文章表格 -->
-    <article class="table-card">
-      <el-table :data="filteredArticles" stripe style="width: 100%">
-        <el-table-column :label="$t('views.admin.articles.table.cover')" width="72" align="center">
-          <template #default="{ row }">
-            <el-avatar :size="40" shape="square" :src="row.cover || undefined">{{ row.title.slice(0, 1) }}</el-avatar>
-          </template>
-        </el-table-column>
-        <el-table-column :label="$t('views.admin.articles.table.article')" min-width="280">
-          <template #default="{ row }">
-            <div class="doc-cell">
-              <span class="doc-title">{{ row.title }}</span>
-              <span class="doc-summary">{{ row.summary }}</span>
-            </div>
-          </template>
-        </el-table-column>
-        <el-table-column :label="$t('views.admin.articles.table.category')" width="110" prop="category" />
-        <el-table-column :label="$t('views.admin.articles.table.author')" width="90" prop="author" />
-        <el-table-column :label="$t('views.admin.articles.table.reads')" width="80" prop="reads" align="right" />
-        <el-table-column :label="$t('views.admin.articles.table.status')" width="90" align="center">
-          <template #default="{ row }">
-            <el-tag size="small" :type="statusTagType(row.status)" effect="light">{{ statusLabel(row.status) }}</el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column :label="$t('views.admin.articles.table.publishTime')" width="150" prop="publishTime" />
-        <el-table-column :label="$t('views.admin.articles.table.operation')" width="160" align="center">
-          <template #default>
-            <el-button text size="small" type="primary">{{ $t("views.admin.articles.op.edit") }}</el-button>
-            <el-button text size="small" type="primary">{{ $t("views.admin.articles.op.preview") }}</el-button>
-            <el-button text size="small" type="primary">{{ $t("views.admin.articles.op.more") }}</el-button>
-          </template>
-        </el-table-column>
-      </el-table>
-    </article>
+    <div class="filter-bar">
+      <el-input
+        v-model="keyword"
+        placeholder="搜索标题 / 摘要"
+        :prefix-icon="Search"
+        clearable
+        class="filter-search"
+        @input="onSearchInput"
+        @clear="onSearchClear"
+        @keyup.enter="reload"
+      />
+      <el-select v-model="statusFilter" clearable placeholder="状态筛选" @change="reload">
+        <el-option label="已发布" value="published" />
+        <el-option label="草稿" value="draft" />
+        <el-option label="已下架" value="offline" />
+      </el-select>
+      <el-button :loading="loading" @click="reload">刷新</el-button>
+      <span class="filter-tip">共 {{ total }} 篇</span>
+    </div>
+
+    <div class="content-layout">
+      <!-- 左侧分类：分类字典来自 tags(kind='article_category') -->
+      <aside class="cat-panel">
+        <button
+          type="button"
+          class="cat-item"
+          :class="{ active: categoryFilter === '' }"
+          @click="selectCategory('')"
+        >
+          全部分类
+        </button>
+        <button
+          v-for="cat in categories"
+          :key="cat.slug"
+          type="button"
+          class="cat-item"
+          :class="{ active: categoryFilter === cat.slug }"
+          @click="selectCategory(cat.slug)"
+        >
+          {{ cat.name }}
+        </button>
+        <p v-if="!categories.length" class="cat-empty">分类字典为空，请先在「标签管理」中维护 article_category</p>
+      </aside>
+
+      <div class="table-card">
+        <el-table v-loading="loading" :data="articles" stripe>
+          <el-table-column label="标题" min-width="300">
+            <template #default="{ row }">
+              <div class="article-title">{{ row.title }}</div>
+              <div class="article-summary">{{ row.summary || "（无摘要）" }}</div>
+            </template>
+          </el-table-column>
+          <el-table-column label="分类" width="120">
+            <template #default="{ row }">
+              <el-tag v-if="row.category_name" size="small" effect="plain">{{ row.category_name }}</el-tag>
+              <span v-else class="text-muted">未分类</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="作者" width="100">
+            <template #default="{ row }">{{ row.author_name }}</template>
+          </el-table-column>
+          <el-table-column label="状态" width="100">
+            <template #default="{ row }">
+              <el-tag :type="statusTagType(row.status)" size="small" effect="light">
+                {{ statusText(row.status) }}
+              </el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column label="发布时间" width="130">
+            <template #default="{ row }">{{ formatTime(row.published_at) }}</template>
+          </el-table-column>
+          <el-table-column label="操作" width="230" fixed="right">
+            <template #default="{ row }">
+              <el-button link type="primary" size="small" @click="openEdit(row)">编辑</el-button>
+              <el-button
+                v-if="row.status !== 'published'"
+                link
+                type="success"
+                size="small"
+                @click="changeStatus(row, 'publish')"
+              >
+                发布
+              </el-button>
+              <el-button
+                v-else
+                link
+                type="warning"
+                size="small"
+                @click="changeStatus(row, 'offline')"
+              >
+                下架
+              </el-button>
+              <el-button link type="danger" size="small" @click="removeArticle(row)">删除</el-button>
+            </template>
+          </el-table-column>
+        </el-table>
+
+        <div class="pager">
+          <el-pagination
+            v-model:current-page="page"
+            :page-size="pageSize"
+            :total="total"
+            layout="total, prev, pager, next"
+            background
+            @current-change="fetchList"
+          />
+        </div>
+      </div>
+    </div>
+
+    <!-- 新建 / 编辑 -->
+    <el-dialog
+      v-model="dialogVisible"
+      :title="editingId ? '编辑文章' : '新建文章'"
+      width="760px"
+      top="6vh"
+      destroy-on-close
+    >
+      <el-form :model="form" label-width="76px">
+        <el-form-item label="标题" required>
+          <el-input v-model="form.title" maxlength="120" show-word-limit placeholder="例如：秋招行动指南：会前筛选、现场投递" />
+        </el-form-item>
+        <el-form-item label="分类">
+          <el-select v-model="form.category" clearable placeholder="选择文章分类" class="w-full">
+            <el-option v-for="cat in categories" :key="cat.slug" :label="cat.name" :value="cat.slug" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="摘要">
+          <el-input
+            v-model="form.summary"
+            maxlength="200"
+            show-word-limit
+            placeholder="留空时自动取正文前 60 字"
+          />
+        </el-form-item>
+        <el-form-item label="封面">
+          <el-input v-model="form.cover_url" placeholder="封面图 URL（可留空）" />
+        </el-form-item>
+        <el-form-item label="正文" required>
+          <el-input
+            v-model="form.content"
+            type="textarea"
+            :rows="14"
+            resize="vertical"
+            placeholder="支持 Markdown：## 标题、- 列表、**粗体**、| 表格 |"
+          />
+          <div class="form-tip">正文至少 40 字才能发布；草稿可先保存。</div>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="dialogVisible = false">取消</el-button>
+        <el-button v-if="!editingId" :loading="saving" @click="submit(false)">保存草稿</el-button>
+        <el-button type="primary" :loading="saving" @click="submit(true)">
+          {{ editingId ? "保存" : "保存并发布" }}
+        </el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from "vue";
+import { onMounted, reactive, ref } from "vue";
+import { ElMessage, ElMessageBox } from "element-plus";
 import { Plus, Search } from "@element-plus/icons-vue";
-import { useI18n } from "vue-i18n";
+import { articleApi, type ArticleItem, type ArticleStats } from "@/api/admin/articles.ts";
 import { tagApi } from "@/api/tag.ts";
 
-const { t } = useI18n();
-
-interface ArticleRow {
-  id: number;
-  title: string;
-  summary: string;
-  cover: string;
-  category: string;
-  catKey: string;
-  author: string;
-  reads: number;
-  status: "published" | "draft" | "offline";
-  publishTime: string;
+interface CategoryOption {
+  slug: string;
+  name: string;
 }
 
-const articles = ref<ArticleRow[]>([
-  { id: 1, title: "Java 校招面试：从线程池参数到订单幂等", summary: "线程池核心参数与幂等设计实战", cover: "", category: "指导文章", catKey: "guide", author: "李文静", reads: 171, status: "published", publishTime: "2026-10-23 21:53" },
-  { id: 2, title: "秋季咨询答疑：英港新硕士申请", summary: "项目清单、材料版本与条件录取", cover: "", category: "留学资讯", catKey: "abroad", author: "李文静", reads: 126, status: "published", publishTime: "2026-10-23 22:53" },
-  { id: 3, title: "前端面试与作品集：列表性能、异步请求和可访问性", summary: "前端校招面试高频考点", cover: "", category: "指导文章", catKey: "guide", author: "王志远", reads: 237, status: "published", publishTime: "2026-10-23 10:53" },
-  { id: 4, title: "数据分析校招：指标口径、SQL 与业务复盘", summary: "数据分析岗位面试准备", cover: "", category: "指导文章", catKey: "guide", author: "陈瑞梅", reads: 304, status: "published", publishTime: "2026-10-22 23:53" },
-  { id: 5, title: "行为面试 STAR 训练：团队冲突与失败复盘", summary: "STAR 法行为面试技巧", cover: "", category: "指导文章", catKey: "guide", author: "赵建国", reads: 371, status: "published", publishTime: "2026-10-22 12:53" },
-  { id: 6, title: "测试开发准备：从需求分析到接口自动化", summary: "测试开发岗位全流程准备", cover: "", category: "指导文章", catKey: "guide", author: "李文静", reads: 438, status: "published", publishTime: "2026-10-22 01:53" },
-  { id: 7, title: "考研报名与网上确认：材料清单", summary: "报名流程与材料准备指南", cover: "", category: "考研政策", catKey: "postgrad", author: "王志远", reads: 512, status: "published", publishTime: "2026-10-21 15:30" },
-  { id: 8, title: "校园招聘核验：识别收费陷阱", summary: "防骗指南与招聘信息核验", cover: "", category: "就业政策", catKey: "employ", author: "陈瑞梅", reads: 289, status: "published", publishTime: "2026-10-20 09:12" },
-  { id: 9, title: "留学申请文书：个人陈述开篇三法", summary: "PS 开篇技巧与范例", cover: "", category: "留学资讯", catKey: "abroad", author: "赵建国", reads: 198, status: "draft", publishTime: "—" },
-  { id: 10, title: "秋招行动指南：会前筛选、现场投递", summary: "秋招全流程行动指南", cover: "", category: "就业政策", catKey: "employ", author: "李文静", reads: 0, status: "offline", publishTime: "2026-10-18 14:00" }
-]);
-
-const activeCat = ref("");
+const loading = ref(false);
+const saving = ref(false);
+const articles = ref<ArticleItem[]>([]);
+const total = ref(0);
+const page = ref(1);
+const pageSize = 10;
+const keyword = ref("");
 const statusFilter = ref("");
-const searchKey = ref("");
+const categoryFilter = ref("");
+const categories = ref<CategoryOption[]>([]);
+const stats = ref<ArticleStats>({ total: 0, published: 0, draft: 0, offline: 0 });
 
-const catCount = (key: string) => (key ? articles.value.filter((a) => a.catKey === key).length : articles.value.length);
+const dialogVisible = ref(false);
+const editingId = ref<string | null>(null);
+const form = reactive({
+  title: "",
+  summary: "",
+  content: "",
+  cover_url: "",
+  category: "" as string | null
+});
 
-const tagList = ref<{ slug: string; name: string }[]>([]);
-const fetchCats = async () => {
+let searchTimer: ReturnType<typeof setTimeout> | null = null;
+
+const statusText = (status: string): string =>
+  ({ draft: "草稿", published: "已发布", offline: "已下架" })[status] ?? status;
+
+const statusTagType = (status: string): "success" | "info" | "warning" =>
+  status === "published" ? "success" : status === "draft" ? "info" : "warning";
+
+/** 统一时间展示：去掉秒与 T，后端返回 RFC3339。 */
+const formatTime = (value: string | null): string => {
+  if (!value) return "—";
+  return value.replace("T", " ").slice(0, 16);
+};
+
+const fetchStats = async (): Promise<void> => {
   try {
-    const tags = await tagApi.list(false, "article_category");
-    tagList.value = tags.map((t) => ({ slug: t.slug, name: t.name }));
-  } catch (e) {
-    console.error("文章分类标签加载失败", e);
+    stats.value = await articleApi.stats();
+  } catch {
+    // 统计失败不影响列表，保留上一次数字
   }
 };
-onMounted(fetchCats);
 
-const categories = computed(() => [
-  { key: "", label: t("views.admin.articles.cat.all"), count: catCount("") },
-  ...tagList.value.map((tag) => ({ key: tag.slug, label: tag.name, count: catCount(tag.slug) }))
-]);
-
-const filteredArticles = computed(() => {
-  return articles.value.filter((a) => {
-    if (activeCat.value && a.catKey !== activeCat.value) return false;
-    if (statusFilter.value && a.status !== statusFilter.value) return false;
-    if (searchKey.value && !a.title.includes(searchKey.value) && !a.summary.includes(searchKey.value)) return false;
-    return true;
-  });
-});
-
-const publishedCount = computed(() => articles.value.filter((a) => a.status === "published").length);
-const totalReads = computed(() => {
-  const total = articles.value.reduce((sum, a) => sum + a.reads, 0);
-  return total >= 10000 ? `${(total / 10000).toFixed(1)}w` : `${total}`;
-});
-
-const statusTagType = (status: string) => {
-  if (status === "published") return "success" as const;
-  if (status === "draft") return "info" as const;
-  return "warning" as const;
-};
-const statusLabel = (status: string) => {
-  if (status === "published") return t("views.admin.articles.status.published");
-  if (status === "draft") return t("views.admin.articles.status.draft");
-  return t("views.admin.articles.status.offline");
+const fetchList = async (): Promise<void> => {
+  loading.value = true;
+  try {
+    const data = await articleApi.list({
+      keyword: keyword.value.trim() || undefined,
+      status: statusFilter.value || undefined,
+      category: categoryFilter.value || undefined,
+      page: page.value,
+      page_size: pageSize
+    });
+    articles.value = data.items;
+    total.value = data.total;
+  } finally {
+    loading.value = false;
+  }
 };
 
-const handlePublish = () => { /* TODO: 发布文章 */ };
+const reload = async (): Promise<void> => {
+  page.value = 1;
+  await Promise.all([fetchList(), fetchStats()]);
+};
+
+const onSearchInput = (): void => {
+  if (searchTimer) clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => {
+    page.value = 1;
+    void fetchList();
+  }, 300);
+};
+
+const onSearchClear = (): void => {
+  if (searchTimer) clearTimeout(searchTimer);
+  page.value = 1;
+  void fetchList();
+};
+
+const selectCategory = (slug: string): void => {
+  categoryFilter.value = slug;
+  page.value = 1;
+  void fetchList();
+};
+
+const fetchCategories = async (): Promise<void> => {
+  try {
+    const tags = await tagApi.list(false, "article_category");
+    categories.value = tags.map((t) => ({ slug: t.slug, name: t.name }));
+  } catch {
+    categories.value = [];
+  }
+};
+
+const resetForm = (): void => {
+  form.title = "";
+  form.summary = "";
+  form.content = "";
+  form.cover_url = "";
+  form.category = "";
+};
+
+const openCreate = (): void => {
+  editingId.value = null;
+  resetForm();
+  if (categories.value.length === 1) form.category = categories.value[0]?.slug ?? "";
+  dialogVisible.value = true;
+};
+
+const openEdit = (row: ArticleItem): void => {
+  editingId.value = row.id;
+  form.title = row.title;
+  form.summary = row.summary;
+  form.content = row.content;
+  form.cover_url = row.cover_url ?? "";
+  form.category = row.category ?? "";
+  dialogVisible.value = true;
+};
+
+const submit = async (publish: boolean): Promise<void> => {
+  if (!form.title.trim()) {
+    ElMessage.warning("请填写文章标题");
+    return;
+  }
+  if (!form.content.trim()) {
+    ElMessage.warning("请填写正文");
+    return;
+  }
+  saving.value = true;
+  try {
+    const payload = {
+      title: form.title.trim(),
+      summary: form.summary.trim(),
+      content: form.content,
+      cover_url: form.cover_url.trim() || null,
+      category: form.category || null
+    };
+    if (editingId.value) {
+      // 编辑时发布状态由列表操作控制，保存只改内容
+      await articleApi.update(editingId.value, payload);
+      ElMessage.success("已保存");
+    } else {
+      await articleApi.create({ ...payload, publish });
+      ElMessage.success(publish ? "已发布" : "草稿已保存");
+    }
+    dialogVisible.value = false;
+    await reload();
+  } finally {
+    saving.value = false;
+  }
+};
+
+const changeStatus = async (row: ArticleItem, action: "publish" | "offline"): Promise<void> => {
+  const label = action === "publish" ? "发布" : "下架";
+  try {
+    await ElMessageBox.confirm(`确定${label}《${row.title}》？`, `${label}确认`, {
+      type: "warning",
+      confirmButtonText: label,
+      cancelButtonText: "取消"
+    });
+  } catch {
+    return;
+  }
+  if (action === "publish") await articleApi.publish(row.id);
+  else await articleApi.offline(row.id);
+  ElMessage.success(`已${label}`);
+  await reload();
+};
+
+const removeArticle = async (row: ArticleItem): Promise<void> => {
+  try {
+    await ElMessageBox.confirm(`删除《${row.title}》后不可恢复，确定继续？`, "删除确认", {
+      type: "error",
+      confirmButtonText: "删除",
+      cancelButtonText: "取消"
+    });
+  } catch {
+    return;
+  }
+  await articleApi.remove(row.id);
+  ElMessage.success("已删除");
+  await reload();
+};
+
+onMounted(async () => {
+  await fetchCategories();
+  await reload();
+});
 </script>
 
 <style lang="scss" scoped>
-.articles-page { color: var(--el-text-color-primary); }
-
-.board-head {
-  display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 16px;
-}
-.board-head h1 { margin: 0; font-size: 22px; font-weight: 600; letter-spacing: -0.02em; }
-.board-sub { margin: 6px 0 0; font-size: 13px; color: var(--el-text-color-secondary); }
-.stat-inline { font-size: 13px; color: var(--el-text-color-secondary); }
-.stat-inline b { color: var(--el-color-primary); font-weight: 600; }
-
-.filter-bar {
-  display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; flex-wrap: wrap;
-}
-.cat-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
-.cat-tab {
-  display: inline-flex; align-items: center; gap: 4px; height: 30px; padding: 0 12px;
-  border: 1px solid color-mix(in srgb, var(--el-border-color) 80%, transparent);
-  border-radius: 16px; background: color-mix(in srgb, var(--el-bg-color) 88%, transparent);
-  color: var(--el-text-color-regular); font: inherit; font-size: 13px; cursor: pointer; transition: all 0.18s ease;
-}
-.cat-tab:hover { color: var(--el-color-primary); border-color: color-mix(in srgb, var(--el-color-primary) 40%, transparent); }
-.cat-tab.active {
-  background: color-mix(in srgb, var(--el-color-primary) 16%, var(--el-bg-color));
-  color: var(--el-color-primary); border-color: color-mix(in srgb, var(--el-color-primary) 40%, transparent); font-weight: 600;
-}
-.cat-count { font-size: 12px; opacity: 0.7; }
-
-.table-card {
-  padding: 16px 18px;
-  background: color-mix(in srgb, var(--el-bg-color) 88%, transparent);
-  border: 1px solid color-mix(in srgb, var(--el-border-color) 80%, transparent);
-  border-radius: 16px;
-}
-.doc-cell { display: flex; flex-direction: column; gap: 2px; }
-.doc-title { font-size: 13px; font-weight: 500; }
-.doc-summary { font-size: 12px; color: var(--el-text-color-secondary); }
-
-@media (max-width: 960px) { .filter-bar { flex-direction: column; align-items: stretch; } }
+.admin-page { display: flex; flex-direction: column; gap: 12px; }
+.page-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; h1 { margin: 0; font-size: 22px; font-weight: 700; color: var(--el-text-color-primary); } .page-sub { margin: 4px 0 0; font-size: 13px; color: var(--el-text-color-secondary); } }
+.stat-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
+.stat-card { padding: 16px; background: var(--el-bg-color); border: 1px solid var(--el-border-color-light); border-radius: 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.03); .stat-num { display: block; font-size: 28px; font-weight: 700; color: var(--el-text-color-primary); } .stat-label { display: block; margin-top: 4px; font-size: 13px; color: var(--el-text-color-secondary); } }
+.filter-bar { display: flex; align-items: center; gap: 12px; padding: 12px 16px; background: var(--el-bg-color); border: 1px solid var(--el-border-color-light); border-radius: 14px; .filter-search { width: 260px; } }
+.filter-tip { margin-left: auto; font-size: 12px; color: var(--el-text-color-secondary); }
+.content-layout { display: grid; grid-template-columns: 180px 1fr; gap: 12px; align-items: start; }
+.cat-panel { display: flex; flex-direction: column; gap: 4px; padding: 10px; background: var(--el-bg-color); border: 1px solid var(--el-border-color-light); border-radius: 14px; position: sticky; top: 12px; }
+.cat-item { padding: 9px 12px; text-align: left; font-size: 13px; color: var(--el-text-color-regular); background: transparent; border: none; border-radius: 8px; cursor: pointer; transition: background 0.15s; &:hover { background: var(--el-fill-color-light); } &.active { color: var(--el-color-primary); background: var(--el-color-primary-light-9); font-weight: 600; } }
+.cat-empty { margin: 8px 4px 0; font-size: 12px; line-height: 1.6; color: var(--el-text-color-secondary); }
+.table-card { padding: 16px; background: var(--el-bg-color); border: 1px solid var(--el-border-color-light); border-radius: 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.03); }
+.article-title { font-size: 14px; font-weight: 600; color: var(--el-text-color-primary); }
+.article-summary { margin-top: 2px; font-size: 12px; color: var(--el-text-color-secondary); }
+.text-muted { font-size: 12px; color: var(--el-text-color-secondary); }
+.form-tip { margin-top: 4px; font-size: 12px; color: var(--el-text-color-secondary); }
+.pager { display: flex; justify-content: flex-end; margin-top: 12px; }
 </style>

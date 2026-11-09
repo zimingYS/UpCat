@@ -7,8 +7,8 @@ use uuid::Uuid;
 
 use crate::domain::auth::{NewAccount, NewSession};
 use crate::domain::ports::{
-    AccountRepo, CaptchaIssuer, IdentityRepo, PasswordHasher, PortError, RepoError, SessionRepo,
-    TokenService,
+    AccountRepo, CaptchaIssuer, IdentityRepo, PasswordHasher, PortError, ProfileExtras,
+    ProfilePatch, RepoError, SessionRepo, TokenService,
 };
 use crate::domain::user::{CurrentUser, Profile};
 use crate::error::{AppError, ErrorCode};
@@ -65,6 +65,96 @@ impl AuthService {
             captcha_enabled,
             dummy_hash: OnceLock::new(),
         }
+    }
+
+    /// 更新个人资料（PATCH /me）：只更新显式传入的字段，长度与取值在此校验。
+    pub async fn update_profile(
+        &self,
+        user_id: Uuid,
+        patch: ProfilePatch,
+    ) -> Result<ProfileExtras, AppError> {
+        if let Some(name) = patch.display_name.as_deref() {
+            if name.chars().count() > 60 {
+                return Err(AppError::validation("显示名称不能超过 60 字"));
+            }
+        }
+        if let Some(email) = patch.email.as_deref() {
+            if !email.is_empty() && (email.len() > 120 || !email.contains('@')) {
+                return Err(AppError::validation("邮箱格式不合法"));
+            }
+        }
+        if let Some(phone) = patch.phone.as_deref() {
+            if !phone.is_empty()
+                && (phone.len() > 20 || !phone.chars().all(|c| c.is_ascii_digit() || c == '+'))
+            {
+                return Err(AppError::validation("手机号格式不合法"));
+            }
+        }
+        if let Some(gender) = patch.gender.as_deref() {
+            if !matches!(gender, "" | "male" | "female" | "secret") {
+                return Err(AppError::validation("性别取值不合法"));
+            }
+        }
+        if let Some(age) = patch.age {
+            if !(10..=80).contains(&age) {
+                return Err(AppError::validation("年龄取值不合法"));
+            }
+        }
+        if let Some(bio) = patch.bio.as_deref() {
+            if bio.chars().count() > 500 {
+                return Err(AppError::validation("个人简介不能超过 500 字"));
+            }
+        }
+        self.accounts
+            .update_profile(user_id, &patch)
+            .await
+            .map_err(map_repo_error)?;
+        self.accounts
+            .profile_extras(user_id)
+            .await
+            .map_err(map_repo_error)
+    }
+
+    /// 读取个人资料扩展列（GET /me 用）。
+    pub async fn profile_extras_of(&self, user_id: Uuid) -> Result<ProfileExtras, AppError> {
+        self.accounts
+            .profile_extras(user_id)
+            .await
+            .map_err(map_repo_error)
+    }
+
+    /// 修改密码：校验旧密码后写入新哈希。
+    pub async fn change_password(
+        &self,
+        user_id: Uuid,
+        old_password: &str,
+        new_password: &str,
+    ) -> Result<(), AppError> {
+        let account = self
+            .accounts
+            .find_by_id(user_id)
+            .await
+            .map_err(map_repo_error)?
+            .ok_or_else(|| AppError::not_found("账号不存在"))?;
+        let ok = self
+            .hasher
+            .verify(old_password, &account.password_hash)
+            .map_err(map_port_error)?;
+        if !ok {
+            return Err(AppError::validation("原密码不正确"));
+        }
+        if new_password.chars().count() < 8 || new_password.chars().count() > 64 {
+            return Err(AppError::validation("新密码长度需为 8-64 位"));
+        }
+        if new_password == old_password {
+            return Err(AppError::validation("新密码不能与原密码相同"));
+        }
+        let hash = self.hasher.hash(new_password).map_err(map_port_error)?;
+        self.accounts
+            .set_password(user_id, &hash)
+            .await
+            .map_err(map_repo_error)?;
+        Ok(())
     }
 
     /// 登录：校验（验证码 → 查账号 → 验密码），签发可撤销会话令牌。
@@ -349,4 +439,9 @@ fn map_repo_error(err: RepoError) -> AppError {
             AppError::internal("服务内部错误")
         }
     }
+}
+
+fn map_port_error(err: PortError) -> AppError {
+    tracing::error!(error = ?err, "password hasher failed");
+    AppError::internal("服务内部错误")
 }

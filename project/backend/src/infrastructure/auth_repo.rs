@@ -8,7 +8,9 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::domain::auth::{Account, NewAccount, NewSession, Session};
-use crate::domain::ports::{AccountRepo, IdentityRepo, RepoError, RepoResult, SessionRepo};
+use crate::domain::ports::{
+    AccountRepo, IdentityRepo, ProfileExtras, ProfilePatch, RepoError, RepoResult, SessionRepo,
+};
 use crate::domain::user::{Profile, Role, RoleAssignment, Scope};
 
 fn pool_or_unavailable(pool: &Option<PgPool>) -> RepoResult<&PgPool> {
@@ -134,6 +136,74 @@ impl AccountRepo for SqlxAccountRepo {
 
         tx.commit().await.map_err(map_db_error)?;
         Ok(())
+    }
+
+    async fn update_profile(&self, user_id: Uuid, patch: &ProfilePatch) -> RepoResult<()> {
+        let pool = pool_or_unavailable(&self.pool)?;
+        // COALESCE 只更新显式传入（Some）的字段；文本空串清空为 NULL。
+        sqlx::query(
+            "UPDATE users SET \
+                display_name = COALESCE(CASE WHEN $2::text IS NULL THEN display_name \
+                    ELSE NULLIF($2, '') END, display_name), \
+                email = CASE WHEN $3::text IS NULL THEN email ELSE NULLIF($3, '') END, \
+                phone = CASE WHEN $4::text IS NULL THEN phone ELSE NULLIF($4, '') END, \
+                gender = CASE WHEN $5::text IS NULL THEN gender ELSE NULLIF($5, '') END, \
+                age = COALESCE($6, age), \
+                bio = CASE WHEN $7::text IS NULL THEN bio ELSE NULLIF($7, '') END, \
+                updated_at = now() \
+             WHERE id = $1",
+        )
+        .bind(user_id)
+        .bind(patch.display_name.as_deref())
+        .bind(patch.email.as_deref())
+        .bind(patch.phone.as_deref())
+        .bind(patch.gender.as_deref())
+        .bind(patch.age)
+        .bind(patch.bio.as_deref())
+        .execute(pool)
+        .await
+        .map_err(map_db_error)?;
+        Ok(())
+    }
+
+    async fn set_password(&self, user_id: Uuid, password_hash: &str) -> RepoResult<()> {
+        let pool = pool_or_unavailable(&self.pool)?;
+        sqlx::query("UPDATE users SET password_hash = $2, updated_at = now() WHERE id = $1")
+            .bind(user_id)
+            .bind(password_hash)
+            .execute(pool)
+            .await
+            .map_err(map_db_error)?;
+        Ok(())
+    }
+
+    async fn profile_extras(&self, user_id: Uuid) -> RepoResult<ProfileExtras> {
+        let pool = pool_or_unavailable(&self.pool)?;
+        let row = sqlx::query_as::<
+            _,
+            (
+                Option<String>,
+                Option<String>,
+                Option<String>,
+                Option<i16>,
+                Option<String>,
+                Option<DateTime<Utc>>,
+            ),
+        >("SELECT email, phone, gender, age, bio, created_at FROM users WHERE id = $1")
+        .bind(user_id)
+        .fetch_optional(pool)
+        .await
+        .map_err(map_db_error)?;
+        Ok(row
+            .map(|(email, phone, gender, age, bio, created_at)| ProfileExtras {
+                email,
+                phone,
+                gender,
+                age,
+                bio,
+                created_at,
+            })
+            .unwrap_or_default())
     }
 }
 

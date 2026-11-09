@@ -202,6 +202,46 @@ pub struct RetrievalTestDto {
     pub hits: Vec<RetrievalHitDto>,
 }
 
+/// 向量回填结果。
+#[derive(Debug, Serialize)]
+pub struct BackfillDto {
+    /// 本轮扫描到的待补片段数
+    pub scanned: i64,
+    pub embedded: i64,
+    pub failed: i64,
+    /// 仍缺向量的片段数；`> 0` 说明可以再执行一次
+    pub remaining: i64,
+    pub model: String,
+    pub dimensions: usize,
+}
+
+/// `POST /api/v1/admin/documents/embeddings/backfill`
+/// 给存量片段补向量：只写 `embedding` 三列，不重切分、不改文档状态。
+pub async fn backfill_embeddings(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    context: AuthContext,
+) -> Result<Json<ApiResponse<BackfillDto>>, ApiError> {
+    let outcome = state
+        .knowledge
+        .backfill_embeddings(&context.user)
+        .await
+        .map_err(|err| err.into_api(request_id.clone()))?;
+
+    Ok(Json(ApiResponse::ok(
+        BackfillDto {
+            scanned: outcome.scanned,
+            embedded: outcome.embedded,
+            failed: outcome.failed,
+            remaining: outcome.remaining,
+            model: outcome.model,
+            dimensions: outcome.dimensions,
+        },
+        &request_id,
+        "回填完成",
+    )))
+}
+
 /// `POST /api/v1/admin/documents` 上传（multipart）。
 pub async fn upload_document(
     State(state): State<AppState>,
@@ -620,8 +660,8 @@ pub fn validate_document_parts(path: &str, query: Option<&str>) -> Result<(), Ap
     let segments: Vec<&str> = path.trim_matches('/').split('/').collect();
     if let Some(index) = segments.iter().position(|segment| *segment == "documents")
         && let Some(candidate) = segments.get(index + 1)
-        // `stats` / `search` 是保留字路由，不按 UUID 校验。
-        && !matches!(*candidate, "stats" | "search")
+        // `stats` / `search` / `embeddings` 是保留字路由，不按 UUID 校验。
+        && !matches!(*candidate, "stats" | "search" | "embeddings")
     {
         Uuid::parse_str(candidate)
             .map_err(|_| validation_field("document_id", "必须是合法的 UUID"))?;

@@ -13,7 +13,8 @@ use tower_http::trace::TraceLayer;
 use crate::api::auth_middleware::auth_guard;
 use crate::api::middleware::request_id;
 use crate::api::{
-    auth, dashboard, health, institution, job, knowledge, notification, school, tag,
+    article, assistant, auth, consultation, dashboard, destination, health, institution, internal,
+    job, knowledge, monitor, notification, ops, plan, realtime, report, resume, school, stats, tag,
     user_manage,
 };
 use crate::error::{ApiError, AppError, ErrorCode, RequestId};
@@ -25,8 +26,33 @@ pub fn build_router(state: AppState) -> Router {
     let body_limit = (state.config.max_request_body_mb as usize).saturating_mul(1024 * 1024);
 
     let protected = Router::new()
-        .route("/me", get(auth::me))
+        .route("/me", get(auth::me).patch(auth::me_patch))
+        .route("/me/password", post(auth::me_password))
+        .route("/me/feedbacks", get(assistant::my_feedbacks))
+        .route(
+            "/me/destination",
+            get(destination::my_destination).put(destination::upsert_destination),
+        )
+        .route("/plan/targets", get(plan::list_targets).post(plan::create_target))
+        .route(
+            "/plan/targets/{id}",
+            patch(plan::update_target).delete(plan::delete_target),
+        )
+        .route("/plan/current", get(plan::current_plan))
+        .route("/plan/generate", post(plan::generate_plan))
+        .route(
+            "/plan/checkins",
+            get(plan::list_checkins).post(plan::upsert_checkin),
+        )
+        // 教师确认去向：角色准入在 application 层（与职位管理同策略）
+        .route("/teacher/destinations", get(destination::teacher_list))
+        .route(
+            "/teacher/destinations/{student_id}/review",
+            post(destination::teacher_review),
+        )
         .route("/auth/logout", post(auth::logout))
+        // WebSocket 连接票据：Bearer 换一次性 ticket，避免令牌进 URL
+        .route("/ws/ticket", post(realtime::issue_ws_ticket))
         .route("/schools", get(school::list_schools))
         .route_layer(axum::middleware::from_fn_with_state(
             state.clone(),
@@ -36,10 +62,14 @@ pub fn build_router(state: AppState) -> Router {
     let public = Router::new()
         .route("/health", get(health::health))
         .route("/health/database", get(health::health_database))
+        .route("/health/cache", get(health::health_cache))
+        // WebSocket 自查鉴权（票据由 `POST /ws/ticket` 签发，建连即作废）
+        .route("/ws/notifications", get(realtime::notifications_ws))
         .route("/auth/login", post(auth::login))
         .route("/auth/captcha", get(auth::captcha))
         .route("/auth/register", post(auth::register))
-        .route("/me", patch(auth::me_patch_not_implemented))
+        // 内网工具接口：服务令牌鉴权（不走用户令牌），未配置 INTERNAL_TOKEN 时 503
+        .route("/internal/tools/rag", post(internal::rag_search))
         .route(
             "/me/dashboard",
             post(dashboard::method_not_implemented).patch(dashboard::method_not_implemented),
@@ -48,6 +78,8 @@ pub fn build_router(state: AppState) -> Router {
     let dashboard_routes = Router::new()
         .route("/me/dashboard", get(dashboard::dashboard))
         .route("/admin/dashboard", get(dashboard::admin_dashboard))
+        // 管理端大盘（真实聚合 + Redis 热点缓存）
+        .route("/admin/overview", get(stats::admin_overview))
         .route_layer(axum::middleware::from_fn_with_state(
             state.clone(),
             auth_guard,
@@ -65,6 +97,10 @@ pub fn build_router(state: AppState) -> Router {
         .route(
             "/admin/documents/search",
             axum::routing::post(knowledge::search_documents),
+        )
+        .route(
+            "/admin/documents/embeddings/backfill",
+            post(knowledge::backfill_embeddings),
         )
         .route(
             "/admin/documents/{document_id}",
@@ -98,9 +134,19 @@ pub fn build_router(state: AppState) -> Router {
 
     let notification_routes = Router::new()
         .route("/notifications", get(notification::list_notifications))
+        // 轻量未读数：WS 重连对账用，不拉列表
+        .route(
+            "/notifications/unread-count",
+            get(notification::unread_count),
+        )
         .route(
             "/notifications/{id}/read",
             post(notification::mark_notification_read),
+        )
+        // 全员广播：写通知流 + WebSocket 实时推送（仅管理员，权限在 application 层）
+        .route(
+            "/admin/notifications/broadcast",
+            post(realtime::broadcast_notification),
         )
         .route_layer(axum::middleware::from_fn_with_state(
             state.clone(),
@@ -116,7 +162,13 @@ pub fn build_router(state: AppState) -> Router {
         .merge(institution_routes(state.clone()))
         .merge(tag_routes(state.clone()))
         .merge(job_routes(state.clone()))
-        .merge(user_manage_routes(state.clone()));
+        .merge(chat_routes(state.clone()))
+        .merge(user_manage_routes(state.clone()))
+        .merge(content_routes(state.clone()))
+        .merge(ai_routes(state.clone()))
+        .merge(report_routes(state.clone()))
+        .merge(monitor_routes(state.clone()))
+        .merge(ops_routes(state.clone()));
 
     Router::new()
         .nest("/api/v1", api)
@@ -126,6 +178,127 @@ pub fn build_router(state: AppState) -> Router {
         .layer(cors)
         .layer(RequestBodyLimitLayer::new(body_limit))
         .layer(axum::middleware::from_fn(map_payload_too_large))
+        .with_state(state)
+}
+
+/// 内容路由：资讯文章与简历审核。管理员全站；教师可读可审核（权限在 application 层收窄）。
+#[allow(clippy::needless_pass_by_value)]
+fn content_routes(state: AppState) -> Router<AppState> {
+    Router::new()
+        .route(
+            "/admin/articles",
+            get(article::list_articles).post(article::create_article),
+        )
+        .route("/admin/articles/stats", get(article::article_stats))
+        .route(
+            "/admin/articles/{id}",
+            get(article::get_article)
+                .put(article::update_article)
+                .delete(article::delete_article),
+        )
+        .route("/admin/articles/{id}/publish", post(article::publish_article))
+        .route("/admin/articles/{id}/offline", post(article::offline_article))
+        .route("/admin/resumes", get(resume::list_resumes))
+        .route("/admin/resumes/stats", get(resume::resume_stats))
+        .route("/admin/resumes/{id}", get(resume::get_resume))
+        .route("/admin/resumes/{id}/reviews", get(resume::list_reviews))
+        .route("/admin/resumes/{id}/review", post(resume::review_resume))
+        // 教师端：同一组 handler，服务层按角色收窄（教师只能改自己创建的文章）
+        .route(
+            "/teacher/articles",
+            get(article::list_articles).post(article::create_article),
+        )
+        .route("/teacher/articles/stats", get(article::article_stats))
+        .route(
+            "/teacher/articles/{id}",
+            get(article::get_article)
+                .put(article::update_article)
+                .delete(article::delete_article),
+        )
+        .route("/teacher/articles/{id}/publish", post(article::publish_article))
+        .route("/teacher/articles/{id}/offline", post(article::offline_article))
+        .route("/teacher/resumes", get(resume::list_resumes))
+        .route("/teacher/resumes/stats", get(resume::resume_stats))
+        .route("/teacher/resumes/{id}", get(resume::get_resume))
+        .route("/teacher/resumes/{id}/reviews", get(resume::list_reviews))
+        .route("/teacher/resumes/{id}/review", post(resume::review_resume))
+        .route_layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            auth_guard,
+        ))
+        .with_state(state)
+}
+
+/// AI 对话路由：会话管理与 SSE 流式问答（登录即可用，会话按用户隔离）。
+#[allow(clippy::needless_pass_by_value)]
+fn ai_routes(state: AppState) -> Router<AppState> {
+    Router::new()
+        .route(
+            "/ai/sessions",
+            get(assistant::list_sessions)
+                .post(assistant::create_session)
+                .delete(assistant::clear_sessions),
+        )
+        .route(
+            "/ai/sessions/{id}",
+            get(assistant::get_session).delete(assistant::delete_session),
+        )
+        .route("/ai/chat/stream", post(assistant::chat_stream))
+        .route("/ai/feedback", post(assistant::submit_feedback))
+        .route_layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            auth_guard,
+        ))
+        .with_state(state)
+}
+
+/// 分析报告路由：生成与查询，仅管理员。
+#[allow(clippy::needless_pass_by_value)]
+fn report_routes(state: AppState) -> Router<AppState> {
+    Router::new()
+        .route("/admin/reports", get(report::list_reports))
+        .route("/admin/reports/stats", get(report::report_stats))
+        // 静态段先注册，语义更直观（axum 本身也按静态优先匹配）
+        .route("/admin/reports/generate", post(report::generate_report))
+        .route(
+            "/admin/reports/{id}",
+            get(report::get_report).delete(report::delete_report),
+        )
+        .route_layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            auth_guard,
+        ))
+        .with_state(state)
+}
+
+/// 智能体监控路由：只读 `agent_runs`，仅管理员。
+#[allow(clippy::needless_pass_by_value)]
+fn monitor_routes(state: AppState) -> Router<AppState> {
+    Router::new()
+        .route("/admin/agent-runs", get(monitor::list_agent_runs))
+        .route("/admin/agent-runs/stats", get(monitor::agent_run_stats))
+        .route("/admin/agent-runs/{id}", get(monitor::get_agent_run))
+        .route_layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            auth_guard,
+        ))
+        .with_state(state)
+}
+
+/// 平台运维路由：健康探针、缓存管理、系统信息，仅管理员。
+#[allow(clippy::needless_pass_by_value)]
+fn ops_routes(state: AppState) -> Router<AppState> {
+    Router::new()
+        .route("/admin/health", get(ops::admin_health))
+        .route(
+            "/admin/cache/keys",
+            get(ops::list_cache_keys).delete(ops::purge_cache_keys),
+        )
+        .route("/admin/system/info", get(ops::system_info))
+        .route_layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            auth_guard,
+        ))
         .with_state(state)
 }
 
@@ -196,6 +369,30 @@ fn job_routes(state: AppState) -> Router<AppState> {
         .with_state(state)
 }
 
+/// 师生咨询路由：学生看「我咨询的老师」、教师看「咨询我的学生」。
+///
+/// 角色准入与参与者隔离都在 application 层：非参与者查详情一律 404（不泄露会话存在性）。
+#[allow(clippy::needless_pass_by_value)]
+fn chat_routes(state: AppState) -> Router<AppState> {
+    Router::new()
+        .route("/chat/teachers", get(consultation::list_teachers))
+        .route(
+            "/chat/sessions",
+            get(consultation::list_sessions).post(consultation::create_session),
+        )
+        .route("/chat/sessions/{id}", get(consultation::get_session))
+        .route(
+            "/chat/sessions/{id}/close",
+            post(consultation::close_session),
+        )
+        .route("/chat/messages", post(consultation::send_message))
+        .route_layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            auth_guard,
+        ))
+        .with_state(state)
+}
+
 /// 院校专业库路由：查询对所有登录用户开放；写操作仅 admin（权限在 application 层校验）。
 #[allow(clippy::needless_pass_by_value)]
 fn institution_routes(state: AppState) -> Router<AppState> {
@@ -256,6 +453,8 @@ fn user_manage_routes(state: AppState) -> Router<AppState> {
             "/admin/users/{id}/toggle-status",
             patch(user_manage::toggle_user_status),
         )
+        // 学生名单：账号 + 学生档案的只读视图（学生页）
+        .route("/admin/students", get(user_manage::list_students))
         .route_layer(axum::middleware::from_fn_with_state(state, auth_guard))
 }
 

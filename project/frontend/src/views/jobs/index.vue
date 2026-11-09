@@ -1,107 +1,170 @@
 <template>
   <div class="jobs-page">
-    <!-- 左侧筛选：类目 / 城市 / 月薪档 / 职位类型，计数来自 /jobs/facets -->
-    <aside class="jobs-filter">
-      <section v-for="group in filterGroups" :key="group.key" class="filter-group">
-        <h4>{{ group.title }}</h4>
-        <button
-          type="button"
-          class="filter-row"
-          :class="{ active: group.value === '' }"
-          @click="group.clear()"
-        >
-          <span>{{ group.allLabel }}</span>
-          <em>{{ facets.total }}</em>
-        </button>
-        <button
-          v-for="item in group.items"
-          :key="item.key"
-          type="button"
-          class="filter-row"
-          :class="{ active: group.value === item.key }"
-          @click="group.pick(item.key)"
-        >
-          <span>{{ item.name }}</span>
-          <em>{{ item.count }}</em>
-        </button>
-        <p v-if="!group.items.length" class="filter-empty">{{ $t("views.portal.jobBoard.empty") }}</p>
-      </section>
-    </aside>
-
-    <!-- 右侧主列表 -->
-    <div class="jobs-main">
-      <div class="jobs-toolbar">
-        <el-input
-          v-model="keyword"
-          class="toolbar-search"
-          size="default"
-          :placeholder="$t('views.portal.jobs.search')"
-          :prefix-icon="Search"
-          clearable
-          @input="onKeywordInput"
-        />
-        <nav class="sort-tabs">
-          <button
-            v-for="opt in sortOptions"
-            :key="opt.value"
-            type="button"
-            class="sort-tab"
-            :class="{ active: sortKey === opt.value }"
-            @click="setSort(opt.value)"
-          >
-            {{ $t(opt.label) }}
-          </button>
-        </nav>
-        <span class="toolbar-count">{{ $t("views.portal.jobs.facets.totalTitle", { n: total }) }}</span>
+    <!-- 顶部横幅：认证标题 + 统计 -->
+    <header class="jobs-banner">
+      <div class="banner-left">
+        <h1>{{ $t("views.portal.jobs.certified") }}</h1>
+        <p>{{ $t("views.portal.jobs.certifiedSub") }}</p>
       </div>
-
-      <div class="job-rows" v-loading="loading">
-        <article v-for="job in items" :key="job.id" class="job-row" @click="goDetail(job.id)">
-          <el-avatar :size="46" shape="square" class="row-logo">{{ job.company.charAt(0) }}</el-avatar>
-
-          <div class="row-main">
-            <div class="row-title">
-              <h3>{{ job.title }}</h3>
-              <span class="match-tag" :class="matchInfo(job.id).cls">{{ matchInfo(job.id).text }} {{ matchInfo(job.id).score }}</span>
-              <span
-                v-if="job.tags[0]"
-                class="row-cat"
-                :style="{ color: job.tags[0].color, borderColor: job.tags[0].color }"
-              >{{ job.tags[0].name }}</span>
-            </div>
-            <p class="row-meta">
-              {{ job.company }}
-              <template v-if="job.location"> · {{ job.location }}</template>
-              <template v-if="job.degree_required"> · {{ job.degree_required }}</template>
-              <template v-if="job.employment_type"> · {{ job.employment_type }}</template>
-            </p>
-            <div v-if="job.skills.length" class="row-skills">
-              <span v-for="s in job.skills.slice(0, 4)" :key="s" class="skill-chip">{{ s }}</span>
-              <span v-if="job.skills.length > 4" class="skill-more">+{{ job.skills.length - 4 }}</span>
-            </div>
-          </div>
-
-          <div class="row-right">
-            <strong class="salary">{{ job.salary_text }}</strong>
-            <span class="row-date">{{ publishedText(job) }}</span>
-            <span class="row-deadline">{{ deadlineText(job) }}</span>
-          </div>
-        </article>
-
-        <div v-if="!loading && !items.length" class="empty-block">
-          <el-empty :description="$t('views.portal.jobBoard.empty')" />
+      <div class="banner-stats">
+        <div class="stat-item">
+          <strong>{{ total }}</strong>
+          <span>{{ $t("views.portal.jobs.statOpen") }}</span>
+        </div>
+        <div class="stat-divider"></div>
+        <div class="stat-item">
+          <strong>{{ cityCount }}</strong>
+          <span>{{ $t("views.portal.jobs.statCities") }}</span>
+        </div>
+        <div class="stat-divider"></div>
+        <div class="stat-item">
+          <strong>{{ favCount }}</strong>
+          <span>{{ $t("views.portal.jobs.statFav") }}</span>
         </div>
       </div>
+    </header>
 
-      <div class="jobs-pager" v-if="total > pageSize">
-        <el-pagination
-          background
-          layout="prev, pager, next"
-          :total="total"
-          :page-size="pageSize"
-          :current-page="page"
-          @current-change="onPageChange"
-        />
+    <!-- 为你推荐：横向卡片 -->
+    <section class="recommend-section">
+      <div class="section-head">
+        <h2>{{ $t("views.portal.jobs.recommend") }}</h2>
+        <span class="recommend-tip">{{ $t("views.portal.jobs.recommendTip") }}</span>
+      </div>
+      <div class="recommend-scroll">
+        <article
+          v-for="job in recommendJobs"
+          :key="job.id"
+          class="recommend-card"
+          @click="goDetail(job.id)"
+        >
+          <img :src="companyLogo(job.company)" class="recommend-logo" alt="" />
+          <div class="recommend-info">
+            <h3>{{ job.title }}</h3>
+            <p class="recommend-company">{{ job.company }}</p>
+            <p class="recommend-meta">
+              <template v-if="job.location">{{ job.location }}</template>
+              <template v-if="job.employment_type"> · {{ job.employment_type }}</template>
+            </p>
+          </div>
+          <div class="recommend-bottom">
+            <span class="recommend-salary">{{ job.salary_text }}</span>
+            <span class="recommend-match" :style="{ color: matchColor(calcMatch(job).level) }">
+              {{ calcMatch(job).score }}{{ $t("views.portal.jobs.detail.scoreUnit") }}
+            </span>
+          </div>
+        </article>
+        <div v-if="!recommendJobs.length && !loading" class="recommend-empty">
+          {{ $t("views.portal.jobBoard.empty") }}
+        </div>
+      </div>
+    </section>
+
+    <!-- 主体：左侧筛选 + 右侧列表 -->
+    <div class="jobs-body">
+      <aside class="jobs-filter">
+        <section v-for="group in filterGroups" :key="group.key" class="filter-group">
+          <h4>{{ group.title }}</h4>
+          <button
+            type="button"
+            class="filter-row"
+            :class="{ active: group.value === '' }"
+            @click="group.clear()"
+          >
+            <span>{{ group.allLabel }}</span>
+            <em>{{ facets.total }}</em>
+          </button>
+          <button
+            v-for="item in group.items"
+            :key="item.key"
+            type="button"
+            class="filter-row"
+            :class="{ active: group.value === item.key }"
+            @click="group.pick(item.key)"
+          >
+            <span>{{ item.name }}</span>
+            <em>{{ item.count }}</em>
+          </button>
+          <p v-if="!group.items.length" class="filter-empty">{{ $t("views.portal.jobBoard.empty") }}</p>
+        </section>
+      </aside>
+
+      <div class="jobs-main">
+        <div class="jobs-toolbar">
+          <el-input
+            v-model="keyword"
+            class="toolbar-search"
+            size="default"
+            :placeholder="$t('views.portal.jobs.search')"
+            :prefix-icon="Search"
+            clearable
+            @input="onKeywordInput"
+          />
+          <nav class="sort-tabs">
+            <button
+              v-for="opt in sortOptions"
+              :key="opt.value"
+              type="button"
+              class="sort-tab"
+              :class="{ active: sortKey === opt.value }"
+              @click="setSort(opt.value)"
+            >
+              {{ $t(opt.label) }}
+            </button>
+          </nav>
+          <span class="toolbar-count">{{ $t("views.portal.jobs.facets.totalTitle", { n: total }) }}</span>
+        </div>
+
+        <div class="job-rows" v-loading="loading">
+          <article v-for="job in items" :key="job.id" class="job-row" @click="goDetail(job.id)">
+            <div class="row-logo-wrap">
+              <img :src="companyLogo(job.company)" class="row-logo" alt="" />
+              <span class="row-seq">{{ getSeqByJobId(job.id) }}</span>
+            </div>
+
+            <div class="row-main">
+              <div class="row-title">
+                <h3>{{ job.title }}</h3>
+                <span class="match-tag" :class="matchInfo(job).cls">{{ matchInfo(job).text }} {{ matchInfo(job).score }}</span>
+                <span
+                  v-if="job.tags[0]"
+                  class="row-cat"
+                  :style="{ color: job.tags[0].color, borderColor: job.tags[0].color }"
+                >{{ job.tags[0].name }}</span>
+              </div>
+              <p class="row-meta">
+                {{ job.company }}
+                <template v-if="job.location"> · {{ job.location }}</template>
+                <template v-if="job.degree_required"> · {{ job.degree_required }}</template>
+                <template v-if="job.employment_type"> · {{ job.employment_type }}</template>
+              </p>
+              <div v-if="job.skills.length" class="row-skills">
+                <span v-for="s in job.skills.slice(0, 4)" :key="s" class="skill-chip">{{ s }}</span>
+                <span v-if="job.skills.length > 4" class="skill-more">+{{ job.skills.length - 4 }}</span>
+              </div>
+            </div>
+
+            <div class="row-right">
+              <strong class="salary">{{ job.salary_text }}</strong>
+              <span class="row-date">{{ publishedText(job) }}</span>
+              <span class="row-deadline">{{ deadlineText(job) }}</span>
+            </div>
+          </article>
+
+          <div v-if="!loading && !items.length" class="empty-block">
+            <el-empty :description="$t('views.portal.jobBoard.empty')" />
+          </div>
+        </div>
+
+        <div class="jobs-pager" v-if="total > pageSize">
+          <el-pagination
+            background
+            layout="prev, pager, next"
+            :total="total"
+            :page-size="pageSize"
+            :current-page="page"
+            @current-change="onPageChange"
+          />
+        </div>
       </div>
     </div>
   </div>
@@ -113,11 +176,15 @@ import { useRouter } from "vue-router";
 import { Search } from "@element-plus/icons-vue";
 import { useI18n } from "vue-i18n";
 import { jobApi, type Job, type JobFacets } from "@/api/job.ts";
+import { buildSeqMap, getSeqByJobId, companyLogo, calcMatch, matchColor } from "./utils.ts";
 
 const router = useRouter();
 const { t } = useI18n();
 
+const FAV_KEY = "job_favorites";
+
 const items = ref<Job[]>([]);
+const allJobs = ref<Job[]>([]);
 const total = ref(0);
 const loading = ref(false);
 const keyword = ref("");
@@ -125,13 +192,26 @@ const sortKey = ref<"newest" | "salary" | "hot">("newest");
 const page = ref(1);
 const pageSize = 8;
 
-// 左侧筛选选中值（空字符串 = 不限）
 const activeTag = ref("");
 const activeCity = ref("");
 const activeBand = ref("");
 const activeType = ref("");
 
 const facets = ref<JobFacets>({ total: 0, categories: [], cities: [], salary_bands: [], employment_types: [] });
+const favIds = ref<Set<string>>(new Set());
+const recommendJobs = ref<Job[]>([]);
+
+const loadFav = () => {
+  try {
+    const raw = localStorage.getItem(FAV_KEY);
+    favIds.value = new Set<string>(raw ? (JSON.parse(raw) as string[]) : []);
+  } catch {
+    favIds.value = new Set();
+  }
+};
+
+const favCount = computed(() => favIds.value.size);
+const cityCount = computed(() => facets.value.cities.length);
 
 const sortOptions = [
   { value: "newest" as const, label: "views.portal.jobs.sort.newest" },
@@ -148,7 +228,6 @@ const pickCity = pick((key) => (activeCity.value = key));
 const pickBand = pick((key) => (activeBand.value = key));
 const pickType = pick((key) => (activeType.value = key));
 
-/** 四个筛选分组的统一视图（模板里 v-for 用） */
 const filterGroups = computed(() => [
   {
     key: "category",
@@ -218,6 +297,30 @@ const fetchJobs = async () => {
   }
 };
 
+/** 拉全列表构建序号映射 + 推荐池 */
+const fetchAllJobs = async () => {
+  try {
+    const res = await jobApi.list({ page: 1, page_size: 100, sort: "newest" });
+    allJobs.value = res.items;
+    buildSeqMap(res.items);
+    buildRecommend();
+  } catch (e) {
+    console.error("全列表加载失败", e);
+  }
+};
+
+/** 按匹配度排序取前 10，随机打乱取 6 */
+const buildRecommend = () => {
+  const sorted = [...allJobs.value]
+    .sort((a, b) => calcMatch(b).score - calcMatch(a).score)
+    .slice(0, 10);
+  for (let i = sorted.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [sorted[i], sorted[j]] = [sorted[j]!, sorted[i]!];
+  }
+  recommendJobs.value = sorted.slice(0, 6);
+};
+
 const reload = () => {
   page.value = 1;
   void fetchJobs();
@@ -240,24 +343,24 @@ const onKeywordInput = () => {
   keywordTimer = setTimeout(reload, 300);
 };
 
-const goDetail = (id: string) => router.push(`/jobs/${id}`);
+const goDetail = (id: string) => {
+  const seq = getSeqByJobId(id);
+  void router.push(`/jobs/${seq}`);
+};
 
-const matchInfo = (id: string) => {
-  let h = 0;
-  for (const c of id) h = (h * 31 + c.charCodeAt(0)) % 100;
-  const score = 30 + (h % 66);
-  if (score >= 75) return { score, text: t("views.portal.jobs.match.high"), cls: "match-high" };
-  if (score >= 50) return { score, text: t("views.portal.jobs.match.mid"), cls: "match-mid" };
-  return { score, text: t("views.portal.jobs.match.low"), cls: "match-low" };
+const matchInfo = (job: Job) => {
+  const m = calcMatch(job);
+  const text = m.level === "high"
+    ? t("views.portal.jobs.match.high")
+    : m.level === "mid" ? t("views.portal.jobs.match.mid") : t("views.portal.jobs.match.low");
+  return { score: m.score, text, cls: `match-${m.level}` };
 };
 
 const publishedText = (job: Job) => {
   const raw = job.published_at ?? job.created_at;
-  // 截 MM/DD，与设计稿一致
   return raw ? raw.slice(5, 10).replace("-", "/") : "";
 };
 
-/** 截止倒计时：无截止日期或已过期显示「长期有效」 */
 const deadlineText = (job: Job) => {
   if (!job.deadline) return t("views.portal.jobBoard.longTerm");
   const days = Math.ceil((new Date(job.deadline).getTime() - Date.now()) / 86400000);
@@ -265,12 +368,191 @@ const deadlineText = (job: Job) => {
 };
 
 onMounted(async () => {
-  await Promise.all([fetchFacets(), fetchJobs()]);
+  loadFav();
+  await Promise.all([fetchFacets(), fetchJobs(), fetchAllJobs()]);
 });
 </script>
 
 <style lang="scss" scoped>
 .jobs-page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* ---------- 顶部横幅 ---------- */
+.jobs-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 24px 28px;
+  border-radius: 20px;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--el-color-primary) 10%, var(--el-bg-color)) 0%, var(--el-bg-color) 60%);
+  border: 1px solid var(--el-border-color-light);
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.04);
+}
+
+.banner-left {
+  h1 {
+    margin: 0;
+    font-size: 22px;
+    font-weight: 700;
+    color: var(--el-text-color-primary);
+    letter-spacing: 0.5px;
+  }
+  p {
+    margin: 6px 0 0;
+    font-size: 13px;
+    color: var(--el-text-color-secondary);
+  }
+}
+
+.banner-stats {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+
+.stat-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+
+  strong {
+    font-size: 24px;
+    font-weight: 700;
+    color: var(--el-color-primary);
+    line-height: 1.2;
+  }
+  span {
+    font-size: 12px;
+    color: var(--el-text-color-secondary);
+  }
+}
+
+.stat-divider {
+  width: 1px;
+  height: 32px;
+  background: var(--el-border-color-light);
+}
+
+/* ---------- 为你推荐 ---------- */
+.recommend-section {
+  padding: 18px 20px;
+  background: var(--el-bg-color);
+  border: 1px solid var(--el-border-color-light);
+  border-radius: 18px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.03);
+}
+
+.section-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 14px;
+
+  h2 {
+    margin: 0;
+    font-size: 17px;
+    font-weight: 700;
+    color: var(--el-text-color-primary);
+  }
+}
+
+.recommend-tip {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+
+.recommend-scroll {
+  display: flex;
+  gap: 14px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+  scrollbar-width: thin;
+
+  &::-webkit-scrollbar { height: 6px; }
+  &::-webkit-scrollbar-thumb { background: var(--el-border-color); border-radius: 3px; }
+}
+
+.recommend-card {
+  flex: 0 0 220px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px;
+  border-radius: 14px;
+  background: var(--el-fill-color-light);
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+
+  &:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.08);
+    border-color: color-mix(in srgb, var(--el-color-primary) 30%, transparent);
+  }
+}
+
+.recommend-logo {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  object-fit: cover;
+}
+
+.recommend-info {
+  h3 {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--el-text-color-primary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .recommend-company {
+    margin: 2px 0 0;
+    font-size: 12px;
+    color: var(--el-text-color-secondary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .recommend-meta {
+    margin: 2px 0 0;
+    font-size: 12px;
+    color: var(--el-text-color-placeholder);
+  }
+}
+
+.recommend-bottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: auto;
+
+  .recommend-salary {
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--el-color-danger);
+  }
+  .recommend-match {
+    font-size: 13px;
+    font-weight: 600;
+  }
+}
+
+.recommend-empty {
+  font-size: 13px;
+  color: var(--el-text-color-secondary);
+  padding: 12px 0;
+}
+
+/* ---------- 主体：筛选 + 列表 ---------- */
+.jobs-body {
   display: grid;
   grid-template-columns: 220px 1fr;
   gap: 16px;
@@ -404,7 +686,34 @@ onMounted(async () => {
   }
 }
 
-.row-logo { flex-shrink: 0; font-size: 18px; font-weight: 600; }
+.row-logo-wrap {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.row-logo {
+  width: 46px;
+  height: 46px;
+  border-radius: 12px;
+  object-fit: cover;
+}
+
+.row-seq {
+  position: absolute;
+  bottom: -4px;
+  right: -4px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 9px;
+  background: var(--el-color-primary);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 18px;
+  text-align: center;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.15);
+}
 
 .row-main { flex: 1; min-width: 0; }
 
@@ -488,7 +797,9 @@ onMounted(async () => {
 .jobs-pager { display: flex; justify-content: center; margin-top: 4px; }
 
 @media (max-width: 900px) {
-  .jobs-page { grid-template-columns: 1fr; }
+  .jobs-body { grid-template-columns: 1fr; }
   .jobs-filter { position: static; max-height: none; }
+  .jobs-banner { flex-direction: column; align-items: flex-start; gap: 16px; }
+  .banner-stats { gap: 14px; }
 }
 </style>

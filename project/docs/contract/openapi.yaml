@@ -49,6 +49,22 @@ tags:
     description: 学生 / 管理员工作台
   - name: users
     description: 账号与角色管理（仅管理员）
+  - name: articles
+    description: 资讯文章管理（仅管理员写，学生端只读已发布）
+  - name: resumes
+    description: 简历审核（仅管理员）
+  - name: reports
+    description: 分析报告生成与查询（仅管理员）
+  - name: agent-runs
+    description: 智能体运行监控（仅管理员，只读）
+  - name: ops
+    description: 平台运维：健康探针 / 缓存管理 / 系统信息（仅管理员）
+  - name: ai
+    description: AI 对话：会话管理 / SSE 流式问答 / 反馈（登录即可用，按用户隔离）
+  - name: internal
+    description: 内网工具接口（服务令牌鉴权，仅供 AI 服务回调）
+  - name: chat
+    description: 师生咨询（学生 ↔ 教师；与 AI 对话 /ai 完全独立）
 
 paths:
   # ============================================================
@@ -97,6 +113,28 @@ paths:
           $ref: "#/components/responses/ServiceUnavailable"
         "4XX":
           $ref: "#/components/responses/ClientError"
+
+  /health/cache:
+    get:
+      tags: [health]
+      summary: 热点缓存与实时通道状态
+      description: |
+        Redis 为**可选依赖**：未配置返回 `cache: disabled`；已配置但 ping 不通返回
+        `status: degraded`（HTTP 仍为 200，避免容器探针因缓存故障被误杀）。
+      operationId: healthCache
+      security: []
+      responses:
+        "200":
+          description: 缓存状态
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/EnvelopeBase"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/CacheHealthData"
 
   # ============================================================
   # 认证
@@ -874,9 +912,13 @@ paths:
       summary: 检索测试（RAG 召回）
       operationId: searchDocuments
       description: |
-        双模式：配置了 `AI_*` 且向量就绪时走 pgvector 余弦相似度（`mode=vector`）；
-        否则走关键词兜底（4 字滑窗 + `pg_trgm.word_similarity`，`mode=keyword`）。
+        三模式：配置了 `AI_*` 且向量就绪时**向量 + 关键词双路召回、RRF 融合**（`mode=hybrid`）；
+        向量不可用时退化为关键词兜底（4 字滑窗 + `pg_trgm.word_similarity`，`mode=keyword`）；
+        `mode=vector` 仅保留给显式只走向量的调用方（当前 HTTP 层不会返回）。
         默认只召回已发布文档，`include_unpublished=true` 才包含草稿 / 待发布。
+
+        `mode=hybrid` 时列表顺序按 RRF 排名，`score` 仍是**来源侧原始分**
+        （余弦相似度或 trigram 相似度），因此 `score` 不保证单调递减。
       requestBody:
         required: true
         content:
@@ -899,6 +941,39 @@ paths:
           $ref: "#/components/responses/ValidationError"
         "403":
           $ref: "#/components/responses/Forbidden"
+
+  /admin/documents/embeddings/backfill:
+    post:
+      tags: [documents]
+      summary: 补齐向量（存量片段，只写 embedding）
+      operationId: backfillDocumentEmbeddings
+      description: |
+        给「没有向量的活跃片段」补 `embedding`，**不重新切分、不改文档状态**，
+        因此可以对已发布语料安全执行——这是与 `POST /admin/documents/{id}/reprocess` 的关键区别
+        （后者要求先把已发布文档归档）。
+
+        幂等：重复调用不会重复计费已带向量的片段；`remaining > 0` 说明还有遗留，可再执行一次。
+        未配置 `AI_EMBEDDING_MODEL` 或维度与向量列不一致时返回 422。
+      responses:
+        "200":
+          description: 回填结果
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/EnvelopeBase"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/EmbeddingBackfill"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "422":
+          description: 未配置 Embedding 模型，或向量维度与向量列维度不一致
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
 
   /admin/documents/{document_id}:
     parameters:
@@ -997,8 +1072,9 @@ paths:
       summary: 重新入库（重新解析 / 切分 / 向量化）
       operationId: reprocessDocument
       description: |
-        用于配置好 `AI_*` 后给老语料补向量。待发布 / 已发布状态需先归档，
+        用于配置好 `AI_*` 后给老语料重新解析 / 切分 / 向量化。待发布 / 已发布状态需先归档，
         同一文档已有进行中的任务时返回 409 `INGESTION_JOB_BUSY`。
+        只是想补向量而不动正文与状态时，用 `POST /admin/documents/embeddings/backfill`。
       parameters:
         - $ref: "#/components/parameters/DocumentId"
       responses:
@@ -1100,6 +1176,29 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
 
+  /notifications/unread-count:
+    get:
+      tags: [notifications]
+      summary: 我的未读数
+      description: |
+        只返回一个数字，供 WebSocket 重连后对账（比拉整页列表便宜）。
+        契约见 `02-事件契约.md` §8.5。
+      operationId: getUnreadCount
+      responses:
+        "200":
+          description: 未读数
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/EnvelopeBase"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/UnreadCount"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
   /notifications/{id}/read:
     post:
       tags: [notifications]
@@ -1123,8 +1222,252 @@ paths:
           $ref: "#/components/responses/NotFound"
 
   # ============================================================
-  # 管理员工作台
+  # 师生咨询（学生 ↔ 教师；与 AI 对话 /ai 完全独立）
   # ============================================================
+  /chat/teachers:
+    get:
+      tags: [chat]
+      summary: 可咨询教师列表
+      description: 学生发起咨询时选择收件人；只返回启用中的 `teacher` 账号。
+      operationId: listConsultTeachers
+      responses:
+        "200":
+          description: 教师列表
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/EnvelopeBase"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/ConsultationTeacher"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /chat/sessions:
+    get:
+      tags: [chat]
+      summary: 我的咨询会话
+      description: |
+        学生返回「我咨询的老师」，教师返回「咨询我的学生」，按最后消息时间倒序。
+        `unread` 是**当前登录用户视角**的未读数，由已读水位聚合（非计数器）。
+      operationId: listConsultSessions
+      responses:
+        "200":
+          description: 会话列表
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/EnvelopeBase"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/ConsultationSession"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    post:
+      tags: [chat]
+      summary: 学生发起咨询
+      description: |
+        仅学生可用。同一教师已有进行中会话时**复用**并返回 200（`created=false`），
+        新建返回 201（`created=true`）；`subject` 省略时用「就业咨询」。
+      operationId: createConsultSession
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConsultationCreateBody"
+      responses:
+        "201":
+          description: 新建会话
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/EnvelopeBase"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/ConsultationCreated"
+        "200":
+          description: 复用了进行中的会话
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/EnvelopeBase"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/ConsultationCreated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /chat/sessions/{id}:
+    get:
+      tags: [chat]
+      summary: 会话详情
+      description: |
+        返回会话摘要 + 最近消息（时间升序）+ 对方未读数。
+        **读取即把本人已读水位推到最新**，返回的 `session.unread` 恒为 0。
+        非参与者一律 404（不泄露会话是否存在）。
+      operationId: getConsultSession
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: limit
+          in: query
+          required: false
+          description: 返回最近 N 条消息（默认 100，上限 200）
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 100
+      responses:
+        "200":
+          description: 会话详情
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/EnvelopeBase"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/ConsultationDetail"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /chat/sessions/{id}/close:
+    post:
+      tags: [chat]
+      summary: 结束会话
+      description: 双方均可结束；结束后双方都不能再发消息，历史仍可读。
+      operationId: closeConsultSession
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: 已结束
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvelopeBase"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /chat/messages:
+    post:
+      tags: [chat]
+      summary: 发送咨询消息
+      description: |
+        消息落库后向对方推 `chat.message` 实时事件（`02-事件契约.md` §8.3）。
+        对方在该会话**没有未读**时额外写一条站内通知（`type=chat`），
+        因此连续对话只在第一条提醒，离线用户也能在通知列表看到。
+      operationId: sendConsultMessage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConsultationMessageBody"
+      responses:
+        "201":
+          description: 已发送
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/EnvelopeBase"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/ConsultationMessage"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  # ============================================================
+  # 实时通道
+  # ============================================================
+  /ws/ticket:
+    post:
+      tags: [notifications]
+      summary: 换取 WebSocket 连接票据
+      description: |
+        浏览器 `WebSocket` 无法设置 `Authorization` 头，因此先用 Bearer 令牌换一张
+        **一次性**票据，再用 `?ticket=` 建连，避免令牌进入 URL/日志。
+        票据 60 秒有效、只能兑换一次（`02-事件契约.md` §8.1）。
+      operationId: createWsTicket
+      responses:
+        "200":
+          description: 票据
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/EnvelopeBase"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/WsTicket"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /ws/notifications:
+    get:
+      tags: [notifications]
+      summary: 通知实时通道（WebSocket 升级）
+      description: |
+        标准的 HTTP → WebSocket 升级端点，`ticket` 由 `POST /ws/ticket` 签发（一次性、60s）。
+
+        服务端帧统一信封 `{type,event_id,seq,ts,payload}`：
+        - `hello`：建连首帧，`payload = {user_id, online, unread}`，`seq=0`
+        - `job.published` / `resume.reviewed` / `notification.created`：业务事件（定向或全员）
+        - `unread.changed`：未读数变化（多标签同步）
+        - `lagged`：客户端消费过慢丢弃了事件，应重拉列表
+        - `pong`：心跳应答（客户端 25s 发 `{"type":"ping"}`；90s 无帧服务端断开）
+
+        事件只做「有事发生」的提示，客户端收到后重拉 `/notifications` 取权威数据。
+        完整事件表见 `02-事件契约.md` §8。
+      operationId: notificationsWebSocket
+      parameters:
+        - name: ticket
+          in: query
+          required: true
+          schema:
+            type: string
+          description: 一次性连接票据（POST /ws/ticket 获取）
+      responses:
+        "101":
+          description: 协议切换成功
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
   /admin/dashboard:
     get:
       tags: [dashboard]
@@ -1145,9 +1488,64 @@ paths:
         "403":
           $ref: "#/components/responses/Forbidden"
 
+  /admin/overview:
+    get:
+      tags: [dashboard]
+      summary: 管理端大盘（账号 / 职位 / 知识库 / 投递聚合）
+      description: |
+        大盘页专用聚合，全部为业务表实时统计，无任何演示兜底数字。
+        结果写入 Redis `upcat:admin:overview:v1`（TTL 默认 60s）；账号/职位写操作会立即失效该键。
+      operationId: adminOverview
+      responses:
+        "200":
+          description: 大盘聚合
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/EnvelopeBase"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/AdminOverview"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
   # ============================================================
   # 账号管理
   # ============================================================
+  /admin/notifications/broadcast:
+    post:
+      tags: [notifications]
+      summary: 全员广播通知（仅管理员）
+      description: |
+        向所有启用账号写入一条通知，成功后通过 WebSocket 推一条全员
+        `notification.created` 事件（`payload.scope=broadcast`）；离线用户下次拉取
+        `/notifications` 时可见。
+      operationId: broadcastNotification
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BroadcastBody"
+      responses:
+        "201":
+          description: 发送成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/EnvelopeBase"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/BroadcastResult"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
   /admin/users:
     get:
       tags: [users]
@@ -1294,6 +1692,55 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+
+  /admin/students:
+    get:
+      tags: [users]
+      summary: 学生名单（账号 + 学生档案只读视图）
+      description: |
+        仅返回 `role=student` 的账号，LEFT JOIN 学生档案，未建档案的学生也会出现。
+        `summary` 口径固定为全站学生，不随筛选变化；`total` 才是当前筛选后的条数。
+      operationId: listStudents
+      parameters:
+        - name: search
+          in: query
+          schema:
+            type: string
+          description: 用户名 / 昵称 / 学号模糊匹配
+        - name: grade
+          in: query
+          schema:
+            type: string
+          description: 年级（与响应中的 `grades` 取值一致）
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [active, disabled]
+        - $ref: "#/components/parameters/Page"
+        - name: page_size
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 10
+      responses:
+        "200":
+          description: 学生名单
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/EnvelopeBase"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/StudentList"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "403":
+          $ref: "#/components/responses/Forbidden"
 
   # ============================================================
   # 招聘信息（学生端职位广场 + 管理端维护，标签复用 job_category）
@@ -1796,6 +2243,1258 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
+  # ============================================================
+  # 资讯文章（管理端）
+  # ============================================================
+  /admin/articles:
+    get:
+      tags: [articles]
+      summary: 文章列表（仅管理员）
+      operationId: listArticles
+      description: |
+        关键词匹配标题 / 摘要；`status` 缺省返回全部状态。
+        `category` 传分类标签 slug（`kind = article_category`）。
+      parameters:
+        - name: keyword
+          in: query
+          schema:
+            type: string
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [draft, published, offline]
+        - name: category
+          in: query
+          schema:
+            type: string
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: page_size
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 10
+      responses:
+        "200":
+          description: 分页列表（`page_size` 缺省 10）
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/EnvelopeBase"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/ArticleListData"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    post:
+      tags: [articles]
+      summary: 新建文章（仅管理员）
+      operationId: createArticle
+      description: |
+        默认保存为草稿；`publish = true` 时直接发布，仍走正文长度校验（≥ 40 字）。
+        文章落库与分类绑定在同一事务内，分类 slug 不存在时整体回滚。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ArticleBody"
+      responses:
+        "201":
+          description: 创建成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/EnvelopeBase"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/ArticleData"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: 分类不存在（整篇回滚，不落库）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /admin/articles/stats:
+    get:
+      tags: [articles]
+      summary: 文章看板统计（仅管理员）
+      operationId: articleStats
+      responses:
+        "200":
+          description: 各状态文章数量
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/EnvelopeBase"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/ArticleStatsData"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /admin/articles/{id}:
+    parameters:
+      - $ref: "#/components/parameters/ArticleId"
+    get:
+      tags: [articles]
+      summary: 文章详情（仅管理员）
+      operationId: getArticle
+      responses:
+        "200":
+          description: 文章详情（正文为 Markdown）
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/EnvelopeBase"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/ArticleData"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    put:
+      tags: [articles]
+      summary: 编辑文章（仅管理员）
+      operationId: updateArticle
+      description: 全量覆盖标题 / 摘要 / 正文 / 封面 / 分类；`category` 传空串表示取消分类。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ArticleBody"
+      responses:
+        "200":
+          description: 保存成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/EnvelopeBase"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/ArticleData"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    delete:
+      tags: [articles]
+      summary: 删除文章（仅管理员）
+      operationId: deleteArticle
+      description: 物理删除，`article_tags` 级联。
+      responses:
+        "200":
+          description: 删除成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvelopeBase"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /admin/articles/{id}/publish:
+    post:
+      tags: [articles]
+      summary: 发布文章（仅管理员）
+      operationId: publishArticle
+      description: 首次发布时写入 `published_at`；重复发布保持首次发布时间不变。
+      parameters:
+        - $ref: "#/components/parameters/ArticleId"
+      responses:
+        "200":
+          description: 已发布（学生端立即可见）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvelopeBase"
+        "400":
+          description: 正文不足 40 字，不允许发布
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /admin/articles/{id}/offline:
+    post:
+      tags: [articles]
+      summary: 下架文章（仅管理员）
+      operationId: offlineArticle
+      parameters:
+        - $ref: "#/components/parameters/ArticleId"
+      responses:
+        "200":
+          description: 已下架（学生端不再展示）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvelopeBase"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  # ============================================================
+  # 简历审核（管理端）
+  # ============================================================
+  /admin/resumes:
+    get:
+      tags: [resumes]
+      summary: 简历列表（仅管理员）
+      operationId: listResumes
+      description: 默认按「待审优先 + 更新时间倒序」排序；关键词匹配用户名 / 昵称 / 学号 / 简历标题。
+      parameters:
+        - name: keyword
+          in: query
+          schema:
+            type: string
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [draft, pending, approved, needs_revision]
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: page_size
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 10
+      responses:
+        "200":
+          description: 分页列表（含最近一次审核结论）
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/EnvelopeBase"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/ResumeListData"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /admin/resumes/stats:
+    get:
+      tags: [resumes]
+      summary: 简历看板统计（仅管理员）
+      operationId: resumeStats
+      responses:
+        "200":
+          description: 各状态简历数量
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/EnvelopeBase"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/ResumeStatsData"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /admin/resumes/{id}:
+    get:
+      tags: [resumes]
+      summary: 简历详情（仅管理员）
+      operationId: getResume
+      parameters:
+        - $ref: "#/components/parameters/ResumeId"
+      responses:
+        "200":
+          description: 简历详情（`content` 为结构化 JSON：教育 / 实习 / 项目 / 技能）
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/EnvelopeBase"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/ResumeData"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /admin/resumes/{id}/reviews:
+    get:
+      tags: [resumes]
+      summary: 简历审核链（仅管理员）
+      operationId: listResumeReviews
+      description: 按轮次升序返回全部历史批注。
+      parameters:
+        - $ref: "#/components/parameters/ResumeId"
+      responses:
+        "200":
+          description: 审核记录数组
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/EnvelopeBase"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/ReviewEntry"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /admin/resumes/{id}/review:
+    post:
+      tags: [resumes]
+      summary: 审核简历（仅管理员）
+      operationId: reviewResume
+      description: |
+        仅 `pending` 状态可审：通过 → `approved`，退回 → `needs_revision`。
+        **退回必须填写意见**（≤ 500 字）。同一份简历重复审核返回 422。
+      parameters:
+        - $ref: "#/components/parameters/ResumeId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReviewBody"
+      responses:
+        "200":
+          description: 审核完成，返回更新后的简历
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/EnvelopeBase"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/ResumeData"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          description: 当前状态不可审核（已被他人处理或非 pending）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                code: 422
+                error_code: BUSINESS_RULE_VIOLATION
+                message: 该简历当前状态不可审核，请刷新列表
+                data: null
+                request_id: req_3f0a7d1e-8b2c-4e55-9a10-6d7c1b2e4f88
+
+  # ============================================================
+  # 分析报告（管理端）
+  # ============================================================
+  /admin/reports:
+    get:
+      tags: [reports]
+      summary: 报告列表（仅管理员）
+      operationId: listReports
+      parameters:
+        - name: keyword
+          in: query
+          schema:
+            type: string
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [pending, running, done, failed]
+        - name: kind
+          in: query
+          schema:
+            type: string
+            enum: [employment, ability, market]
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: page_size
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 10
+      responses:
+        "200":
+          description: 分页列表
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/EnvelopeBase"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/ReportListData"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /admin/reports/stats:
+    get:
+      tags: [reports]
+      summary: 报告看板统计（仅管理员）
+      operationId: reportStats
+      responses:
+        "200":
+          description: 各状态报告数量
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/EnvelopeBase"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/ReportStatsData"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /admin/reports/generate:
+    post:
+      tags: [reports]
+      summary: 生成分析报告（仅管理员）
+      operationId: generateReport
+      description: |
+        **同步接口**：当前 `rule` 引擎先落 `running` 记录，再聚合业务表、渲染 Markdown 模板、
+        最后置 `done`（毫秒级返回）。若中途失败置 `failed` 并写入 `error`，不会残留 running 僵尸记录。
+
+        接入大模型后同一路径改为「返回 `running` + 前端轮询 `GET /admin/reports/{id}`」，
+        状态枚举与响应结构不变。
+
+        成功后会主动失效 `upcat:admin:overview` 缓存，避免大盘与报告数字不一致。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GenerateReportBody"
+      responses:
+        "201":
+          description: 报告已生成（`status = done`）
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/EnvelopeBase"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/ReportData"
+        "400":
+          description: 标题为空 / 超 80 字，或非 platform 范围缺少 `scope_value`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /admin/reports/{id}:
+    parameters:
+      - $ref: "#/components/parameters/ReportId"
+    get:
+      tags: [reports]
+      summary: 报告详情（仅管理员）
+      operationId: getReport
+      responses:
+        "200":
+          description: 报告详情（`content` 为 Markdown，`metrics` 为生成时聚合快照）
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/EnvelopeBase"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/ReportData"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    delete:
+      tags: [reports]
+      summary: 删除报告（仅管理员）
+      operationId: deleteReport
+      responses:
+        "200":
+          description: 删除成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvelopeBase"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  # ============================================================
+  # 智能体运行监控（管理端，只读）
+  # ============================================================
+  /admin/agent-runs:
+    get:
+      tags: [agent-runs]
+      summary: 智能体运行记录（仅管理员）
+      operationId: listAgentRuns
+      description: |
+        AI 引擎未接入时 `total = 0`，属于真实空态而非占位假数据；
+        前端据此展示「接入后自动产生数据」的引导说明。
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [running, success, failed]
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: page_size
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: 分页列表
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/EnvelopeBase"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/AgentRunListData"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /admin/agent-runs/stats:
+    get:
+      tags: [agent-runs]
+      summary: 运行概览（仅管理员）
+      operationId: agentRunStats
+      description: 成功率 / 平均耗时 / token 总量 / 意图 Top10；`engine_configured = false` 表示 AI 引擎未配置。
+      responses:
+        "200":
+          description: 概览指标
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/EnvelopeBase"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/AgentRunStatsData"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /admin/agent-runs/{id}:
+    get:
+      tags: [agent-runs]
+      summary: 运行详情与节点链路（仅管理员）
+      operationId: getAgentRun
+      description: "`events` 由 `node_stats` 解析为时间线；`node_stats` 原样返回便于排查异常结构。"
+      parameters:
+        - $ref: "#/components/parameters/AgentRunId"
+      responses:
+        "200":
+          description: 运行详情
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/EnvelopeBase"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/AgentRunDetailData"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  # ============================================================
+  # 平台运维（管理端）
+  # ============================================================
+  /admin/health:
+    get:
+      tags: [ops]
+      summary: 服务健康探针（仅管理员）
+      operationId: adminHealth
+      description: |
+        五个探针并发执行、各自超时（PostgreSQL 1500ms / Redis 800ms / AI 1200ms），
+        任一 `down` → 整体 `degraded`；`disabled` 表示未配置该依赖，不影响整体判定。
+        **恒返回 200**：下游抖动不应让运维页整页报错。
+      responses:
+        "200":
+          description: 探针结果（`status` 为 `ok` / `degraded`）
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/EnvelopeBase"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/AdminHealthData"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /admin/cache/keys:
+    get:
+      tags: [ops]
+      summary: 扫描应用缓存键（仅管理员）
+      operationId: listCacheKeys
+      description: |
+        基于 Redis `SCAN` 游标遍历，不使用阻塞的 `KEYS`。
+        **只允许 `upcat:` 前缀**，杜绝误扫同一实例上其他应用的数据；`cache_available = false` 表示缓存已降级（审查项为空属正常）。
+      parameters:
+        - name: pattern
+          in: query
+          description: 键模式，必须以 `upcat:` 开头；缺省 `upcat:*`
+          schema:
+            type: string
+            default: "upcat:*"
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+            default: 100
+      responses:
+        "200":
+          description: 键列表 + 按二级前缀聚合的体积统计
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/EnvelopeBase"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/CacheKeysData"
+        "400":
+          description: 模式不在 `upcat:` 前缀内或含空格
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    delete:
+      tags: [ops]
+      summary: 按模式清理缓存（仅管理员）
+      operationId: purgeCacheKeys
+      description: 单次最多删除 5000 个键，防止误操作打满 Redis 实例；返回实际删除条数。
+      parameters:
+        - name: pattern
+          in: query
+          schema:
+            type: string
+            default: "upcat:*"
+      responses:
+        "200":
+          description: 已清理
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/EnvelopeBase"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/PurgeResultData"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /admin/system/info:
+    get:
+      tags: [ops]
+      summary: 系统信息（仅管理员）
+      operationId: systemInfo
+      description: 版本 / 环境 / 运行时长 / PostgreSQL 与 Redis 版本 / WebSocket 在线订阅数 / AI 配置状态。
+      responses:
+        "200":
+          description: 系统信息
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/EnvelopeBase"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/SystemInfoData"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  # ============================================================
+  # AI 对话（Rust 代理 Python AI 服务；会话与消息落 Rust 侧表）
+  # ============================================================
+  /ai/sessions:
+    get:
+      tags: [ai]
+      summary: 我的会话列表（按最近活动倒序，最多 50 条）
+      operationId: listAiSessions
+      responses:
+        "200":
+          description: 会话列表
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/EnvelopeBase"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/ChatSessionListData"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    post:
+      tags: [ai]
+      summary: 新建会话
+      operationId: createAiSession
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChatCreateSessionBody"
+      responses:
+        "200":
+          description: 已创建（标题缺省为「新对话」，最长 40 字）
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/EnvelopeBase"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/ChatSessionData"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    delete:
+      tags: [ai]
+      summary: 清空我的全部会话（级联删除消息）
+      operationId: clearAiSessions
+      responses:
+        "200":
+          description: 返回删除的会话条数
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/EnvelopeBase"
+                  - type: object
+                    properties:
+                      data:
+                        type: integer
+                        description: 删除条数
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /ai/sessions/{id}:
+    parameters:
+      - $ref: "#/components/parameters/AiSessionId"
+    get:
+      tags: [ai]
+      summary: 会话详情（含全部消息与引用来源）
+      operationId: getAiSession
+      responses:
+        "200":
+          description: 会话与消息（按时间升序）
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/EnvelopeBase"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/ChatSessionDetailData"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: 会话不存在或不属于当前用户
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    delete:
+      tags: [ai]
+      summary: 删除单个会话
+      operationId: deleteAiSession
+      responses:
+        "200":
+          description: 已删除
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvelopeBase"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /ai/chat/stream:
+    post:
+      tags: [ai]
+      summary: 发送消息（SSE 流式）
+      operationId: aiChatStream
+      description: |
+        事件流（`text/event-stream`，`X-Accel-Buffering: no`）：
+        1. `data: {"meta": {...}}` 轮次开始（`trace_id`/`session_id`；收尾帧带 `intent`）；
+        2. `data: {"node": {...}}` 图节点事件，边跑边发——`label`/`status`(`start`/`end`/`error`)/
+           `elapsed_ms`，router 节点带 `detail.route`+`detail.reason`，检索节点带 `detail.mode`+`detail.hits`；
+        3. `data: {"citation": {...}}` 知识引用（含 `score` 相似度分）；
+        4. `data: {"chunk": "增量文本"}` 若干帧（回答节点 `start` → 逐 token → `end`）；
+        5. `data: {"message": {...}}` 一帧（含 id / sources / created_at，已落库）；
+        6. `data: [DONE]` 结束。
+
+        执行轨迹（node/citation）不落库：刷新会话后只剩 `message.sources`；完整轨迹在
+        `agent_runs`，`/admin/monitor` 可回看。无论上游成功或失败都会写一条助手消息：
+        失败时 `content` 是面向用户的中文提示（如「模型密钥无效」「AI 服务未启动」）。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChatStreamBody"
+      responses:
+        "200":
+          description: SSE 事件流
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        "400":
+          description: 提问为空或超过 2000 字
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: "`session_id` 不存在或不属于当前用户"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /ai/feedback:
+    post:
+      tags: [ai]
+      summary: 对助手回复点赞 / 点踩
+      operationId: submitAiFeedback
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChatFeedbackBody"
+      responses:
+        "200":
+          description: 已记录到 `chat_feedbacks`（同一消息重复提交为更新）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvelopeBase"
+        "400":
+          description: "`feedback` 不是 like / dislike，或说明超 500 字"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: 消息不存在或不属于当前用户
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  # ============================================================
+  # 个人中心 / 升学规划 / 毕业去向（2026-11 新增，全量接真）
+  # ============================================================
+  /me:
+    get:
+      tags: [auth]
+      summary: 当前用户资料（含扩展列与 created_at）
+      operationId: getMe
+      responses:
+        "200":
+          description: 用户资料；`created_at` 为 RFC3339 注册时间
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+    patch:
+      tags: [auth]
+      summary: 更新个人资料（字段缺省不修改，空串清空）
+      operationId: patchMe
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                display_name: { type: string, maxLength: 60 }
+                email: { type: string, maxLength: 120 }
+                phone: { type: string, maxLength: 20 }
+                gender: { type: string, enum: [male, female, secret] }
+                age: { type: integer, minimum: 10, maximum: 80 }
+                bio: { type: string, maxLength: 500 }
+      responses:
+        "200": { description: 返回更新后的扩展字段, content: { application/json: { schema: { $ref: "#/components/schemas/Envelope" } } } }
+        "400": { description: 校验失败（格式 / 长度）, content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } } }
+
+  /me/password:
+    post:
+      tags: [auth]
+      summary: 修改登录密码
+      operationId: changePassword
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [old_password, new_password]
+              properties:
+                old_password: { type: string }
+                new_password: { type: string, minLength: 8, maxLength: 64 }
+      responses:
+        "200": { description: 密码已更新, content: { application/json: { schema: { $ref: "#/components/schemas/EnvelopeBase" } } } }
+        "400": { description: 旧密码错误 / 新旧相同 / 长度不合规, content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } } }
+
+  /me/feedbacks:
+    get:
+      tags: [ai]
+      summary: 我的对话反馈记录（个人中心）
+      operationId: listMyFeedbacks
+      responses:
+        "200":
+          description: 最近 50 条反馈（关联消息预览与会话标题）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+
+  /me/study-targets:
+    get:
+      tags: [schools]
+      summary: 我的收藏院校（kind='favorite'）
+      operationId: listFavorites
+      responses:
+        "200": { description: 院校摘要数组, content: { application/json: { schema: { $ref: "#/components/schemas/Envelope" } } } }
+
+  /me/destination:
+    get:
+      tags: [destination]
+      summary: 我的毕业去向 + 统计
+      operationId: getMyDestination
+      responses:
+        "200":
+          description: `outcome` 可为 null；stats 含 targets/locked/pending
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+    put:
+      tags: [destination]
+      summary: 登记 / 更新毕业去向（每次提交重置为待确认）
+      operationId: upsertMyDestination
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [kind]
+              properties:
+                kind: { type: string, enum: [further_study, employment, job_hunting] }
+                institution_id: { type: string, format: uuid }
+                company: { type: string, maxLength: 120 }
+                position: { type: string, maxLength: 120 }
+      responses:
+        "200": { description: 登记后返回完整记录, content: { application/json: { schema: { $ref: "#/components/schemas/Envelope" } } } }
+        "400": { description: 类型不合法 / 就业缺单位名称, content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } } }
+
+  /plan/targets:
+    get:
+      tags: [plan]
+      summary: 升学 / 求职目标列表（不含收藏）
+      operationId: listPlanTargets
+      responses:
+        "200":
+          description: items + locked_count（已登记录取结果的目标数）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+    post:
+      tags: [plan]
+      summary: 新增目标
+      operationId: createPlanTarget
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [kind]
+              properties:
+                kind: { type: string, enum: [kaoyan, baoyan, liuxue, job] }
+                institution_id: { type: string, format: uuid }
+                major_id: { type: string, format: uuid }
+                note: { type: string }
+      responses:
+        "200": { description: 目标已添加, content: { application/json: { schema: { $ref: "#/components/schemas/Envelope" } } } }
+
+  /plan/targets/{id}:
+    patch:
+      tags: [plan]
+      summary: 更新目标状态 / 备注
+      operationId: updatePlanTarget
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                status: { type: string, enum: [considering, preparing, submitted, abandoned] }
+                note: { type: string }
+      responses:
+        "200": { description: 目标已更新, content: { application/json: { schema: { $ref: "#/components/schemas/Envelope" } } } }
+    delete:
+      tags: [plan]
+      summary: 删除目标
+      operationId: deletePlanTarget
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200": { description: 目标已删除, content: { application/json: { schema: { $ref: "#/components/schemas/EnvelopeBase" } } } }
+
+  /plan/current:
+    get:
+      tags: [plan]
+      summary: 当前规划 + 最近打卡
+      operationId: getCurrentPlan
+      parameters:
+        - name: days
+          in: query
+          schema: { type: integer, default: 30 }
+      responses:
+        "200":
+          description: `plan` 可为 null；checkin_days 为最近打卡日期数组
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+
+  /plan/generate:
+    post:
+      tags: [plan]
+      summary: AI 生成备考规划（经 ai-service，落库新版本）
+      operationId: generatePlan
+      description: 需先有至少一个目标（kind≠favorite）；同学生多版本，version 自增。
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                target_id: { type: string, format: uuid }
+      responses:
+        "200": { description: 返回新版本规划（phases + advice）, content: { application/json: { schema: { $ref: "#/components/schemas/Envelope" } } } }
+        "503": { description: AI 服务不可用, content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } } }
+
+  /plan/checkins:
+    get:
+      tags: [plan]
+      summary: 打卡记录
+      operationId: listPlanCheckins
+      parameters:
+        - name: days
+          in: query
+          schema: { type: integer, default: 30 }
+      responses:
+        "200": { description: 打卡数组, content: { application/json: { schema: { $ref: "#/components/schemas/Envelope" } } } }
+    post:
+      tags: [plan]
+      summary: 备考打卡（同日同任务 upsert）
+      operationId: upsertPlanCheckin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [log_date, task_key]
+              properties:
+                log_date: { type: string, format: date }
+                task_key: { type: string }
+                minutes: { type: integer }
+                mock_score: { type: number }
+                note: { type: string }
+      responses:
+        "200": { description: 打卡成功, content: { application/json: { schema: { $ref: "#/components/schemas/Envelope" } } } }
+
+  /teacher/destinations:
+    get:
+      tags: [destination]
+      summary: 教师端去向列表（含学生姓名 / 学号）+ 分布汇总
+      operationId: listTeacherDestinations
+      responses:
+        "200": { description: items + summary, content: { application/json: { schema: { $ref: "#/components/schemas/Envelope" } } } }
+        "403": { description: 非教师 / 管理员, content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } } }
+
+  /teacher/destinations/{student_id}/review:
+    post:
+      tags: [destination]
+      summary: 确认或退回学生去向
+      operationId: reviewDestination
+      parameters:
+        - name: student_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action]
+              properties:
+                action: { type: string, enum: [confirm, reject] }
+                reason: { type: string }
+      responses:
+        "200": { description: 返回审核后的记录, content: { application/json: { schema: { $ref: "#/components/schemas/Envelope" } } } }
+
+  # ============================================================
+  # 内网工具接口（服务令牌鉴权，非浏览器调用）
+  # ============================================================
+  /internal/tools/rag:
+    post:
+      tags: [internal]
+      summary: 知识库检索（供 AI 服务回调）
+      operationId: internalRagSearch
+      description: |
+        Python 不直连数据库，检索回到 Rust 复用同一套 pgvector / 关键词兜底逻辑。
+        请求头必须带 `X-Internal-Token`；未配置 `INTERNAL_TOKEN` 时返回 503。
+        只检索**已发布**语料，草稿不会进入模型上下文。
+      parameters:
+        - name: X-Internal-Token
+          in: header
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RagToolBody"
+      responses:
+        "200":
+          description: 命中片段
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/RagToolData"
+                  request_id:
+                    type: string
+        "401":
+          description: 内网令牌无效
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: 未配置 INTERNAL_TOKEN，内网接口整体关闭
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
 components:
   securitySchemes:
     bearerAuth:
@@ -1804,6 +3503,14 @@ components:
       description: 不透明令牌（32 字节随机串），服务端经 auth_sessions 校验，非 JWT
 
   parameters:
+    AiSessionId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+
     Page:
       name: page
       in: query
@@ -1835,6 +3542,34 @@ components:
         format: uuid
     DocumentId:
       name: document_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    ArticleId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    ResumeId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    ReportId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    AgentRunId:
+      name: id
       in: path
       required: true
       schema:
@@ -1952,6 +3687,213 @@ components:
             request_id: req_3f0a7d1e-8b2c-4e55-9a10-6d7c1b2e4f88
 
   schemas:
+    # ---------- AI 对话 ----------
+    ChatSessionData:
+      type: object
+      required: [id, title, updated_at, message_count]
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+          description: 最长 40 字，默认取首条提问
+        updated_at:
+          type: string
+          format: date-time
+          description: 对应 `chat_sessions.last_time`
+        message_count:
+          type: integer
+          minimum: 0
+
+    ChatSourceData:
+      type: object
+      description: 引用来源（由 `chat_messages.citations` 映射）
+      properties:
+        doc_id:
+          type: string
+        doc_name:
+          type: string
+        clause:
+          type: string
+          description: 片段所在小节（无则空串）
+        page:
+          type: integer
+          description: 纯文本语料无页码，恒为 0
+        snippet:
+          type: string
+
+    ChatMessageData:
+      type: object
+      required: [id, role, content, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        role:
+          type: string
+          enum: [user, assistant]
+        content:
+          type: string
+        sources:
+          type: array
+          items:
+            $ref: "#/components/schemas/ChatSourceData"
+        pending_action:
+          description: 预留：动作卡片（当前恒为 null）
+          oneOf:
+            - type: object
+            - type: "null"
+        feedback:
+          type: [string, "null"]
+          enum: [like, dislike, null]
+        model:
+          description: |
+            模型来源（「聊天尾巴」）。对话供应商由 Python AI 服务在 `meta` 帧上报后落库，
+            检索向量供应商由 Rust 侧 `AI_BASE_URL` 配置补齐；两者可能不是同一家。
+            历史消息同样返回（刷新会话后仍可看到当时是谁答的）。
+          oneOf:
+            - $ref: "#/components/schemas/ModelBadgeData"
+            - type: "null"
+        created_at:
+          type: string
+          format: date-time
+
+    ModelBadgeData:
+      type: object
+      required: [provider, name]
+      properties:
+        provider:
+          type: string
+          description: 供应商展示名（DeepSeek / 硅基流动 / …；未收录的网关回退为 host）
+          examples: [DeepSeek]
+        name:
+          type: string
+          description: 模型名
+          examples: [deepseek-chat]
+        host:
+          type: string
+          description: 模型服务域名，仅用于诊断
+        embedding:
+          type: object
+          description: 检索向量供应商（与对话供应商相互独立）
+          required: [provider, name]
+          properties:
+            provider:
+              type: string
+              examples: [硅基流动]
+            name:
+              type: string
+              examples: [BAAI/bge-m3]
+
+    ChatSessionListData:
+      type: object
+      required: [list, total]
+      properties:
+        list:
+          type: array
+          items:
+            $ref: "#/components/schemas/ChatSessionData"
+        total:
+          type: integer
+
+    ChatSessionDetailData:
+      type: object
+      required: [session, messages]
+      properties:
+        session:
+          $ref: "#/components/schemas/ChatSessionData"
+        messages:
+          type: array
+          items:
+            $ref: "#/components/schemas/ChatMessageData"
+
+    ChatCreateSessionBody:
+      type: object
+      properties:
+        title:
+          type: string
+          maxLength: 40
+
+    ChatStreamBody:
+      type: object
+      required: [content]
+      properties:
+        session_id:
+          type: string
+          format: uuid
+          description: 缺省时按首条提问自动新建会话
+        content:
+          type: string
+          minLength: 1
+          maxLength: 2000
+
+    ChatFeedbackBody:
+      type: object
+      required: [message_id, feedback]
+      properties:
+        message_id:
+          type: string
+          format: uuid
+        feedback:
+          type: string
+          enum: [like, dislike]
+        reason:
+          type: string
+          maxLength: 500
+
+    # ---------- 内网检索 ----------
+    RagToolBody:
+      type: object
+      required: [query]
+      properties:
+        query:
+          type: string
+          minLength: 1
+          maxLength: 500
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 10
+          default: 5
+
+    RagHitData:
+      type: object
+      properties:
+        chunk_id:
+          type: string
+        document_id:
+          type: string
+        document_title:
+          type: string
+        category:
+          type: string
+        source_type:
+          type: string
+        heading_path:
+          type: [string, "null"]
+        excerpt:
+          type: string
+        score:
+          type: number
+          format: float
+
+    RagToolData:
+      type: object
+      properties:
+        hits:
+          type: array
+          items:
+            $ref: "#/components/schemas/RagHitData"
+        mode:
+          type: string
+          enum: [vector, keyword, hybrid]
+          description: 配置 Embedding 后为 hybrid（RRF 融合）；否则 keyword
+        took_ms:
+          type: integer
+        vector_ready:
+          type: boolean
+
     EnvelopeBase:
       type: object
       required: [code, message, data, request_id]
@@ -2017,6 +3959,24 @@ components:
         database:
           type: string
           const: up
+
+    CacheHealthData:
+      type: object
+      required: [status, cache, configured, ttl_seconds, ws_subscribers]
+      properties:
+        status:
+          type: string
+          enum: [ok, degraded]
+        cache:
+          type: string
+          enum: [up, down, disabled]
+        configured:
+          type: boolean
+        ttl_seconds:
+          type: integer
+        ws_subscribers:
+          type: integer
+          description: 当前 WebSocket 通知订阅数
 
     CaptchaData:
       type: object
@@ -2778,6 +4738,27 @@ components:
           items:
             $ref: "#/components/schemas/RetrievalHit"
 
+    EmbeddingBackfill:
+      type: object
+      required: [scanned, embedded, failed, remaining, model, dimensions]
+      properties:
+        scanned:
+          type: integer
+          description: 本轮扫到的待补片段数
+        embedded:
+          type: integer
+        failed:
+          type: integer
+        remaining:
+          type: integer
+          description: 仍缺向量的片段数；> 0 说明可再执行一次
+        model:
+          type: string
+          description: 实际写入 `embedding_model` 的模型标识
+        dimensions:
+          type: integer
+          description: 向量维度，必须等于 `document_chunks.embedding` 的列维度（1024）
+
     DocumentUpdateBody:
       type: object
       required: [title, category, issuing_authority]
@@ -2858,6 +4839,80 @@ components:
           items:
             type: object
 
+    AdminOverview:
+      type: object
+      required:
+        [users, jobs, knowledge, applications, trend, job_categories, recent_documents]
+      properties:
+        users:
+          type: object
+          required: [total, students, teachers, admins, active]
+          properties:
+            total: { type: integer }
+            students: { type: integer }
+            teachers: { type: integer }
+            admins: { type: integer }
+            active: { type: integer }
+        jobs:
+          type: object
+          required: [total, published, draft, closed]
+          properties:
+            total: { type: integer }
+            published: { type: integer }
+            draft: { type: integer }
+            closed: { type: integer }
+        knowledge:
+          type: object
+          required: [documents, chunks, pending_review, embedded_chunks]
+          properties:
+            documents: { type: integer }
+            chunks:
+              type: integer
+              description: 有效片段数（superseded_at IS NULL）
+            pending_review: { type: integer }
+            embedded_chunks:
+              type: integer
+              description: 已向量化片段数；为 0 表示检索走关键词兜底
+        applications:
+          type: object
+          required: [total, submitted, screening, interview, offer]
+          properties:
+            total: { type: integer }
+            submitted: { type: integer }
+            screening: { type: integer }
+            interview: { type: integer }
+            offer: { type: integer }
+        trend:
+          type: array
+          description: 近 6 个月新增趋势（含当月）
+          items:
+            type: object
+            required: [month, users, jobs]
+            properties:
+              month:
+                type: string
+                description: YYYY-MM
+              users: { type: integer }
+              jobs: { type: integer }
+        job_categories:
+          type: array
+          items:
+            type: object
+            required: [name, count]
+            properties:
+              name: { type: string }
+              count: { type: integer }
+        recent_documents:
+          type: array
+          items:
+            type: object
+            required: [id, title, publish_status, created_at]
+            properties:
+              id: { type: string }
+              title: { type: string }
+              publish_status: { type: string }
+              created_at: { type: string }
+
     AdminDashboard:
       type: object
       required: [stats, recent_documents]
@@ -2889,6 +4944,195 @@ components:
                 type: string
               created_at:
                 type: string
+
+    BroadcastBody:
+      type: object
+      required: [title, content]
+      properties:
+        title:
+          type: string
+          maxLength: 100
+        content:
+          type: string
+          maxLength: 1000
+        link:
+          type: [string, "null"]
+          description: 可选跳转路径，如 /admin/knowledge
+
+    BroadcastResult:
+      type: object
+      required: [reached]
+      properties:
+        reached:
+          type: integer
+          description: 写入通知的启用账号数
+
+    ConsultationTeacher:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          description: 显示名（无 display_name 时回退为账号名）
+        college:
+          type: [string, "null"]
+
+    ConsultationSession:
+      type: object
+      description: |
+        咨询会话摘要。`unread` 随请求者身份变化（学生/教师各自的已读水位不同），
+        因此同一行对不同参与者取值不同。
+      required:
+        [
+          id,
+          student_id,
+          student_name,
+          teacher_id,
+          teacher_name,
+          subject,
+          status,
+          last_message_at,
+          last_message_preview,
+          unread,
+          created_at
+        ]
+      properties:
+        id:
+          type: string
+          format: uuid
+        student_id:
+          type: string
+          format: uuid
+        student_name:
+          type: string
+        teacher_id:
+          type: string
+          format: uuid
+        teacher_name:
+          type: string
+        subject:
+          type: string
+          description: 咨询主题（缺省「就业咨询」）
+        status:
+          type: string
+          enum: [open, closed]
+        last_message_at:
+          type: string
+          format: date-time
+        last_message_preview:
+          type: string
+          description: 最后一条消息前 120 字，列表直接渲染
+        unread:
+          type: integer
+          description: 当前请求者视角的未读数
+        created_at:
+          type: string
+          format: date-time
+        student_no:
+          type: [string, "null"]
+        grade:
+          type: [string, "null"]
+        major:
+          type: [string, "null"]
+        college:
+          type: [string, "null"]
+        latest_review_comment:
+          type: [string, "null"]
+          description: 最近一次非空简历审核意见，教师端「咨询建议」兜底展示
+
+    ConsultationMessage:
+      type: object
+      required: [id, consultation_id, sender_id, sender_name, body, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        consultation_id:
+          type: string
+          format: uuid
+        sender_id:
+          type: string
+          format: uuid
+        sender_name:
+          type: string
+        body:
+          type: string
+          description: 纯文本，1–2000 字
+        created_at:
+          type: string
+          format: date-time
+
+    ConsultationDetail:
+      type: object
+      required: [session, messages, peer_unread]
+      properties:
+        session:
+          $ref: "#/components/schemas/ConsultationSession"
+        messages:
+          type: array
+          description: 最近 N 条，按时间升序
+          items:
+            $ref: "#/components/schemas/ConsultationMessage"
+        peer_unread:
+          type: integer
+          description: 对方在该会话的未读数（发送前为 0 说明对方已读完）
+
+    ConsultationCreated:
+      type: object
+      required: [id, created]
+      properties:
+        id:
+          type: string
+          format: uuid
+        created:
+          type: boolean
+          description: false 表示复用了已有的进行中会话
+
+    ConsultationCreateBody:
+      type: object
+      required: [teacher_id]
+      properties:
+        teacher_id:
+          type: string
+          format: uuid
+        subject:
+          type: string
+          maxLength: 60
+          description: 省略时用「就业咨询」
+
+    ConsultationMessageBody:
+      type: object
+      required: [session_id, body]
+      properties:
+        session_id:
+          type: string
+          format: uuid
+        body:
+          type: string
+          minLength: 1
+          maxLength: 2000
+
+    UnreadCount:
+      type: object
+      required: [count]
+      properties:
+        count:
+          type: integer
+          description: 当前用户未读通知数（只统计本人）
+
+    WsTicket:
+      type: object
+      required: [ticket, expires_in]
+      properties:
+        ticket:
+          type: string
+          description: 一次性连接票据（32 位 hex），兑换即作废
+        expires_in:
+          type: integer
+          description: 有效秒数（60）
 
     User:
       type: object
@@ -2930,6 +5174,75 @@ components:
             $ref: "#/components/schemas/User"
         total:
           type: integer
+
+    Student:
+      type: object
+      required:
+        [user_id, username, display_name, student_no, grade, major, college, class_name, gpa, school_name, status, created_at]
+      properties:
+        user_id:
+          type: string
+          format: uuid
+        username:
+          type: string
+        display_name:
+          type: [string, "null"]
+        student_no:
+          type: [string, "null"]
+        grade:
+          type: [string, "null"]
+        major:
+          type: [string, "null"]
+        college:
+          type: [string, "null"]
+        class_name:
+          type: [string, "null"]
+        gpa:
+          type: [number, "null"]
+          description: 学生档案中的 GPA，未填写为 null
+        school_name:
+          type: [string, "null"]
+        status:
+          type: string
+          enum: [active, disabled]
+        created_at:
+          type: string
+
+    StudentSummary:
+      type: object
+      description: 全站学生汇总，不随筛选变化
+      required: [total, active, with_gpa, avg_gpa]
+      properties:
+        total:
+          type: integer
+        active:
+          type: integer
+          description: 账号状态为 active 的学生数
+        with_gpa:
+          type: integer
+          description: 已填写 GPA 的学生数
+        avg_gpa:
+          type: number
+          description: 全站平均 GPA（保留两位），无数据时为 0
+
+    StudentList:
+      type: object
+      required: [items, total, grades, summary]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Student"
+        total:
+          type: integer
+          description: 当前筛选条件下的总数
+        grades:
+          type: array
+          description: 年级筛选项（已填档案的年级去重，倒序）
+          items:
+            type: string
+        summary:
+          $ref: "#/components/schemas/StudentSummary"
 
     CreateUserBody:
       type: object
@@ -3164,6 +5477,589 @@ components:
           items:
             type: string
             format: uuid
+
+    # ---- 资讯文章 ----
+    ArticleData:
+      type: object
+      required:
+        - id
+        - title
+        - summary
+        - content
+        - status
+        - author_id
+        - author_name
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        summary:
+          type: string
+          description: 留空时后端取正文前 60 字（跳过 `#` 标题行）
+        content:
+          type: string
+          description: Markdown 正文
+        cover_url:
+          type: [string, "null"]
+        status:
+          type: string
+          enum: [draft, published, offline]
+        category:
+          type: [string, "null"]
+          description: 分类标签 slug（如 guide），未分类为 null
+        category_name:
+          type: [string, "null"]
+        author_id:
+          type: string
+          format: uuid
+        author_name:
+          type: string
+        published_at:
+          type: [string, "null"]
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    ArticleListData:
+      type: object
+      required: [items, total, page, page_size]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ArticleData"
+        total:
+          type: integer
+        page:
+          type: integer
+        page_size:
+          type: integer
+
+    ArticleStatsData:
+      type: object
+      required: [total, published, draft, offline]
+      properties:
+        total:
+          type: integer
+        published:
+          type: integer
+        draft:
+          type: integer
+        offline:
+          type: integer
+
+    ArticleBody:
+      type: object
+      required: [title, content]
+      properties:
+        title:
+          type: string
+          maxLength: 120
+        summary:
+          type: [string, "null"]
+          maxLength: 200
+        content:
+          type: string
+          description: Markdown；发布时要求 ≥ 40 字
+        cover_url:
+          type: [string, "null"]
+        category:
+          type: [string, "null"]
+          description: 分类标签 slug；传空串表示取消分类
+        publish:
+          type: boolean
+          default: false
+          description: 仅新建时生效，`true` 表示保存并直接发布
+
+    # ---- 简历审核 ----
+    ResumeData:
+      type: object
+      required:
+        - id
+        - student_id
+        - title
+        - status
+        - is_primary
+        - source
+        - template
+        - version
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        student_id:
+          type: string
+          format: uuid
+        student_name:
+          type: string
+        student_no:
+          type: [string, "null"]
+        major:
+          type: [string, "null"]
+        grade:
+          type: [string, "null"]
+        title:
+          type: string
+        status:
+          type: string
+          enum: [draft, pending, approved, needs_revision]
+        is_primary:
+          type: boolean
+        source:
+          type: string
+        template:
+          type: string
+        version:
+          type: integer
+        content:
+          type: object
+          description: 结构化正文（教育 / 实习 / 项目 / 技能），形状由学生端模板决定
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        review_round:
+          type: [integer, "null"]
+          description: 最近一次审核轮次，未审核为 null
+        review_verdict:
+          type: [string, "null"]
+          enum: [approved, needs_revision, null]
+        review_comment:
+          type: [string, "null"]
+        reviewer_name:
+          type: [string, "null"]
+        reviewed_at:
+          type: [string, "null"]
+          format: date-time
+
+    ResumeListData:
+      type: object
+      required: [items, total, page, page_size]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ResumeData"
+        total:
+          type: integer
+        page:
+          type: integer
+        page_size:
+          type: integer
+
+    ResumeStatsData:
+      type: object
+      required: [total, pending, approved, needs_revision, draft]
+      properties:
+        total:
+          type: integer
+        pending:
+          type: integer
+        approved:
+          type: integer
+        needs_revision:
+          type: integer
+        draft:
+          type: integer
+
+    ReviewEntry:
+      type: object
+      required: [round, verdict, comment, reviewer_name, created_at]
+      properties:
+        round:
+          type: integer
+        verdict:
+          type: string
+          enum: [approved, needs_revision]
+        comment:
+          type: string
+        reviewer_name:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+
+    ReviewBody:
+      type: object
+      required: [verdict]
+      properties:
+        verdict:
+          type: string
+          enum: [approved, needs_revision]
+        comment:
+          type: [string, "null"]
+          maxLength: 500
+          description: 退回（needs_revision）时必填
+
+    # ---- 分析报告 ----
+    ReportData:
+      type: object
+      required:
+        - id
+        - title
+        - kind
+        - scope
+        - status
+        - engine
+        - summary
+        - content
+        - created_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        kind:
+          type: string
+          enum: [employment, ability, market]
+        scope:
+          type: string
+          enum: [platform, grade, class, major]
+        scope_value:
+          type: [string, "null"]
+          description: 非 platform 范围时的具体取值（届别 / 班级 / 专业名）
+        status:
+          type: string
+          enum: [pending, running, done, failed]
+        engine:
+          type: string
+          enum: [rule, llm]
+          description: "`rule` = 聚合 + 模板渲染；`llm` = 大模型生成"
+        summary:
+          type: string
+        content:
+          type: string
+          description: Markdown 正文
+        metrics:
+          type: object
+          description: 生成时的聚合指标快照，便于报告与当时数据对齐
+        error:
+          type: [string, "null"]
+        created_at:
+          type: string
+          format: date-time
+        finished_at:
+          type: [string, "null"]
+          format: date-time
+
+    ReportListData:
+      type: object
+      required: [items, total, page, page_size]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReportData"
+        total:
+          type: integer
+        page:
+          type: integer
+        page_size:
+          type: integer
+
+    ReportStatsData:
+      type: object
+      required: [total, done, running, failed]
+      properties:
+        total:
+          type: integer
+        done:
+          type: integer
+        running:
+          type: integer
+        failed:
+          type: integer
+
+    GenerateReportBody:
+      type: object
+      required: [title]
+      properties:
+        title:
+          type: string
+          maxLength: 80
+        kind:
+          type: string
+          enum: [employment, ability, market]
+          default: employment
+        scope:
+          type: string
+          enum: [platform, grade, class, major]
+          default: platform
+        scope_value:
+          type: [string, "null"]
+          description: 非 platform 范围必填
+
+    # ---- 智能体监控 ----
+    AgentRunData:
+      type: object
+      required: [id, total_tokens, total_cost_ms, status, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        session_id:
+          type: [string, "null"]
+          format: uuid
+        thread_id:
+          type: [string, "null"]
+          format: uuid
+        user_id:
+          type: [string, "null"]
+          format: uuid
+        user_name:
+          type: [string, "null"]
+        intent:
+          type: [string, "null"]
+        graph_version:
+          type: [string, "null"]
+        total_tokens:
+          type: integer
+        total_cost_ms:
+          type: integer
+        status:
+          type: string
+          enum: [running, success, failed]
+        created_at:
+          type: string
+          format: date-time
+
+    NodeEvent:
+      type: object
+      required: [node, status, cost_ms]
+      properties:
+        node:
+          type: string
+        status:
+          type: string
+        cost_ms:
+          type: integer
+        detail:
+          type: [string, "null"]
+
+    AgentRunDetailData:
+      allOf:
+        - $ref: "#/components/schemas/AgentRunData"
+        - type: object
+          required: [events, node_stats]
+          properties:
+            events:
+              type: array
+              description: 由 `node_stats` 解析出的节点时间线（结构异常时跳过而非报错）
+              items:
+                $ref: "#/components/schemas/NodeEvent"
+            node_stats:
+              description: 原始 node_stats（数组或对象两种形状都可能出现）
+              oneOf:
+                - type: array
+                - type: object
+
+    AgentRunListData:
+      type: object
+      required: [items, total, page, page_size]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/AgentRunData"
+        total:
+          type: integer
+        page:
+          type: integer
+        page_size:
+          type: integer
+
+    IntentCount:
+      type: object
+      required: [name, count]
+      properties:
+        name:
+          type: string
+        count:
+          type: integer
+
+    AgentRunStatsData:
+      type: object
+      required:
+        - total
+        - success
+        - failed
+        - running
+        - avg_cost_ms
+        - total_tokens
+        - intents
+        - engine_configured
+      properties:
+        total:
+          type: integer
+        success:
+          type: integer
+        failed:
+          type: integer
+        running:
+          type: integer
+        avg_cost_ms:
+          type: integer
+          description: 仅统计已结束的运行（running 不参与平均）
+        total_tokens:
+          type: integer
+        intents:
+          type: array
+          items:
+            $ref: "#/components/schemas/IntentCount"
+        engine_configured:
+          type: boolean
+          description: AI 引擎是否已配置；false 时前端展示接入引导
+
+    # ---- 平台运维 ----
+    Probe:
+      type: object
+      required: [name, status, detail]
+      properties:
+        name:
+          type: string
+          description: rust_api / postgresql / redis / embedding / ai_engine
+        status:
+          type: string
+          enum: [ok, degraded, down, disabled]
+        latency_ms:
+          type: [integer, "null"]
+        detail:
+          type: string
+
+    AdminHealthData:
+      type: object
+      required: [status, probes, checked_at]
+      properties:
+        status:
+          type: string
+          enum: [ok, degraded]
+        probes:
+          type: array
+          items:
+            $ref: "#/components/schemas/Probe"
+        checked_at:
+          type: string
+          format: date-time
+
+    CacheKeyData:
+      type: object
+      required: [key, ttl, bytes]
+      properties:
+        key:
+          type: string
+        ttl:
+          type: integer
+          description: 剩余生存秒数；-1 表示不过期
+        bytes:
+          type: integer
+
+    CacheGroupData:
+      type: object
+      required: [group, count, bytes]
+      properties:
+        group:
+          type: string
+          description: 键的第二段（如 admin / jobs），用于按业务聚合展示
+        count:
+          type: integer
+        bytes:
+          type: integer
+
+    CacheKeysData:
+      type: object
+      required: [pattern, items, groups, total_bytes, cache_available]
+      properties:
+        pattern:
+          type: string
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/CacheKeyData"
+        groups:
+          type: array
+          items:
+            $ref: "#/components/schemas/CacheGroupData"
+        total_bytes:
+          type: integer
+        cache_available:
+          type: boolean
+          description: false 表示 Redis 未配置或已降级，此时 items 为空属正常
+
+    PurgeResultData:
+      type: object
+      required: [pattern, deleted]
+      properties:
+        pattern:
+          type: string
+        deleted:
+          type: integer
+
+    SystemInfoData:
+      type: object
+      required:
+        - service
+        - version
+        - env
+        - started_at
+        - uptime_seconds
+        - pid
+        - ws_subscribers
+        - cache_enabled
+        - cache_ttl_seconds
+        - ai_configured
+        - ai_provider
+        - ai_chat_model
+        - ai_embedding_model
+        - ingestion_worker_enabled
+      properties:
+        service:
+          type: string
+        version:
+          type: string
+        env:
+          type: string
+        started_at:
+          type: string
+          format: date-time
+        uptime_seconds:
+          type: integer
+        pid:
+          type: integer
+        database_version:
+          type: [string, "null"]
+          description: PostgreSQL `server_version`
+        redis_version:
+          type: [string, "null"]
+        ws_subscribers:
+          type: integer
+          description: 当前 WebSocket 通知订阅数
+        cache_enabled:
+          type: boolean
+        cache_ttl_seconds:
+          type: integer
+        ai_configured:
+          type: boolean
+        ai_provider:
+          type: string
+        ai_chat_model:
+          type: string
+        ai_embedding_model:
+          type: string
+        ingestion_worker_enabled:
+          type: boolean
 
 
 security:

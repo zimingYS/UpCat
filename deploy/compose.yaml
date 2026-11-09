@@ -33,13 +33,22 @@ services:
       SEED_DEMO_ON_START: "true"
       # 知识库入库 worker：解析 → 切分 → 向量化（无 AI 配置时只切分，检索走关键词兜底）
       INGESTION_WORKER_ENABLED: "true"
-      # ---- 知识库 RAG 向量化（可选）----
-      # 不配置时：入库仍会切分，检索降级为关键词匹配；配置后新入库自动向量化，
-      # 老语料在 /admin/knowledge 点「重新入库」即可补向量（向量维度须与迁移一致=1024）。
-      # AI_BASE_URL: "https://api.siliconflow.cn/v1"
-      # AI_API_KEY: "sk-xxx"
-      # AI_EMBEDDING_MODEL: "BAAI/bge-m3"
-      # AI_EMBEDDING_DIMENSIONS: "1024"
+      # ---- Redis 热点缓存（可选依赖：连不上自动降级为直连数据库）----
+      REDIS_URL: "redis://redis:6379/0"
+      CACHE_TTL_SECONDS: "60"
+      # ---- 知识库 RAG 向量化 ----
+      # 供应商可与对话用的模型不同：对话走 DeepSeek（Python 侧），向量走硅基流动 bge-m3（Rust 侧）。
+      # 未配置时：入库仍会切分，检索降级为关键词匹配；配置后新入库自动向量化，
+      # 老语料在 /admin/knowledge 点「重新入库」即可补向量（维度须与迁移一致=1024）。
+      AI_BASE_URL: "${AI_BASE_URL:-}"
+      AI_API_KEY: "${AI_API_KEY:-}"
+      AI_EMBEDDING_MODEL: "${AI_EMBEDDING_MODEL:-}"
+      AI_EMBEDDING_DIMENSIONS: "${AI_EMBEDDING_DIMENSIONS:-1024}"
+      # ---- Python AI 服务（对话 / SSE）----
+      # 留空则 /api/v1/ai/chat/stream 直接回一条"引擎未配置"的提示，不报 5xx。
+      AI_SERVICE_URL: "http://ai:8000"
+      # Rust ↔ Python 内网互信令牌：Python 调 /internal/tools/rag 带它，Rust 调 Python 也带它
+      INTERNAL_TOKEN: "${INTERNAL_TOKEN:-upcat-internal-dev}"
     # 上传的语料文件必须持久化：容器重建后不丢文件（否则「重新入库」会报文档不可读）
     volumes:
       - campuslife_storage:/app/storage
@@ -50,12 +59,51 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      redis:
+        condition: service_healthy
+      ai:
+        condition: service_started
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8080/api/v1/health || exit 1"]
       interval: 10s
       timeout: 3s
       retries: 5
       start_period: 30s
+    networks:
+      - campuslife
+
+  # Python AI 服务：FastAPI + LangGraph，只产出事件流，**不写任何业务表**。
+  # 端口不映射到宿主机：只有同网络的 backend 能访问（前端永远不知道它的存在）。
+  ai:
+    build:
+      context: ../project/ai-service
+      dockerfile: ../../deploy/Dockerfile.ai
+    image: campuslife-ai:0.1.0
+    container_name: campuslife-ai
+    restart: unless-stopped
+    environment:
+      AI_SERVICE_PORT: "8000"
+      # DeepSeek（OpenAI 兼容）；换供应商只改 LLM_BASE_URL / LLM_MODEL
+      LLM_BASE_URL: "${LLM_BASE_URL:-https://api.deepseek.com/v1}"
+      LLM_API_KEY: "${LLM_API_KEY:-}"
+      LLM_MODEL: "${LLM_MODEL:-deepseek-chat}"
+      LLM_TIMEOUT_SECONDS: "60"
+      # 工具回调：Python 不直连数据库，检索走 Rust 内网接口
+      RAG_URL: "http://backend:8080/api/v1/internal/tools/rag"
+      RAG_LIMIT: "5"
+      INTERNAL_TOKEN: "${INTERNAL_TOKEN:-upcat-internal-dev}"
+    expose:
+      - "8000"
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2).status==200 else 1)"
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 20s
     networks:
       - campuslife
 
@@ -78,6 +126,22 @@ services:
     depends_on:
       backend:
         condition: service_healthy
+    networks:
+      - campuslife
+
+  redis:
+    image: redis:7-alpine
+    container_name: campuslife-redis
+    restart: unless-stopped
+    # 热点缓存不需要持久化：TTL 兜底，重启后回源数据库即可
+    command: ["redis-server", "--appendonly", "no", "--save", "", "--maxmemory", "128mb", "--maxmemory-policy", "allkeys-lru"]
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-16379}:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
     networks:
       - campuslife
 

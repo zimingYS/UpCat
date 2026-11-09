@@ -1,15 +1,27 @@
 //! HTTP 层：路由、中间件与处理器。
 
+pub mod article;
+pub mod assistant;
 pub mod auth;
 pub mod auth_middleware;
+pub mod consultation;
 pub mod dashboard;
+pub mod destination;
+pub mod plan;
 pub mod health;
 pub mod institution;
+pub mod internal;
 pub mod job;
 pub mod knowledge;
 pub mod middleware;
 pub mod notification;
+pub mod realtime;
+pub mod report;
+pub mod resume;
 pub mod router;
 pub mod school;
+pub mod stats;
 pub mod tag;
+pub mod monitor;
+pub mod ops;
 pub mod user_manage;

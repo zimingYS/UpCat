@@ -1,0 +1,7 @@
+-- 用户个人资料扩展列：个人中心「基本资料」表单（PATCH /me）落库用。
+-- 均可空、不带 CHECK，合法性由应用层校验（长度/格式），避免历史数据不兼容。
+ALTER TABLE users ADD COLUMN IF NOT EXISTS email TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS phone TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS gender TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS age SMALLINT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS bio TEXT;

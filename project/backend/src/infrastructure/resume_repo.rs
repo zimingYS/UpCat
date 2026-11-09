@@ -1,0 +1,287 @@
+//! 简历仓储实现（sqlx）。
+//!
+//! 数据表：`resumes`（正文与状态）、`resume_reviews`（审核链）、
+//! `users` + `student_profiles`（学生信息）。
+
+use chrono::{DateTime, Utc};
+use serde_json::Value;
+use sqlx::PgPool;
+use uuid::Uuid;
+
+use crate::domain::ports::{RepoError, RepoResult};
+use crate::domain::resume::{ResumeFilter, ResumeRecord, ResumeRepo, ResumeStats, ReviewEntry, ReviewVerdict};
+
+/// 简历仓储（sqlx 实现）。
+#[derive(Clone)]
+pub struct SqlxResumeRepo {
+    pool: Option<PgPool>,
+}
+
+impl SqlxResumeRepo {
+    pub fn new(pool: Option<PgPool>) -> Self {
+        Self { pool }
+    }
+}
+
+fn pool_or_unavailable(pool: &Option<PgPool>) -> RepoResult<&PgPool> {
+    pool.as_ref().ok_or(RepoError::Unavailable)
+}
+
+fn map_db_error(err: sqlx::Error) -> RepoError {
+    match &err {
+        sqlx::Error::Database(db) if db.constraint().is_some() => RepoError::Conflict,
+        _ => RepoError::Database(err.to_string()),
+    }
+}
+
+/// 列表行（含学生信息与最近一次审核）。
+#[derive(sqlx::FromRow)]
+struct ResumeRow {
+    id: Uuid,
+    student_id: Uuid,
+    student_name: String,
+    student_no: Option<String>,
+    major: Option<String>,
+    grade: Option<String>,
+    title: String,
+    status: String,
+    is_primary: bool,
+    source: String,
+    template: String,
+    version: i32,
+    content: Value,
+    created_at: DateTime<Utc>,
+    updated_at: DateTime<Utc>,
+    review_round: Option<i32>,
+    review_verdict: Option<String>,
+    review_comment: Option<String>,
+    reviewer_name: Option<String>,
+    reviewed_at: Option<DateTime<Utc>>,
+}
+
+impl From<ResumeRow> for ResumeRecord {
+    fn from(row: ResumeRow) -> Self {
+        ResumeRecord {
+            id: row.id,
+            student_id: row.student_id,
+            student_name: row.student_name,
+            student_no: row.student_no,
+            major: row.major,
+            grade: row.grade,
+            title: row.title,
+            status: row.status,
+            is_primary: row.is_primary,
+            source: row.source,
+            template: row.template,
+            version: row.version,
+            content: row.content,
+            created_at: row.created_at,
+            updated_at: row.updated_at,
+            review_round: row.review_round,
+            review_verdict: row.review_verdict,
+            review_comment: row.review_comment,
+            reviewer_name: row.reviewer_name,
+            reviewed_at: row.reviewed_at,
+        }
+    }
+}
+
+/// 列表 SQL（待审优先，其余按更新时间倒序）。
+const LIST_SQL: &str = "SELECT r.id, r.student_id, \
+        COALESCE(NULLIF(u.display_name, ''), u.username) AS student_name, \
+        sp.student_no, sp.major, sp.grade, \
+        r.title, r.status, r.is_primary, r.source, r.template, r.version, r.content, \
+        r.created_at, r.updated_at, \
+        rv.round AS review_round, rv.verdict AS review_verdict, \
+        rv.comment AS review_comment, \
+        COALESCE(NULLIF(ru.display_name, ''), ru.username) AS reviewer_name, \
+        rv.created_at AS reviewed_at \
+ FROM resumes r \
+ JOIN users u ON u.id = r.student_id \
+ LEFT JOIN student_profiles sp ON sp.user_id = r.student_id \
+ LEFT JOIN LATERAL ( \
+     SELECT rr.round, rr.verdict, rr.comment, rr.reviewer_id, rr.created_at \
+     FROM resume_reviews rr WHERE rr.resume_id = r.id \
+     ORDER BY rr.round DESC LIMIT 1 \
+ ) rv ON true \
+ LEFT JOIN users ru ON ru.id = rv.reviewer_id \
+ WHERE ($1::text IS NULL \
+        OR u.username ILIKE '%' || $1 || '%' \
+        OR u.display_name ILIKE '%' || $1 || '%' \
+        OR sp.student_no ILIKE '%' || $1 || '%' \
+        OR r.title ILIKE '%' || $1 || '%') \
+   AND ($2::text IS NULL OR r.status = $2) \
+ ORDER BY CASE r.status WHEN 'pending' THEN 0 ELSE 1 END, r.updated_at DESC \
+ LIMIT $3 OFFSET $4";
+
+/// 计数 SQL（与 `LIST_SQL` 的 WHERE 一致）。
+const COUNT_SQL: &str = "SELECT COUNT(*)::bigint FROM resumes r \
+ JOIN users u ON u.id = r.student_id \
+ LEFT JOIN student_profiles sp ON sp.user_id = r.student_id \
+ WHERE ($1::text IS NULL \
+        OR u.username ILIKE '%' || $1 || '%' \
+        OR u.display_name ILIKE '%' || $1 || '%' \
+        OR sp.student_no ILIKE '%' || $1 || '%' \
+        OR r.title ILIKE '%' || $1 || '%') \
+   AND ($2::text IS NULL OR r.status = $2)";
+
+/// 详情 SQL。
+const FIND_SQL: &str = "SELECT r.id, r.student_id, \
+        COALESCE(NULLIF(u.display_name, ''), u.username) AS student_name, \
+        sp.student_no, sp.major, sp.grade, \
+        r.title, r.status, r.is_primary, r.source, r.template, r.version, r.content, \
+        r.created_at, r.updated_at, \
+        rv.round AS review_round, rv.verdict AS review_verdict, \
+        rv.comment AS review_comment, \
+        COALESCE(NULLIF(ru.display_name, ''), ru.username) AS reviewer_name, \
+        rv.created_at AS reviewed_at \
+ FROM resumes r \
+ JOIN users u ON u.id = r.student_id \
+ LEFT JOIN student_profiles sp ON sp.user_id = r.student_id \
+ LEFT JOIN LATERAL ( \
+     SELECT rr.round, rr.verdict, rr.comment, rr.reviewer_id, rr.created_at \
+     FROM resume_reviews rr WHERE rr.resume_id = r.id \
+     ORDER BY rr.round DESC LIMIT 1 \
+ ) rv ON true \
+ LEFT JOIN users ru ON ru.id = rv.reviewer_id \
+ WHERE r.id = $1";
+
+#[async_trait::async_trait]
+impl ResumeRepo for SqlxResumeRepo {
+    async fn list(&self, filter: &ResumeFilter) -> RepoResult<Vec<ResumeRecord>> {
+        let pool = pool_or_unavailable(&self.pool)?;
+        let rows = sqlx::query_as::<_, ResumeRow>(LIST_SQL)
+            .bind(filter.keyword.as_deref())
+            .bind(filter.status.as_deref())
+            .bind(i64::from(filter.page_size))
+            .bind(i64::from(filter.page.saturating_sub(1)) * i64::from(filter.page_size))
+            .fetch_all(pool)
+            .await
+            .map_err(map_db_error)?;
+        Ok(rows.into_iter().map(ResumeRecord::from).collect())
+    }
+
+    async fn count(&self, filter: &ResumeFilter) -> RepoResult<i64> {
+        let pool = pool_or_unavailable(&self.pool)?;
+        let total = sqlx::query_scalar::<_, i64>(COUNT_SQL)
+            .bind(filter.keyword.as_deref())
+            .bind(filter.status.as_deref())
+            .fetch_one(pool)
+            .await
+            .map_err(map_db_error)?;
+        Ok(total)
+    }
+
+    async fn find(&self, id: Uuid) -> RepoResult<Option<ResumeRecord>> {
+        let pool = pool_or_unavailable(&self.pool)?;
+        let row = sqlx::query_as::<_, ResumeRow>(FIND_SQL)
+            .bind(id)
+            .fetch_optional(pool)
+            .await
+            .map_err(map_db_error)?;
+        Ok(row.map(ResumeRecord::from))
+    }
+
+    async fn review(
+        &self,
+        id: Uuid,
+        reviewer_id: Uuid,
+        verdict: ReviewVerdict,
+        comment: &str,
+    ) -> RepoResult<()> {
+        let pool = pool_or_unavailable(&self.pool)?;
+        let mut tx = pool.begin().await.map_err(map_db_error)?;
+
+        // 行锁防止两个管理员同时审核同一份简历导致 round 冲突。
+        let status: Option<String> =
+            sqlx::query_scalar("SELECT status FROM resumes WHERE id = $1 FOR UPDATE")
+                .bind(id)
+                .fetch_optional(&mut *tx)
+                .await
+                .map_err(map_db_error)?;
+        let Some(status) = status else {
+            return Err(RepoError::NotFound);
+        };
+        if status != "pending" {
+            return Err(RepoError::Conflict);
+        }
+
+        let round: i32 = sqlx::query_scalar(
+            "SELECT COALESCE(MAX(round), 0) + 1 FROM resume_reviews WHERE resume_id = $1",
+        )
+        .bind(id)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(map_db_error)?;
+
+        sqlx::query(
+            "INSERT INTO resume_reviews (resume_id, reviewer_id, round, verdict, comment) \
+             VALUES ($1, $2, $3, $4, $5)",
+        )
+        .bind(id)
+        .bind(reviewer_id)
+        .bind(round)
+        .bind(verdict.as_str())
+        .bind(comment)
+        .execute(&mut *tx)
+        .await
+        .map_err(map_db_error)?;
+
+        sqlx::query("UPDATE resumes SET status = $2, updated_at = now() WHERE id = $1")
+            .bind(id)
+            .bind(verdict.as_str())
+            .execute(&mut *tx)
+            .await
+            .map_err(map_db_error)?;
+
+        tx.commit().await.map_err(map_db_error)?;
+        Ok(())
+    }
+
+    async fn stats(&self) -> RepoResult<ResumeStats> {
+        let pool = pool_or_unavailable(&self.pool)?;
+        let row = sqlx::query_as::<_, (i64, i64, i64, i64, i64)>(
+            "SELECT COUNT(*)::bigint, \
+                    COUNT(*) FILTER (WHERE status = 'pending')::bigint, \
+                    COUNT(*) FILTER (WHERE status = 'approved')::bigint, \
+                    COUNT(*) FILTER (WHERE status = 'needs_revision')::bigint, \
+                    COUNT(*) FILTER (WHERE status = 'draft')::bigint \
+             FROM resumes",
+        )
+        .fetch_one(pool)
+        .await
+        .map_err(map_db_error)?;
+        Ok(ResumeStats {
+            total: row.0,
+            pending: row.1,
+            approved: row.2,
+            needs_revision: row.3,
+            draft: row.4,
+        })
+    }
+
+    async fn reviews_of(&self, id: Uuid) -> RepoResult<Vec<ReviewEntry>> {
+        let pool = pool_or_unavailable(&self.pool)?;
+        let rows = sqlx::query_as::<_, (i32, String, String, String, DateTime<Utc>)>(
+            "SELECT rr.round, rr.verdict, rr.comment, \
+                    COALESCE(NULLIF(u.display_name, ''), u.username) AS reviewer_name, \
+                    rr.created_at \
+             FROM resume_reviews rr JOIN users u ON u.id = rr.reviewer_id \
+             WHERE rr.resume_id = $1 ORDER BY rr.round",
+        )
+        .bind(id)
+        .fetch_all(pool)
+        .await
+        .map_err(map_db_error)?;
+        Ok(rows
+            .into_iter()
+            .map(|(round, verdict, comment, reviewer_name, created_at)| ReviewEntry {
+                round,
+                verdict,
+                comment,
+                reviewer_name,
+                created_at,
+            })
+            .collect())
+    }
+}

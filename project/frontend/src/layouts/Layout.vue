@@ -12,6 +12,8 @@
         <span class="end-tag <sm:hidden">{{ $t("menu.portal.role") }}</span>
       </div>
       <div class="flex flex-items-center gap-8px">
+        <!-- 个人通知：WebSocket 实时推送，未读角标 -->
+        <NotificationBell />
         <div class="flex flex-items-center h-40px p-y-2px p-x-12px bg-#F4F4F5 dark:bg-#141414 border-1px border-solid border-#E4E7ED dark:border-#4C4D4F rounded-20px">
           <ThemeColor></ThemeColor>
           <Language></Language>
@@ -85,6 +87,7 @@ import useGlobalStore from "@/stores/modules/global.ts";
 import useUserStore from "@/stores/modules/user.ts";
 import { LOGIN_URL } from "@/config/index.ts";
 import logo from "@/assets/images/logo/UpCat.jpg";
+import NotificationBell from "@/components/NotificationBell.vue";
 import avatar from "@/assets/images/logo/UpCat.jpg";
 import Dark from "@/layouts/components/Header/components/Dark.vue";
 import Language from "@/layouts/components/Header/components/Language.vue";

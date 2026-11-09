@@ -1,54 +1,151 @@
 <template>
-  <div class="tr-page">
+  <div class="tr-page" v-loading="loading">
     <header class="board-head"><div><h1>{{ $t("views.teacher.resumes.title") }}</h1><p class="board-sub">{{ $t("views.teacher.resumes.subtitle") }}</p></div></header>
     <div class="tr-layout">
       <aside class="tr-list">
-        <button v-for="r in resumes" :key="r.id" type="button" class="tr-item" :class="{ active: selectedId === r.id }" @click="selectedId = r.id">
-          <div class="tr-item-head"><span class="tr-student">{{ r.student }}</span><el-tag :type="r.status === 'approved' ? 'success' : r.status === 'rejected' ? 'danger' : 'warning'" size="small" effect="light">{{ statusLabel(r.status) }}</el-tag></div>
-          <p class="tr-meta">{{ r.position }} · {{ r.updatedAt }}</p>
+        <p v-if="!resumes.length" class="tr-empty">暂无待审核简历</p>
+        <button v-for="r in resumes" :key="r.id" type="button" class="tr-item" :class="{ active: selectedId === r.id }" @click="selectResume(r.id)">
+          <div class="tr-item-head">
+            <span class="tr-student">{{ r.student_name }}</span>
+            <el-tag :type="statusType(r.status)" size="small" effect="light">{{ statusLabel(r.status) }}</el-tag>
+          </div>
+          <p class="tr-meta">{{ r.title }} · {{ fmtTime(r.updated_at) }}</p>
         </button>
       </aside>
       <section class="tr-detail" v-if="current">
-        <div class="tr-detail-head"><h2>{{ current.student }} · {{ current.position }}</h2><el-tag :type="current.status === 'approved' ? 'success' : current.status === 'rejected' ? 'danger' : 'warning'" effect="light">{{ statusLabel(current.status) }}</el-tag></div>
-        <div class="tr-section"><h3>{{ $t("views.teacher.resumes.edu") }}</h3><div v-for="e in current.education" :key="e.school" class="tr-entry"><span class="tr-entry-title">{{ e.school }} · {{ e.major }}</span><span class="tr-entry-time">{{ e.range }}</span><p>{{ e.degree }} · GPA {{ e.gpa }}</p></div></div>
-        <div class="tr-section"><h3>{{ $t("views.teacher.resumes.intern") }}</h3><div v-for="i in current.internships" :key="i.org" class="tr-entry"><span class="tr-entry-title">{{ i.org }} · {{ i.role }}</span><span class="tr-entry-time">{{ i.range }}</span><p>{{ i.desc }}</p></div></div>
-        <div class="tr-section"><h3>{{ $t("views.teacher.resumes.project") }}</h3><div v-for="p in current.projects" :key="p.name" class="tr-entry"><span class="tr-entry-title">{{ p.name }} · {{ p.role }}</span><span class="tr-entry-time">{{ p.range }}</span><p>{{ p.desc }}</p></div></div>
-        <div class="tr-actions" v-if="current.status === 'pending'">
-          <el-button type="success" @click="handleReview('approved')">{{ $t("views.teacher.resumes.approve") }}</el-button>
-          <el-button type="danger" @click="handleReview('rejected')">{{ $t("views.teacher.resumes.reject") }}</el-button>
+        <div class="tr-detail-head">
+          <h2>{{ current.student_name }} · {{ current.title }}</h2>
+          <el-tag :type="statusType(current.status)" effect="light">{{ statusLabel(current.status) }}</el-tag>
         </div>
+        <div v-for="sec in sections" :key="sec.title" class="tr-section">
+          <h3>{{ sec.title }}</h3>
+          <div v-for="(item, i) in sec.items" :key="i" class="tr-entry"><p>{{ item }}</p></div>
+        </div>
+        <div v-if="!sections.length" class="tr-section"><p class="tr-raw">{{ rawContent }}</p></div>
+        <div v-if="current.review_comment" class="tr-review">
+          <h3>上次审核意见</h3>
+          <p>{{ current.review_comment }}</p>
+        </div>
+        <div class="tr-actions" v-if="current.status === 'pending'">
+          <el-button type="success" :loading="reviewing" @click="handleReview('approved')">{{ $t("views.teacher.resumes.approve") }}</el-button>
+          <el-button type="danger" :loading="reviewing" @click="handleReview('needs_revision')">{{ $t("views.teacher.resumes.reject") }}</el-button>
+        </div>
+      </section>
+      <section class="tr-detail tr-empty-pane" v-else>
+        <p>选择左侧简历查看详情</p>
       </section>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, computed } from "vue";
+import { ref, computed, onMounted } from "vue";
 import { useI18n } from "vue-i18n";
-import { ElMessage } from "element-plus";
+import { ElMessage, ElMessageBox } from "element-plus";
+import { resumeApi, type Resume } from "@/api/resume.ts";
+
 const { t } = useI18n();
-interface Resume { id: string; student: string; position: string; status: "pending" | "approved" | "rejected"; updatedAt: string; education: { school: string; major: string; degree: string; range: string; gpa: string }[]; internships: { org: string; role: string; range: string; desc: string }[]; projects: { name: string; role: string; range: string; desc: string }[]; }
-const selectedId = ref("r1");
-const resumes = ref<Resume[]>([
-  { id: "r1", student: "许星河", position: "Java后端开发工程师", status: "pending", updatedAt: "10-22 14:30", education: [{ school: "江城大学", major: "软件工程", degree: "本科", range: "2023-09~2027-06", gpa: "3.41" }], internships: [{ org: "江城大学智能应用创新工作坊", role: "AI应用开发实践", range: "2026-07~2026-08", desc: "参与校园智能助手 RAG 链路落地。" }], projects: [{ name: "梧桐校园资料问答服务", role: "RAG后端开发", range: "2026-02~2026-06", desc: "基于 FastAPI + pgvector 搭建校园规章问答服务。" }] },
-  { id: "r2", student: "林晓晴", position: "大模型应用工程师", status: "pending", updatedAt: "10-20 09:12", education: [{ school: "江城大学", major: "人工智能", degree: "本科", range: "2023-09~2027-06", gpa: "3.65" }], internships: [], projects: [{ name: "拾贝材料摘要助手", role: "结构化提取", range: "2026-07~2026-09", desc: "文档解析 + 任务编排 + 人工校对闭环。" }] },
-  { id: "r3", student: "陈宇轩", position: "前端开发工程师", status: "approved", updatedAt: "10-18 16:00", education: [{ school: "江城大学", major: "软件工程", degree: "本科", range: "2023-09~2027-06", gpa: "3.28" }], internships: [{ org: "蚂蚁集团", role: "前端实习", range: "2026-06~2026-08", desc: "参与中后台组件库开发。" }], projects: [{ name: "校园活动平台", role: "前端负责人", range: "2026-03~2026-05", desc: "Vue3 + Element Plus 校园活动报名平台。" }] },
-  { id: "r4", student: "赵敏", position: "数据分析师", status: "rejected", updatedAt: "10-15 11:20", education: [{ school: "江城大学", major: "统计学", degree: "本科", range: "2023-09~2027-06", gpa: "3.52" }], internships: [], projects: [{ name: "校园消费数据分析", role: "分析负责人", range: "2026-04~2026-06", desc: "基于校园一卡通数据做消费画像分析。" }] }
-]);
-const current = computed(() => resumes.value.find(r => r.id === selectedId.value) ?? null);
-const statusLabel = (s: string) => s === "approved" ? t("views.teacher.resumes.st.approved") : s === "rejected" ? t("views.teacher.resumes.st.rejected") : t("views.teacher.resumes.st.pending");
-const handleReview = (action: "approved" | "rejected") => { if (current.value) { current.value.status = action; ElMessage.success(action === "approved" ? t("views.teacher.resumes.approvedMsg", { n: current.value.student }) : t("views.teacher.resumes.rejectedMsg", { n: current.value.student })); } };
+const loading = ref(false);
+const reviewing = ref(false);
+const selectedId = ref("");
+const resumes = ref<Resume[]>([]);
+const current = ref<Resume | null>(null);
+
+interface ResumeSection { title: string; items: string[]; }
+
+const sections = computed<ResumeSection[]>(() => {
+  if (!current.value) return [];
+  const c = current.value.content as Record<string, unknown>;
+  const secs = c?.sections;
+  if (Array.isArray(secs)) {
+    return secs
+      .filter((s): s is Record<string, unknown> => !!s && typeof s === "object" && "title" in s)
+      .map(s => ({
+        title: String(s.title ?? ""),
+        items: Array.isArray(s.items) ? (s.items as unknown[]).map(String) : []
+      }));
+  }
+  return [];
+});
+
+const rawContent = computed(() => {
+  if (!current.value) return "";
+  try { return JSON.stringify(current.value.content, null, 2); } catch { return ""; }
+});
+
+const statusLabel = (s: string) => {
+  if (s === "approved") return t("views.teacher.resumes.st.approved");
+  if (s === "needs_revision") return t("views.teacher.resumes.st.rejected");
+  return t("views.teacher.resumes.st.pending");
+};
+const statusType = (s: string): "success" | "warning" | "danger" => {
+  if (s === "approved") return "success";
+  if (s === "needs_revision") return "danger";
+  return "warning";
+};
+const fmtTime = (iso: string) => (iso ? iso.slice(5, 16).replace("T", " ") : "");
+
+const selectResume = async (id: string) => {
+  selectedId.value = id;
+  try {
+    current.value = await resumeApi.detail("teacher", id);
+  } catch { /* 拦截器已提示 */ }
+};
+
+const handleReview = async (verdict: "approved" | "needs_revision") => {
+  if (!current.value) return;
+  let comment = "";
+  if (verdict === "needs_revision") {
+    try {
+      const res = await ElMessageBox.prompt("请填写修改意见", "退回简历", {
+        confirmButtonText: "确定", cancelButtonText: "取消",
+        inputType: "textarea", inputPlaceholder: "必填，学生将看到此意见"
+      });
+      comment = res.value;
+    } catch { return; }
+    if (!comment.trim()) { ElMessage.warning("退回简历时必须填写修改意见"); return; }
+  }
+  reviewing.value = true;
+  try {
+    const updated = await resumeApi.review("teacher", current.value.id, verdict, comment);
+    const idx = resumes.value.findIndex(r => r.id === updated.id);
+    if (idx >= 0) resumes.value[idx] = updated;
+    current.value = updated;
+    ElMessage.success(verdict === "approved"
+      ? t("views.teacher.resumes.approvedMsg", { n: updated.student_name })
+      : t("views.teacher.resumes.rejectedMsg", { n: updated.student_name }));
+  } catch { /* 拦截器已提示 */ } finally {
+    reviewing.value = false;
+  }
+};
+
+onMounted(async () => {
+  loading.value = true;
+  try {
+    const res = await resumeApi.list("teacher", { page_size: 50 });
+    resumes.value = res.items ?? [];
+    if (resumes.value.length) await selectResume(resumes.value[0]!.id);
+  } catch {
+    resumes.value = [];
+  } finally {
+    loading.value = false;
+  }
+});
 </script>
 
 <style lang="scss" scoped>
 .tr-page { display: flex; flex-direction: column; gap: 14px; }
 .board-head { h1 { font-size: 22px; font-weight: 700; margin: 0; color: var(--el-text-color-primary); } .board-sub { margin: 4px 0 0; font-size: 13px; color: var(--el-text-color-secondary); } }
 .tr-layout { display: grid; grid-template-columns: 280px 1fr; gap: 14px; align-items: start; }
-.tr-list { display: flex; flex-direction: column; gap: 4px; padding: 10px; background: var(--el-bg-color); border: 1px solid var(--el-border-color-light); border-radius: 12px; }
+.tr-list { display: flex; flex-direction: column; gap: 4px; padding: 10px; background: var(--el-bg-color); border: 1px solid var(--el-border-color-light); border-radius: 12px; max-height: 70vh; overflow-y: auto; }
+.tr-empty { margin: 20px 0; text-align: center; font-size: 13px; color: var(--el-text-color-secondary); }
 .tr-item { display: flex; flex-direction: column; gap: 4px; padding: 10px; border: 1px solid transparent; border-radius: 10px; background: transparent; text-align: left; cursor: pointer; .tr-item-head { display: flex; align-items: center; justify-content: space-between; .tr-student { font-size: 14px; font-weight: 600; color: var(--el-text-color-primary); } } .tr-meta { margin: 0; font-size: 12px; color: var(--el-text-color-secondary); } &:hover { background: color-mix(in srgb, var(--el-color-primary) 6%, transparent); } &.active { background: color-mix(in srgb, var(--el-color-primary) 12%, transparent); border-color: var(--el-color-primary); } }
 .tr-detail { padding: 18px 22px; background: var(--el-bg-color); border: 1px solid var(--el-border-color-light); border-radius: 12px; .tr-detail-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-bottom: 14px; border-bottom: 1px solid var(--el-border-color-lighter); h2 { margin: 0; font-size: 18px; font-weight: 700; } } }
+.tr-empty-pane { display: flex; align-items: center; justify-content: center; min-height: 300px; p { color: var(--el-text-color-secondary); } }
 .tr-section { padding: 14px 0; border-bottom: 1px solid var(--el-border-color-lighter); &:last-child { border-bottom: 0; } h3 { margin: 0 0 10px; font-size: 15px; font-weight: 600; } }
-.tr-entry { padding: 6px 0; .tr-entry-title { font-size: 14px; font-weight: 600; color: var(--el-text-color-primary); } .tr-entry-time { font-size: 12px; color: var(--el-text-color-secondary); float: right; } p { margin: 4px 0 0; font-size: 13px; line-height: 1.6; color: var(--el-text-color-regular); } }
+.tr-entry { padding: 6px 0; p { margin: 4px 0 0; font-size: 13px; line-height: 1.6; color: var(--el-text-color-regular); } }
+.tr-raw { white-space: pre-wrap; font-size: 12px; color: var(--el-text-color-secondary); font-family: monospace; }
+.tr-review { padding: 14px 0; h3 { margin: 0 0 8px; font-size: 14px; font-weight: 600; color: var(--el-color-warning); } p { margin: 0; font-size: 13px; line-height: 1.6; } }
 .tr-actions { display: flex; gap: 10px; margin-top: 14px; }
 @media (max-width: 900px) { .tr-layout { grid-template-columns: 1fr; } }
 </style>

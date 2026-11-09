@@ -102,7 +102,7 @@ export interface RetrievalHit {
 
 /** 检索结果 */
 export interface RetrievalResult {
-  mode: "vector" | "keyword";
+  mode: "vector" | "keyword" | "hybrid";
   took_ms: number;
   vector_ready: boolean;
   hits: RetrievalHit[];
@@ -219,8 +219,26 @@ export const knowledgeApi = {
 
   /** 检索测试 */
   search: (payload: { query: string; limit?: number; categories?: string[]; include_unpublished?: boolean }) =>
-    request<RetrievalResult>({ url: "/admin/documents/search", method: "post", data: payload })
+    request<RetrievalResult>({ url: "/admin/documents/search", method: "post", data: payload }),
+
+  /**
+   * 给存量片段补向量：只写 embedding，不重切分、不改文档状态，
+   * 因此已发布语料也能直接补（「重新入库」要求先归档）。
+   */
+  backfillEmbeddings: () =>
+    request<BackfillResult>({ url: "/admin/documents/embeddings/backfill", method: "post" })
 };
+
+/** 向量回填结果 */
+export interface BackfillResult {
+  scanned: number;
+  embedded: number;
+  failed: number;
+  /** > 0 说明还有遗留，可再执行一次 */
+  remaining: number;
+  model: string;
+  dimensions: number;
+}
 
 /** 学校列表（上传语料需绑定 school_id；当前仅一所学校，取第一所即可） */
 export const listSchools = () =>

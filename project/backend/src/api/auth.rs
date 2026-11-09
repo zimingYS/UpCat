@@ -87,7 +87,38 @@ pub struct MeData {
     pub college: Option<String>,
     pub major: Option<String>,
     pub grade: Option<String>,
+    pub email: Option<String>,
+    pub phone: Option<String>,
+    pub gender: Option<String>,
+    pub age: Option<i16>,
+    pub bio: Option<String>,
+    /// 账号创建时间（RFC3339），个人中心展示注册时间。
+    pub created_at: Option<String>,
     pub roles: Vec<&'static str>,
+}
+
+/// `PATCH /me` 请求体：字段缺省 = 不修改；空串 = 清空该字段。
+#[derive(Debug, Deserialize, Default)]
+pub struct ProfilePatchRequest {
+    #[serde(default)]
+    pub display_name: Option<String>,
+    #[serde(default)]
+    pub email: Option<String>,
+    #[serde(default)]
+    pub phone: Option<String>,
+    #[serde(default)]
+    pub gender: Option<String>,
+    #[serde(default)]
+    pub age: Option<i16>,
+    #[serde(default)]
+    pub bio: Option<String>,
+}
+
+/// `POST /me/password` 请求体。
+#[derive(Debug, Deserialize)]
+pub struct PasswordChangeRequest {
+    pub old_password: String,
+    pub new_password: String,
 }
 
 /// `POST /api/v1/auth/login`（公开）。
@@ -227,18 +258,19 @@ pub async fn logout(
     }
 }
 
-/// `PATCH /api/v1/me`：本轮未实现，明确返回 404（不误报成功）。
-pub async fn me_patch_not_implemented(Extension(request_id): Extension<RequestId>) -> ApiError {
-    AppError::not_found("接口不存在").into_api(request_id)
-}
-
 /// `GET /api/v1/me`（受保护）：返回当前用户资料与角色。
 pub async fn me(
+    State(state): State<AppState>,
     Extension(request_id): Extension<RequestId>,
     context: AuthContext,
 ) -> Result<Json<ApiResponse<MeData>>, ApiError> {
     let user = context.user;
     let profile = context.profile;
+    let extras = state
+        .auth
+        .profile_extras_of(user.user_id)
+        .await
+        .map_err(|err| err.into_api(request_id.clone()))?;
 
     let data = MeData {
         id: user.user_id,
@@ -255,8 +287,74 @@ pub async fn me(
         college: profile.as_ref().and_then(|profile| profile.college.clone()),
         major: profile.as_ref().and_then(|profile| profile.major.clone()),
         grade: profile.as_ref().and_then(|profile| profile.grade.clone()),
+        email: extras.email,
+        phone: extras.phone,
+        gender: extras.gender,
+        age: extras.age,
+        bio: extras.bio,
+        created_at: extras.created_at.map(|t| t.to_rfc3339()),
         roles: user.role_names(),
     };
 
     Ok(Json(ApiResponse::ok(data, &request_id, "请求成功")))
+}
+
+/// `PATCH /api/v1/me`（受保护）：更新个人资料，返回更新后的扩展字段。
+pub async fn me_patch(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    context: AuthContext,
+    Json(payload): Json<ProfilePatchRequest>,
+) -> Result<Json<ApiResponse<ProfileExtrasDto>>, ApiError> {
+    let patch = crate::domain::ports::ProfilePatch {
+        display_name: payload.display_name,
+        email: payload.email,
+        phone: payload.phone,
+        gender: payload.gender,
+        age: payload.age,
+        bio: payload.bio,
+    };
+    let extras = state
+        .auth
+        .update_profile(context.user.user_id, patch)
+        .await
+        .map_err(|err| err.into_api(request_id.clone()))?;
+    Ok(Json(ApiResponse::ok(
+        ProfileExtrasDto {
+            email: extras.email,
+            phone: extras.phone,
+            gender: extras.gender,
+            age: extras.age,
+            bio: extras.bio,
+        },
+        &request_id,
+        "资料已更新",
+    )))
+}
+
+/// 更新后的资料扩展字段。
+#[derive(Debug, Serialize)]
+pub struct ProfileExtrasDto {
+    pub email: Option<String>,
+    pub phone: Option<String>,
+    pub gender: Option<String>,
+    pub age: Option<i16>,
+    pub bio: Option<String>,
+}
+
+/// `POST /api/v1/me/password`（受保护）：修改密码。
+pub async fn me_password(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    context: AuthContext,
+    Json(payload): Json<PasswordChangeRequest>,
+) -> Result<Json<ApiResponse<()>>, ApiError> {
+    let old = payload.old_password;
+    let new = payload.new_password;
+    state
+        .auth
+        .change_password(context.user.user_id, old.trim(), new.trim())
+        .await
+        .map_err(|err| err.into_api(request_id.clone()))?;
+    Ok(Json(ApiResponse::ok((), &request_id, "密码已更新")))
 }

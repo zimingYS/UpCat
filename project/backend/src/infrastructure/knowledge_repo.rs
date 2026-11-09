@@ -15,7 +15,8 @@ use uuid::Uuid;
 
 use crate::domain::knowledge::{
     CategoryCount, ChunkRecord, DocumentFilter, DocumentRecord, DocumentScope, DocumentStats,
-    JobRecord, JobStage, JobStatus, ProcessingStatus, PublishStatus, RetrievalHit,
+    JobRecord, JobStage, JobStatus, PendingEmbedding, ProcessingStatus, PublishStatus,
+    RetrievalHit,
 };
 use crate::domain::ports::{
     CreatedDocument, DocumentMetadataUpdate, DocumentWithStats, KnowledgeRepo, NewDocument, Page,
@@ -662,6 +663,48 @@ impl KnowledgeRepo for SqlxKnowledgeRepo {
         .fetch_one(pool)
         .await
         .map_err(map_db_error)
+    }
+
+    async fn list_chunks_missing_embedding(&self, limit: i64) -> RepoResult<Vec<PendingEmbedding>> {
+        let pool = pool_or_unavailable(&self.pool)?;
+        let rows = sqlx::query_as::<_, (Uuid, String)>(
+            "SELECT id, content FROM document_chunks \
+             WHERE superseded_at IS NULL AND embedding IS NULL \
+             ORDER BY created_at, chunk_index LIMIT $1",
+        )
+        .bind(limit)
+        .fetch_all(pool)
+        .await
+        .map_err(map_db_error)?;
+        Ok(rows
+            .into_iter()
+            .map(|(chunk_id, content)| PendingEmbedding { chunk_id, content })
+            .collect())
+    }
+
+    async fn set_chunk_embedding(
+        &self,
+        chunk_id: Uuid,
+        embedding: &[f32],
+        model: &str,
+        dimensions: i32,
+    ) -> RepoResult<()> {
+        let pool = pool_or_unavailable(&self.pool)?;
+        // 条件里保留 `superseded_at IS NULL`：回填期间若该片段恰好被新一轮入库软失效，
+        // 就不该再给它写向量（否则会留下「已失效但带向量」的脏行）。
+        sqlx::query(
+            "UPDATE document_chunks \
+             SET embedding = $2, embedding_model = $3, embedding_dimensions = $4 \
+             WHERE id = $1 AND superseded_at IS NULL",
+        )
+        .bind(chunk_id)
+        .bind(Vector::from(embedding.to_vec()))
+        .bind(model)
+        .bind(dimensions)
+        .execute(pool)
+        .await
+        .map_err(map_db_error)?;
+        Ok(())
     }
 }
 

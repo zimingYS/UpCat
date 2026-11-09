@@ -21,12 +21,52 @@ use axum::http::StatusCode;
 use axum::Json;
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
+use serde_json::json;
 use uuid::Uuid;
 
 use crate::api::auth_middleware::AuthContext;
 use crate::domain::job::{salary_band_range, FacetItem, JobFilter, JobInput, JobRecord, JobStats};
+use crate::domain::notification::NotificationDraft;
 use crate::error::{ApiError, ApiResponse, AppError, RequestId};
+use crate::infrastructure::cache::{KEY_ADMIN_OVERVIEW, KEY_JOB_FACETS};
 use crate::state::AppState;
+
+/// 职位写操作后失效聚合缓存：分面与大板都依赖职位表。
+async fn invalidate_job_caches(state: &AppState) {
+    state.cache.del(&[KEY_JOB_FACETS, KEY_ADMIN_OVERVIEW]).await;
+}
+
+/// 职位上架后通知全体学生（落站内通知 + `job.published` 实时事件）。
+///
+/// 只在「草稿/已下架 → 已发布」的真实流转时调用，重复上架不打扰学生；
+/// 通知是副产物，写失败不影响上架结果。
+async fn notify_job_published(state: &AppState, job: &JobRecord) {
+    let location = job
+        .location
+        .as_deref()
+        .map(|value| format!(" · {value}"))
+        .unwrap_or_default();
+    let deadline = job
+        .deadline
+        .map(|value| format!("，截止 {value}"))
+        .unwrap_or_default();
+    let draft = NotificationDraft {
+        user_id: None,
+        kind: "job".to_string(),
+        title: format!("新职位：{}", job.title),
+        content: format!("{}{}{}", job.company, location, deadline),
+        link: Some(format!("/jobs/{}", job.id)),
+    };
+    let payload = json!({
+        "job_id": job.id,
+        "title": job.title,
+        "company": job.company,
+    });
+    state
+        .notification
+        .notify_role("student", draft, "job.published", payload)
+        .await;
+}
 
 // ---- DTO ----
 
@@ -100,14 +140,16 @@ pub struct JobListQuery {
 }
 
 /// 学生端左侧筛选分面 DTO。
-#[derive(serde::Serialize)]
+///
+/// 带 `Deserialize` 是因为分面结果会写进 Redis 缓存并原样读回。
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct JobFacetItemDto {
     pub name: String,
     pub key: String,
     pub count: i64,
 }
 
-#[derive(serde::Serialize)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct JobFacetsDto {
     /// 已发布职位总数
     pub total: i64,
@@ -291,22 +333,25 @@ pub async fn job_facets(
     State(state): State<AppState>,
     Extension(request_id): Extension<RequestId>,
 ) -> Result<Json<ApiResponse<JobFacetsDto>>, ApiError> {
+    // 分面是「全站已发布职位」的多表聚合，短时间内可容忍陈旧 → 走热点缓存。
+    if let Some(cached) = state.cache.get_json::<JobFacetsDto>(KEY_JOB_FACETS).await {
+        return Ok(Json(ApiResponse::ok(cached, &request_id, "请求成功")));
+    }
+
     let facets = state
         .job
         .facets()
         .await
         .map_err(|e| e.into_api(request_id.clone()))?;
-    Ok(Json(ApiResponse::ok(
-        JobFacetsDto {
-            total: facets.total,
-            categories: facet_items(facets.categories),
-            cities: facet_items(facets.cities),
-            salary_bands: facet_items(facets.salary_bands),
-            employment_types: facet_items(facets.employment_types),
-        },
-        &request_id,
-        "请求成功",
-    )))
+    let dto = JobFacetsDto {
+        total: facets.total,
+        categories: facet_items(facets.categories),
+        cities: facet_items(facets.cities),
+        salary_bands: facet_items(facets.salary_bands),
+        employment_types: facet_items(facets.employment_types),
+    };
+    state.cache.set_json(KEY_JOB_FACETS, &dto).await;
+    Ok(Json(ApiResponse::ok(dto, &request_id, "请求成功")))
 }
 
 pub async fn get_job(
@@ -389,11 +434,19 @@ pub async fn create_job(
 ) -> Result<(StatusCode, Json<ApiResponse<Uuid>>), ApiError> {
     let status = body.status.clone();
     let input = body_into_input(body, &request_id)?;
+    let skip_notify = status.as_deref() != Some("published");
     let id = state
         .job
         .create(&context.user, input, status)
         .await
         .map_err(|e| e.into_api(request_id.clone()))?;
+    invalidate_job_caches(&state).await;
+    // 直接以「已发布」状态创建时，学生端也应当立刻收到提醒。
+    if !skip_notify
+        && let Ok(job) = state.job.detail(&context.user, id).await
+    {
+        notify_job_published(&state, &job).await;
+    }
     Ok((
         StatusCode::CREATED,
         Json(ApiResponse::created(id, &request_id, "创建成功")),
@@ -414,6 +467,7 @@ pub async fn update_job(
         .update(&context.user, id, input)
         .await
         .map_err(|e| e.into_api(request_id.clone()))?;
+    invalidate_job_caches(&state).await;
     Ok(Json(ApiResponse::ok((), &request_id, "更新成功")))
 }
 
@@ -429,6 +483,7 @@ pub async fn delete_job(
         .delete(&context.user, id)
         .await
         .map_err(|e| e.into_api(request_id.clone()))?;
+    invalidate_job_caches(&state).await;
     Ok(Json(ApiResponse::ok((), &request_id, "删除成功")))
 }
 
@@ -439,11 +494,23 @@ pub async fn publish_job(
     context: AuthContext,
     Path(id): Path<Uuid>,
 ) -> Result<Json<ApiResponse<()>>, ApiError> {
+    // 先看原状态：只有「真的从非发布变成发布」才通知，重复点击上架不再打扰学生。
+    let before = state
+        .job
+        .detail(&context.user, id)
+        .await
+        .map_err(|e| e.into_api(request_id.clone()))?;
     state
         .job
         .change_status(&context.user, id, "published")
         .await
         .map_err(|e| e.into_api(request_id.clone()))?;
+    invalidate_job_caches(&state).await;
+    if before.status != "published"
+        && let Ok(job) = state.job.detail(&context.user, id).await
+    {
+        notify_job_published(&state, &job).await;
+    }
     Ok(Json(ApiResponse::ok((), &request_id, "职位已上架")))
 }
 
@@ -459,6 +526,7 @@ pub async fn close_job(
         .change_status(&context.user, id, "closed")
         .await
         .map_err(|e| e.into_api(request_id.clone()))?;
+    invalidate_job_caches(&state).await;
     Ok(Json(ApiResponse::ok((), &request_id, "职位已下架")))
 }
 
@@ -493,5 +561,6 @@ pub async fn set_job_tags(
         .update(&context.user, id, input)
         .await
         .map_err(|e| e.into_api(request_id.clone()))?;
+    invalidate_job_caches(&state).await;
     Ok(Json(ApiResponse::ok((), &request_id, "标签已更新")))
 }

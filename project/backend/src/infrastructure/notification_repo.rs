@@ -9,7 +9,8 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::domain::notification::{
-    NotificationFilter, NotificationItem, NotificationListResult, NotificationRepo,
+    BroadcastSpec, NotificationDraft, NotificationFilter, NotificationItem, NotificationListResult,
+    NotificationRepo,
 };
 use crate::domain::ports::{RepoError, RepoResult};
 
@@ -137,5 +138,75 @@ impl NotificationRepo for SqlxNotificationRepo {
         .await
         .map_err(map_db_error)?;
         Ok(updated.rows_affected() > 0)
+    }
+
+    async fn broadcast(&self, spec: &BroadcastSpec) -> RepoResult<i64> {
+        let pool = pool_or_unavailable(&self.pool)?;
+        // 只发给启用账号：被禁用账号登录时已被拦截，写进通知流没有意义。
+        let inserted = sqlx::query(
+            "INSERT INTO notifications (user_id, type, title, content, link)
+             SELECT id, 'system', $1, $2, $3 FROM users WHERE status = 'active'",
+        )
+        .bind(&spec.title)
+        .bind(&spec.content)
+        .bind(spec.link.as_deref())
+        .execute(pool)
+        .await
+        .map_err(map_db_error)?;
+        Ok(inserted.rows_affected() as i64)
+    }
+
+    async fn create(&self, draft: &NotificationDraft) -> RepoResult<Uuid> {
+        let pool = pool_or_unavailable(&self.pool)?;
+        let user_id = draft.user_id.ok_or(RepoError::Conflict)?;
+        let id: Uuid = sqlx::query_scalar(
+            "INSERT INTO notifications (user_id, type, title, content, link)
+             VALUES ($1, $2, $3, $4, $5) RETURNING id",
+        )
+        .bind(user_id)
+        .bind(&draft.kind)
+        .bind(&draft.title)
+        .bind(&draft.content)
+        .bind(draft.link.as_deref())
+        .fetch_one(pool)
+        .await
+        .map_err(map_db_error)?;
+        Ok(id)
+    }
+
+    async fn create_for_role(
+        &self,
+        role: &str,
+        draft: &NotificationDraft,
+    ) -> RepoResult<Vec<(Uuid, Uuid)>> {
+        let pool = pool_or_unavailable(&self.pool)?;
+        // 一条 SQL 完成「按角色选人 + 批量写入 + 回传收件人」，避免 N 次往返。
+        let rows: Vec<(Uuid, Uuid)> = sqlx::query_as(
+            "WITH ins AS (
+                 INSERT INTO notifications (user_id, type, title, content, link)
+                 SELECT id, $2, $3, $4, $5 FROM users
+                  WHERE role = $1 AND status = 'active'
+                 RETURNING id, user_id
+             )
+             SELECT user_id, id FROM ins",
+        )
+        .bind(role)
+        .bind(&draft.kind)
+        .bind(&draft.title)
+        .bind(&draft.content)
+        .bind(draft.link.as_deref())
+        .fetch_all(pool)
+        .await
+        .map_err(map_db_error)?;
+        Ok(rows)
+    }
+
+    async fn unread_count(&self, user_id: Uuid) -> RepoResult<i64> {
+        let pool = pool_or_unavailable(&self.pool)?;
+        sqlx::query_scalar("SELECT COUNT(*) FROM notifications WHERE user_id = $1 AND is_read = false")
+            .bind(user_id)
+            .fetch_one(pool)
+            .await
+            .map_err(map_db_error)
     }
 }

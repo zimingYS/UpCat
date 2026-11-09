@@ -1,0 +1,280 @@
+//! Python AI 服务的 HTTP 客户端（SSE 消费）。
+//!
+//! 职责边界：只做"发请求 + 解析事件流 + 汇总本轮结果"，不碰数据库、不构造 HTTP 响应。
+//! Rust 是代理与记账员：token 逐块转给前端，`done` 时由上层落库（见 `application::assistant`）。
+
+use std::time::Duration;
+
+use futures_util::StreamExt;
+use serde_json::Value;
+use tokio::sync::mpsc;
+
+use crate::config::AppConfig;
+
+/// 转发给前端的增量帧（收尾帧由 API 层组装，因为需要数据库生成的 message id）。
+pub enum TurnFrame {
+    /// 回答文本增量。
+    Chunk(String),
+    /// 执行轨迹帧：`kind` 为 meta / node / citation，原样透传给浏览器。
+    Trace { kind: &'static str, payload: Value },
+}
+
+/// 一轮对话的汇总结果。
+#[derive(Debug, Default)]
+pub struct TurnOutcome {
+    pub content: String,
+    pub citations: Value,
+    pub node_stats: Value,
+    pub intent: String,
+    pub total_tokens: i32,
+    /// 回答由哪个供应商/模型产出（Python 在 meta 帧上报，见 `Settings::model_badge`）。
+    pub model: Option<Value>,
+    /// `None` 表示正常结束；`Some((code, message))` 表示上游失败。
+    pub error: Option<(String, String)>,
+}
+
+/// AI 服务客户端。
+#[derive(Clone)]
+pub struct AiServiceClient {
+    base_url: String,
+    token: String,
+    http: reqwest::Client,
+    timeout_seconds: u64,
+}
+
+impl AiServiceClient {
+    pub fn new(config: &AppConfig) -> Self {
+        let http = reqwest::Client::builder()
+            .connect_timeout(Duration::from_secs(3))
+            .build()
+            .unwrap_or_else(|_| reqwest::Client::new());
+        Self {
+            base_url: config.ai_service_url.trim_end_matches('/').to_string(),
+            token: config.internal_token.clone(),
+            http,
+            timeout_seconds: config.ai_service_timeout_seconds,
+        }
+    }
+
+    pub fn configured(&self) -> bool {
+        !self.base_url.is_empty()
+    }
+
+    /// 生成升学规划（非流式）：调用 ai-service `/internal/plan`，返回 `{title, content}`。
+    ///
+    /// 与 `stream_turn` 不同，这里向上返回 `Err`：生成失败时调用方应显式 503，
+    /// 不能给用户一个空规划。
+    pub async fn generate_plan(&self, payload: &Value) -> Result<Value, String> {
+        if !self.configured() {
+            return Err("未配置 AI_SERVICE_URL".to_string());
+        }
+        let url = format!("{}/internal/plan", self.base_url);
+        let timeout = Duration::from_secs(self.timeout_seconds.max(90));
+        let response = self
+            .http
+            .post(&url)
+            .header("X-Internal-Token", &self.token)
+            .json(payload)
+            .timeout(timeout)
+            .send()
+            .await
+            .map_err(|err| format!("请求 AI 服务失败：{err}"))?;
+        let status = response.status();
+        let body: Value = response
+            .json()
+            .await
+            .map_err(|err| format!("AI 服务响应解析失败：{err}"))?;
+        if !status.is_success() {
+            let message = body
+                .get("message")
+                .and_then(Value::as_str)
+                .unwrap_or("上游服务错误");
+            return Err(format!("AI 服务返回 {status}：{message}"));
+        }
+        // `/internal/plan` 返回裸 JSON（无 data 包络），取 data 字段；缺省时整体即结果
+        match body.get("data") {
+            Some(v) if !v.is_null() => Ok(v.clone()),
+            _ => Ok(body),
+        }
+    }
+
+    /// 运行一轮对话：逐块把增量文本发到 `frames`，返回汇总结果。
+    ///
+    /// 任何网络/协议错误都收敛成 `TurnOutcome.error`，**不向上返回 Err**，
+    /// 保证调用方永远能给出一个可读收尾（不会让前端卡在 loading）。
+    pub async fn stream_turn(&self, payload: Value, frames: &mpsc::Sender<TurnFrame>) -> TurnOutcome {
+        let mut outcome = TurnOutcome {
+            citations: Value::Array(Vec::new()),
+            node_stats: Value::Array(Vec::new()),
+            ..TurnOutcome::default()
+        };
+        if !self.configured() {
+            outcome.error = Some(("NOT_CONFIGURED".into(), "未配置 AI_SERVICE_URL".into()));
+            return outcome;
+        }
+
+        let url = format!("{}/internal/chat/stream", self.base_url);
+        let request = self
+            .http
+            .post(&url)
+            .header("X-Internal-Token", &self.token)
+            .header("Accept", "text/event-stream")
+            .json(&payload)
+            .timeout(Duration::from_secs(self.timeout_seconds))
+            .send()
+            .await;
+
+        let response = match request {
+            Ok(response) => response,
+            Err(err) => {
+                tracing::warn!(error = %err, "ai service request failed");
+                outcome.error = Some(("SERVICE_UNREACHABLE".into(), "无法连接 AI 服务".into()));
+                return outcome;
+            }
+        };
+
+        if !response.status().is_success() {
+            let status = response.status().as_u16();
+            tracing::warn!(status, "ai service returned non-success");
+            outcome.error = Some((
+                if status == 401 { "SERVICE_UNAUTHORIZED".into() } else { "SERVICE_ERROR".into() },
+                format!("AI 服务返回状态 {status}"),
+            ));
+            return outcome;
+        }
+
+        let mut stream = response.bytes_stream();
+        let mut buffer = String::new();
+        let mut event = String::new();
+        let mut data = String::new();
+        let mut nodes: Vec<Value> = Vec::new();
+
+        while let Some(chunk) = stream.next().await {
+            let bytes = match chunk {
+                Ok(bytes) => bytes,
+                Err(err) => {
+                    tracing::warn!(error = %err, "ai stream interrupted");
+                    outcome.error = Some(("STREAM_INTERRUPTED".into(), "事件流中断".into()));
+                    break;
+                }
+            };
+            buffer.push_str(&String::from_utf8_lossy(&bytes));
+
+            while let Some(index) = buffer.find('\n') {
+                let raw = buffer[..index].trim_end_matches('\r').to_string();
+                buffer.drain(..=index);
+
+                if raw.is_empty() {
+                    if !event.is_empty() {
+                        apply_event(&mut outcome, &mut nodes, &event, &data, frames).await;
+                        event.clear();
+                        data.clear();
+                    }
+                    continue;
+                }
+                if raw.starts_with(':') {
+                    continue; // SSE 注释/心跳
+                }
+                if let Some(rest) = raw.strip_prefix("event:") {
+                    event = rest.trim().to_string();
+                } else if let Some(rest) = raw.strip_prefix("data:") {
+                    data.push_str(rest.trim());
+                }
+            }
+
+            if outcome.error.is_some() {
+                break;
+            }
+        }
+
+        // 收尾：把已收集的节点写入 node_stats
+        outcome.node_stats = Value::Array(nodes);
+        if outcome.content.is_empty() && outcome.error.is_none() {
+            outcome.error = Some(("EMPTY_ANSWER".into(), "模型没有返回内容".into()));
+        }
+        outcome
+    }
+}
+
+async fn apply_event(
+    outcome: &mut TurnOutcome,
+    nodes: &mut Vec<Value>,
+    event: &str,
+    data: &str,
+    frames: &mpsc::Sender<TurnFrame>,
+) {
+    let payload: Value = serde_json::from_str(data).unwrap_or(Value::Null);
+    match event {
+        "meta" => {
+            if let Some(intent) = payload.get("intent").and_then(Value::as_str) {
+                outcome.intent = intent.to_string();
+            }
+            if let Some(model) = payload.get("model").filter(|item| item.is_object()) {
+                outcome.model = Some(model.clone());
+            }
+            // meta 帧也透传：前端用它标记"执行中"开始与意图归属
+            let _ = frames
+                .send(TurnFrame::Trace { kind: "meta", payload: payload.clone() })
+                .await;
+        }
+        "node" => {
+            // 轨迹边跑边转发：前端执行过程卡片逐节点点亮；同时累积进 node_stats 落 agent_runs
+            let _ = frames
+                .send(TurnFrame::Trace { kind: "node", payload: payload.clone() })
+                .await;
+            nodes.push(payload);
+        }
+        "citation" => {
+            // 引用（含相似度分数）即时下发：前端"向量推演"面板实时补条目
+            let _ = frames
+                .send(TurnFrame::Trace { kind: "citation", payload: payload.clone() })
+                .await;
+            if let Value::Array(items) = &mut outcome.citations {
+                items.push(payload);
+            }
+        }
+        "token" => {
+            if let Some(text) = payload.get("text").and_then(Value::as_str) {
+                outcome.content.push_str(text);
+                if frames.send(TurnFrame::Chunk(text.to_string())).await.is_err() {
+                    // 前端断开：停止后续处理（调用方仍会落库已生成内容）
+                    outcome.error = Some(("CLIENT_CLOSED".into(), "客户端已断开".into()));
+                }
+            }
+        }
+        "done" => {
+            if let Some(model) = payload.get("model").filter(|item| item.is_object()) {
+                outcome.model = Some(model.clone());
+            }
+            if let Some(content) = payload.get("content").and_then(Value::as_str)
+                && !content.is_empty()
+            {
+                outcome.content = content.to_string();
+            }
+            if let Some(intent) = payload.get("intent").and_then(Value::as_str) {
+                outcome.intent = intent.to_string();
+            }
+            if let Some(total) = payload
+                .get("usage")
+                .and_then(|usage| usage.get("total_tokens"))
+                .and_then(Value::as_i64)
+            {
+                outcome.total_tokens = total as i32;
+            }
+        }
+        "error" => {
+            let code = payload
+                .get("code")
+                .and_then(Value::as_str)
+                .unwrap_or("UPSTREAM")
+                .to_string();
+            let message = payload
+                .get("message")
+                .and_then(Value::as_str)
+                .unwrap_or("AI 生成失败")
+                .to_string();
+            outcome.error = Some((code, message));
+        }
+        _ => {}
+    }
+}
