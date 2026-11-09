@@ -1,4 +1,4 @@
-# CampusLife 容器化交付说明（deploy/）
+# 升学猫 UpCat 容器化交付说明（deploy/）
 
 > 特性：`docker_configuration`。文档基线：`spec.md` / `design.md` / `tasks.md`（`.codeartsdoer/specs/docker_configuration/`）。
 
@@ -94,7 +94,7 @@ powershell -ExecutionPolicy Bypass -File .\deploy\scripts\doctor.ps1
 | 容器实测通过 | **已通过（2026-10-31，后端负责人，Docker 29.9.2）**：`compose up -d` 全栈 db/backend healthy、frontend up；后端直连/经 Nginx 反代/SPA 首页均 200；空卷启动迁移自动落地 7 张表；`BACKEND_PORT`/`FRONTEND_PORT` 端口覆盖实测通过；`cargo test --locked` 49 通过 |
 | 阻塞/未执行 | 镜像体积/缓存实测、端到端业务联调（课表/报修等业务未实现）、非 root/只读生产层生效验证、干净机器首次 clone、镜像仓库分发、多架构镜像 |
 
-> 未执行项不得报告为"已通过"。完整使用文档（新人配置、日常循环、故障排查）见 `../project/docs/plans/环境配置与部署指南.md`。
+> 未执行项不得报告为"已通过"。完整使用文档（部署运行步骤、排障指引）见 `readme/部署运行步骤说明.md`。
 
 ## 待确认决策点（保持"待确认"，未擅自定稿）
 

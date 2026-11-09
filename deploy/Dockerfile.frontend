@@ -1,4 +1,4 @@
-# CampusLife 前端镜像（多阶段构建）。
+# 升学猫 UpCat 前端镜像（多阶段构建）。
 # 基础镜像具体版本为待确认项（C8），禁止使用 latest。
 # build 阶段可复现构建；serve 阶段以非 root Nginx 提供静态资源（SPA 回退 + /api 反代）。
 # 构建期网络契约：仅 npm ci 允许联网；vite / vue-tsc 阶段强制断网（--network=none）。
@@ -33,7 +33,7 @@ RUN --mount=type=cache,target=/root/.npm \
 # 构建期环境变量：Vite 8 对 index.html 的 %VITE_*% 占位符做构建期替换，
 # 取值来源为进程环境 + .env 文件；.dockerignore 排除 .env.*，故经 ARG 显式注入。
 # 置于 npm ci 之后：依赖层缓存不受构建参数变化影响（2026-11-04 实测，重建仅 14s）。
-ARG VITE_WEB_TITLE=校智通 · 校园规章与办事智能助手
+ARG VITE_WEB_TITLE=升学猫 UpCat · 智慧校园升学就业系统
 ARG VITE_WEB_BASE_API=/api/v1
 ENV VITE_WEB_TITLE=$VITE_WEB_TITLE
 ENV VITE_WEB_BASE_API=$VITE_WEB_BASE_API

@@ -1,4 +1,4 @@
-# CampusLife 本地数据库沙箱（PostgreSQL + pgvector）
+# 升学猫 UpCat 本地数据库沙箱（PostgreSQL + pgvector）
 #
 # 用途：本地开发/验证；提供真实 PostgreSQL + pgvector，用于迁移真实执行与认证端到端验证。
 # 启动（仓库根目录）：

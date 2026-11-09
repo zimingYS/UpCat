@@ -44,8 +44,13 @@ __screenshots__/
 *.timestamp-*-*.mjs
 project/backend/target
 
+# 脚本运行时产物（install.sh 日志与 PID）
+.run/
+
 # 数据库快照（含口令哈希/令牌指纹）
 # 本仓库为私有仓库：允许 test-data/snapshots/ 下的快照入库，供成员同步数据库现状；
 # 其它位置的 .dump 仍忽略，避免误提交本地临时导出。
 *.dump
 !project/backend/test-data/snapshots/*.dump
+.cache
+.codeartsdoer

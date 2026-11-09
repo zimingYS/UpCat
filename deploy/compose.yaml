@@ -1,4 +1,4 @@
-# CampusLife 全栈编排（开发 / 基础层）
+# 升学猫 UpCat 全栈编排（开发 / 基础层）
 #
 # 单一数据库来源：include 既有沙箱，不复制其服务定义。
 # 运行（仓库根）：
@@ -113,7 +113,7 @@ services:
       dockerfile: ../../deploy/Dockerfile.frontend
       args:
         # Vite 构建期注入（.env.* 被 .dockerignore 排除，不随上下文进镜像）
-        VITE_WEB_TITLE: "校智通 · 校园规章与办事智能助手"
+        VITE_WEB_TITLE: "升学猫 UpCat · 智慧校园升学就业系统"
         VITE_WEB_BASE_API: "/api/v1"
         # 可选加速：网络不佳时在 deploy/.env 设 NPM_REGISTRY=<可用的 npm 镜像源>，
         # 仅影响 npm ci 一层；不改则走官方源 + BuildKit 缓存（二次构建起不联网）。

@@ -1,4 +1,4 @@
-# CampusLife 全栈编排 —— 生产覆盖层（仅表达与基础层的差异）
+# 升学猫 UpCat 全栈编排 —— 生产覆盖层（仅表达与基础层的差异）
 #
 # 使用（引用已构建镜像，不重新构建）：
 #   docker compose -f deploy/compose.yaml -f deploy/compose.prod.yaml up -d --no-build
@@ -51,7 +51,8 @@ services:
 
   frontend:
     image: campuslife-frontend:0.1.0
-    build: !reset null    read_only: true
+    build: !reset null
+    read_only: true
     tmpfs:
       - /tmp
       - /var/cache/nginx

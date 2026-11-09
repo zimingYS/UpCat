@@ -1,51 +1,79 @@
-# CampusLife 项目文档入口
+# 升学猫 UpCat 项目文档入口
 
-> 一站式 AI 智慧校园服务平台｜Rust + Axum + Vue 3 + TypeScript + PostgreSQL + pgvector
+> 升学猫 UpCat · 智慧校园升学就业系统｜Vue 3 + Rust（Axum/Tokio）+ Python/FastAPI + PostgreSQL + pgvector + Redis
 
-本仓库文档用于统一产品范围、技术架构、API 契约、开发规范、任务分工、测试与比赛交付。**文档是开发约定，不代表其中所有功能已经实现。** 实际完成状态以代码、测试记录和任务看板为准。
+本仓库文档用于统一产品范围、技术架构、API 契约、开发规范、任务分工、测试与比赛交付。**文档是开发约定，不代表其中所有功能已经实现。** 实际完成状态以代码、测试记录与 `project/docs/项目介绍.md` 的"落地状态（2026-11 核对）"为准。
 
 ## 1. 必读顺序
 
 所有成员和编程 Agent 开始任务前，按以下顺序阅读：
 
 1. [`AGENTS.md`](./AGENTS.md)：Agent 执行任务时必须遵守的项目指令。
-2. [`../project/docs/plans/文档体系总览.md`](../project/docs/plans/文档体系总览.md)：权威文档体系导航与阅读顺序。
-3. [`../project/docs/plans/总体设计方案.md`](../project/docs/plans/总体设计方案.md)：产品定位、功能范围和总体设计。
-4. [`../project/docs/plans/开发规范.md`](../project/docs/plans/开发规范.md)：团队代码与协作规范。
-5. [`../project/docs/plans/API接口契约.md`](../project/docs/plans/API接口契约.md)：前后端接口契约。
-6. [`../project/docs/plans/任务看板与开发路线.md`](../project/docs/plans/任务看板与开发路线.md)：当前开发任务、负责人、依赖和验收标准。
+2. [`../project/docs/项目介绍.md`](../project/docs/项目介绍.md)：产品定位、功能亮点与 2026-11 落地状态核对（权威事实来源）。
+3. [`../project/docs/contract/00-契约文档总索引.md`](../project/docs/contract/00-契约文档总索引.md)：权威契约导航（含 [`openapi.yaml`](../project/docs/contract/openapi.yaml)、通用约定、事件、状态机、枚举字典）。
+4. [`../project/docs/rebuild/01-开发流程.md`](../project/docs/rebuild/01-开发流程.md)：开发流程与规范；重构设计见 `rebuild/` 其余文档。
 
 ## 2. 文档目录
 
-| 文件 | 用途 | 主要维护人 |
+| 文件 / 目录 | 用途 | 主要维护人 |
 |---|---|---|
-| `AGENTS.md` | 编程 Agent 项目级指令 | 项目负责人 |
-| `project/docs/文档清单.md` | 全仓库文档索引 | 项目负责人 |
-| `project/docs/plans/` | **权威文档体系**（设计/契约/规范/任务/测试/部署/演示，共 21 份，见 `plans/文档体系总览.md`） | 项目负责人 |
-| `project/docs/frontlog/` | 前端过程工作日志（历史归档，非权威） | 前端 |
-| `readme/` | 本目录：文档入口与协作指南 | 项目负责人 |
+| `readme/AGENTS.md` | 编程 Agent 项目级指令 | 项目负责人 |
+| `readme/CONTRIBUTING.md` | 团队协作与贡献指南 | 项目负责人 |
+| `readme/install.sh` | 一键安装脚本（Docker / 原生双模式，见 §4） | 项目负责人 |
+| `readme/部署运行步骤说明.md` | 部署运行步骤与排障指引（比赛要求项） | 项目负责人 |
+| `readme/数据集与开源组件说明.md` | 数据集与开源组件说明（比赛要求项） | 项目负责人 |
+| `readme/码道应用总结.md` | 码道在项目开发中的应用总结（比赛要求项） | 文档负责人 |
+| `project/docs/项目介绍.md` | 产品定位、功能亮点、技术栈与落地状态核对 | 项目负责人 |
+| `project/docs/contract/` | **权威接口契约**（总索引 / 通用约定 / 事件 / 状态机 / 枚举 / openapi.yaml / 路由核对脚本） | 项目负责人 |
+| `project/docs/rebuild/` | 重构设计与路线（开发流程 / 数据库设计 / 前端页面 / 功能实现方案 / 知识库与 RAG / 完善路线） | 各端负责人 |
+| `project/docs/log/` | 过程记录（数据流说明） | 各端负责人 |
 | `codedao_proof/` | 码道开发过程证据（比赛材料，勿动） | 文档负责人 |
 | `.codeartsdoer/specs/` | AI 开发过程规格证据（比赛材料，勿动） | 全体成员 |
 
 ## 3. 文档冲突时的处理顺序
 
-- 产品范围冲突：以最新批准的《总体设计方案》为准。
-- API 字段、路径或状态冲突：以最新批准的《API 接口契约》为准，但代码实现不一致时必须发起变更，不可私自偏离。
-- 代码风格和协作冲突：以《开发规范》为准。
-- 具体工作范围、负责人和优先级：以任务看板与开发路线为准。
-- 新的技术决定：记录在《待确认事项与决策记录》，确认后同步修改受影响文档。
+- 产品范围与落地状态冲突：以 `project/docs/项目介绍.md` 的"落地状态（2026-11 核对）"为准。
+- API 字段、路径或状态冲突：以 `project/docs/contract/`（通用约定 + `openapi.yaml`）为准；代码实现不一致时必须发起契约变更，不可私自偏离。
+- 代码风格和协作冲突：以 `project/docs/rebuild/01-开发流程.md` 与 [`CONTRIBUTING.md`](./CONTRIBUTING.md) 为准。
+- 新的技术决定：记录在 `project/docs/rebuild/08-后续使用与完善路线.md`，确认后同步修改受影响文档。
 
 任何文档变更都应通过 Git 提交和 PR 审核。不得只在聊天中改变约定而不更新仓库文档。
 
-## 4. 项目当前边界
+## 4. 一键安装与部署（比赛复现入口）
 
-- 学生服务端：校园首页、AI 助手、课表、报修、规章与办事、公告、个人中心。
-- 管理端：文档/知识库管理、报修工单管理、课程与公告管理、Agent 配置和评估（按初赛时间分阶段实现）。
-- AI：RAG 问答、可控工具调用、来源校验、无依据拒答。
-- 数据：演示数据必须明确标识；不得暗示已接入学校真实教务或后勤系统。
-- 外部依赖：模型 API、正式校规文件、学校接口和正式身份认证都必须在取得可用凭证或授权后才能声称已接入。
+```bash
+bash readme/install.sh              # 交互菜单：1) Docker 模式（推荐） 2) 原生开发模式 0) 退出
+bash readme/install.sh --docker     # Docker 模式：检测三要素 -> 一键构建并首次运行 -> 打开前端
+bash readme/install.sh --native     # 原生开发模式：检测工具链 -> 安装 -> 首次构建 -> 首次运行
+bash readme/install.sh --no-prompt  # 无人值守：所有确认自动「是」，默认 Docker 模式
+bash readme/install.sh --install    # 兼容旧用法：等同 --native 且安装确认自动「是」
+bash readme/install.sh --help       # 用法说明
+```
 
-## 5. 开发前快速检查
+- Docker 模式（推荐）：起数据库 → 构建镜像 → 起全栈（迁移与演示数据随后端启动自动执行）→ 等待健康 → 自动打开 `http://localhost`。
+- 原生开发模式：数据库构建并同步数据 → 后端 `cargo build` → 前端 `npm ci + build` → 首次运行（起库 → 后端 → 前端 dev，日志落 `.run/logs/`）→ 打开 `http://localhost:5173`。
+- 演示账号：`student` / `teacher` / `admin`，口令均为 `abc123456`，登录需图形验证码。
+- 环境依赖明细与分步手动命令见 [`部署运行步骤说明.md`](./部署运行步骤说明.md)；数据集与开源组件见 [`数据集与开源组件说明.md`](./数据集与开源组件说明.md)。
+
+## 5. 比赛提交结构（四件套 + 部署）
+
+| 目录 | 内容 |
+|---|---|
+| `ppt/` | 作品整体介绍（`ppt/升学猫作品介绍/`，slidev 工具目录） |
+| `project/` | 完整工程源码：`frontend`（Vue 3）、`backend`（Rust/Axum）、`ai-service`（Python/FastAPI + LangGraph）、`docs`（契约与设计文档） |
+| `codedao_proof/` | 码道开发证据：IDE 插件记录、AI 交互对话与 Prompt 截图、代码生成/重构/排错记录、控制台使用数据 |
+| `readme/` | 作品说明文档：环境依赖与一键安装脚本、部署运行步骤、数据集与开源组件说明、码道应用总结 |
+| `deploy/` | 容器化交付（Dockerfile ×3、compose 编排、doctor 自检脚本） |
+
+## 6. 项目当前边界（2026-11，与项目介绍.md 落地状态一致）
+
+已落地：学生/教师/管理员三端角色路由、院校专业库、RAG 知识库（向量 + 关键词 RRF 融合）、资讯文章、简历审核、分析报告、智能体运行监控、AI 对话（SSE + LangGraph）、Redis 热点缓存、WebSocket 实时通知、师生咨询、ECharts 数据看板。
+
+未落地（如实标注，不以演示数据冒充）：多 Agent 分工与动作卡片（`/ai/confirm`）、报告 `llm` 引擎、PDF/Word 结构化解析、学生端简历 CRUD 与投递/面试/Offer 业务流；差距清单见 `project/docs/rebuild/08-后续使用与完善路线.md` §0。
+
+数据纪律：演示数据由种子机制装载（幂等、明确标识）；不得暗示已接入学校真实教务或就业系统。外部依赖（模型 API、学校接口、正式身份认证）必须在取得可用凭证或授权后才能声称已接入。
+
+## 7. 开发前快速检查
 
 在仓库根目录运行对应命令：
 
@@ -64,9 +92,8 @@ npm run build
 
 如果项目尚未配置某个脚本（例如 `type-check` 或 `lint`），先在 `package.json` 中真实配置后再将其加入 CI；不要把未运行的命令写成通过。
 
-## 6. 版本信息
+## 8. 版本信息
 
-- 文档基线：2026-10-30
-- 产品：CampusLife
-- 初赛计划截止：2026-11-11（以赛事平台最终通知为准）
-- 技术选型：Rust 2024、Axum、Tokio、SQLx、PostgreSQL/pgvector、Vue 3、TypeScript、Vite
+- 文档基线：2026-11-09
+- 产品：升学猫 UpCat（智慧校园升学就业系统）
+- 技术选型：Rust 2024（Axum 0.8 / Tokio / SQLx）、PostgreSQL/pgvector、Redis、Vue 3.5、TypeScript、Vite 8、Python 3.11（FastAPI + LangGraph）

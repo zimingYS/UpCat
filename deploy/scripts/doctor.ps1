@@ -1,5 +1,5 @@
 ﻿# ============================================================
-# CampusLife 部署自检（AI 密钥链路）—— Windows PowerShell 版
+# 升学猫 UpCat 部署自检（AI 密钥链路）—— Windows PowerShell 版
 #
 # 用法（任意目录）：
 #   powershell -ExecutionPolicy Bypass -File .\deploy\scripts\doctor.ps1
@@ -49,7 +49,7 @@ function Rendered ($name, $text) {
     return ''
 }
 
-Say "CampusLife 部署自检 —— AI 密钥链路"
+Say "升学猫 UpCat 部署自检 —— AI 密钥链路"
 Say "部署目录: $deployDir"
 
 # ---------- 1. .env ----------

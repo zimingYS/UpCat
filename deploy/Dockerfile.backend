@@ -1,4 +1,4 @@
-# CampusLife 后端镜像（多阶段构建）。
+# 升学猫 UpCat 后端镜像（多阶段构建）。
 # 基础镜像具体版本为待确认项（C8），禁止使用 latest。
 # 约束：构建期不需要数据库（未使用 sqlx::query! 编译期宏）；迁移经 sqlx::migrate! 编译期嵌入二进制，
 #       故 runtime 阶段无需复制 migrations/ 目录；SQLx/reqwest 使用 rustls，运行镜像不需要系统 OpenSSL。

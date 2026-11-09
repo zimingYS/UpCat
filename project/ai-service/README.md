@@ -1,6 +1,6 @@
 # UpCat AI Service
 
-校智通（CampusLife）的 AI 对话服务：FastAPI + LangGraph，**只产事件流，不写任何业务表**。
+升学猫 UpCat 的 AI 对话服务：FastAPI + LangGraph，**只产事件流，不写任何业务表**。
 
 ```
 浏览器 → Rust /api/v1/ai/chat/stream → POST /internal/chat/stream → DeepSeek
