@@ -71,6 +71,20 @@ docker compose -f project/backend/database/compose.yaml -f deploy/compose.yaml u
 - 密钥只经环境变量/Secret；`.env` 不入镜像（`.dockerignore` 已排除）；可提交文件仅含占位（`change_me`）。
 - 生产密钥来源（`.env` vs 平台 Secret）**待确认（依赖 D13）**。
 
+### 密钥自检（AI 报「尚未配置模型密钥」时先跑这个）
+
+`.env` 不入库，新克隆的仓库必须自己建。配完 key 仍提示未配置，用脚本一次定位卡在哪一环（只读、不打印完整密钥）：
+
+```bash
+# macOS / Linux / Git Bash
+bash deploy/scripts/doctor.sh
+
+# Windows PowerShell（脚本为 UTF-8 带 BOM，请勿转存为无 BOM）
+powershell -ExecutionPolicy Bypass -File .\deploy\scripts\doctor.ps1
+```
+
+脚本按 `文件 → 变量 → Compose 插值 → 容器内实际值 → 健康 → 日志` 六段检查，末段直接给结论。常见三类：`.env` 不存在或名字写成 `.env.example`；`.env` 不在 `deploy/` 下或变量名写成 `DEEPSEEK_API_KEY`；改完只 `restart` 没 `up -d` 重建。
+
 ## 已知限制与阻塞声明
 
 | 类别 | 结论 |
