@@ -19,7 +19,7 @@
         </div>
         <div v-for="sec in sections" :key="sec.title" class="tr-section">
           <h3>{{ sec.title }}</h3>
-          <div v-for="(item, i) in sec.items" :key="i" class="tr-entry"><p>{{ item }}</p></div>
+          <div v-for="(item, i) in sec.items" :key="i" class="tr-entry"><p style="white-space: pre-wrap;">{{ formatItem(item) }}</p></div>
         </div>
         <div v-if="!sections.length" class="tr-section"><p class="tr-raw">{{ rawContent }}</p></div>
         <div v-if="current.review_comment" class="tr-review">
@@ -51,7 +51,7 @@ const selectedId = ref("");
 const resumes = ref<Resume[]>([]);
 const current = ref<Resume | null>(null);
 
-interface ResumeSection { title: string; items: string[]; }
+interface ResumeSection { title: string; items: unknown[]; }
 
 const sections = computed<ResumeSection[]>(() => {
   if (!current.value) return [];
@@ -62,11 +62,26 @@ const sections = computed<ResumeSection[]>(() => {
       .filter((s): s is Record<string, unknown> => !!s && typeof s === "object" && "title" in s)
       .map(s => ({
         title: String(s.title ?? ""),
-        items: Array.isArray(s.items) ? (s.items as unknown[]).map(String) : []
+        items: Array.isArray(s.items) ? s.items : []
       }));
   }
   return [];
 });
+
+const formatItem = (item: unknown): string => {
+  if (typeof item === "string") return item;
+  if (item && typeof item === "object") {
+    const o = item as Record<string, unknown>;
+    if (o.school) return `${o.school ?? ""} ${o.major ?? ""} · ${o.degree ?? ""}（${o.range ?? ""}）· GPA ${o.gpa ?? ""}`;
+    if (o.org) return `${o.org ?? ""} · ${o.role ?? ""}（${o.range ?? ""}）\n${o.desc ?? ""}`;
+    if (o.name) {
+      const stack = Array.isArray(o.stack) ? o.stack.join(" / ") : "";
+      return `${o.name ?? ""} · ${o.role ?? ""}（${o.range ?? ""}）\n${o.desc ?? ""}${stack ? "\n技术栈：" + stack : ""}`;
+    }
+    try { return JSON.stringify(o); } catch { return String(o); }
+  }
+  return String(item);
+};
 
 const rawContent = computed(() => {
   if (!current.value) return "";

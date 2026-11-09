@@ -6,6 +6,7 @@
 use std::sync::Arc;
 
 use crate::application::article::ArticleService;
+use crate::application::api_key::ApiKeyService;
 use crate::application::assistant::AssistantService;
 use crate::application::auth::AuthService;
 use crate::application::consultation::ConsultationService;
@@ -25,6 +26,7 @@ use crate::application::tag::TagService;
 use crate::application::user_manage::UserManageService;
 use crate::config::AppConfig;
 use crate::domain::agent_run::AgentRunRepo;
+use crate::domain::api_key::ApiKeyRepo;
 use crate::domain::article::ArticleRepo;
 use crate::domain::chat::ChatRepo;
 use crate::domain::consultation::ConsultationRepo;
@@ -47,6 +49,7 @@ use crate::domain::ports::{
 use crate::infrastructure::ai_client::OpenAiCompatibleClient;
 use crate::infrastructure::ai_service::AiServiceClient;
 use crate::infrastructure::agent_run_repo::SqlxAgentRunRepo;
+use crate::infrastructure::api_key_repo::SqlxApiKeyRepo;
 use crate::infrastructure::article_repo::SqlxArticleRepo;
 use crate::infrastructure::audit_repo::SqlxAuditRepo;
 use crate::infrastructure::auth_repo::{SqlxAccountRepo, SqlxIdentityRepo, SqlxSessionRepo};
@@ -109,6 +112,7 @@ pub struct AppState {
     pub ws_tickets: Arc<WsTicketStore>,
     // ---- 内容与审核域 ----
     pub article: Arc<ArticleService>,
+    pub api_key: Arc<ApiKeyService>,
     pub resume: Arc<ResumeService>,
     pub report: Arc<ReportService>,
     /// 智能体运行记录（只读，数据由 AI 引擎写入）。
@@ -210,6 +214,8 @@ impl AppState {
 
         let article_repo: Arc<dyn ArticleRepo> = Arc::new(SqlxArticleRepo::new(db.clone()));
         let article = Arc::new(ArticleService::new(article_repo));
+        let api_key_repo: Arc<dyn ApiKeyRepo> = Arc::new(SqlxApiKeyRepo::new(db.clone()));
+        let api_key = Arc::new(ApiKeyService::new(api_key_repo));
         let resume_repo: Arc<dyn ResumeRepo> = Arc::new(SqlxResumeRepo::new(db.clone()));
         let resume = Arc::new(ResumeService::new(resume_repo.clone()));
         let report_repo: Arc<dyn ReportRepo> = Arc::new(SqlxReportRepo::new(db.clone()));
@@ -278,6 +284,7 @@ impl AppState {
             consultation,
             ws_tickets,
             article,
+            api_key,
             resume,
             report,
             monitor,

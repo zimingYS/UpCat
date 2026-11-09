@@ -7,7 +7,8 @@
 //! - `GET  /admin/resumes/{id}/reviews`   审核链（按轮次升序）
 //! - `POST /admin/resumes/{id}/review`    审核：`approved` / `needs_revision`
 
-use axum::extract::{Extension, Path, Query, State};
+use axum::extract::multipart::MultipartRejection;
+use axum::extract::{Extension, Multipart, Path, Query, State};
 use axum::Json;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -17,7 +18,7 @@ use uuid::Uuid;
 use crate::api::auth_middleware::AuthContext;
 use crate::domain::notification::NotificationDraft;
 use crate::domain::resume::{ResumeFilter, ResumeRecord};
-use crate::error::{ApiError, ApiResponse, RequestId};
+use crate::error::{ApiError, AppError, ApiResponse, RequestId};
 use crate::state::AppState;
 
 // ---- DTO ----
@@ -271,4 +272,182 @@ async fn notify_resume_reviewed(state: &AppState, record: &ResumeRecord) {
         .notification
         .notify(draft, "resume.reviewed", payload)
         .await;
+}
+// ---- 学生端 handler ----
+
+pub async fn list_my_resumes(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    context: AuthContext,
+) -> Result<Json<ApiResponse<Vec<ResumeDto>>>, ApiError> {
+    let items = state
+        .resume
+        .list_mine(&context.user)
+        .await
+        .map_err(|e| e.into_api(request_id.clone()))?;
+    Ok(Json(ApiResponse::ok(
+        items.into_iter().map(to_dto).collect(),
+        &request_id,
+        "请求成功",
+    )))
+}
+
+pub async fn get_my_resume(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    context: AuthContext,
+    Path(id): Path<Uuid>,
+) -> Result<Json<ApiResponse<ResumeDto>>, ApiError> {
+    let record = state
+        .resume
+        .get_mine(&context.user, id)
+        .await
+        .map_err(|e| e.into_api(request_id.clone()))?;
+    Ok(Json(ApiResponse::ok(to_dto(record), &request_id, "请求成功")))
+}
+/// `POST /api/v1/me/resumes/upload` 上传简历文件（multipart）。
+///
+/// 接收 PDF / Word 文件，创建 source='upload' 的简历记录。
+/// 当前版本仅存储文件元数据并创建占位简历，AI 解析待后续迭代接入。
+pub async fn upload_my_resume(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    context: AuthContext,
+    multipart: Result<Multipart, MultipartRejection>,
+) -> Result<Json<ApiResponse<ResumeDto>>, ApiError> {
+    let mut multipart = multipart.map_err(|_| {
+        AppError::validation("必须为 multipart/form-data").into_api(request_id.clone())
+    })?;
+
+    let mut file_name = String::new();
+    let mut file_bytes: Option<Vec<u8>> = None;
+
+    while let Some(field) = multipart
+        .next_field()
+        .await
+        .map_err(|_| AppError::validation("multipart 请求体不合法").into_api(request_id.clone()))?
+    {
+        if field.name() == Some("file") {
+            file_name = field.file_name().unwrap_or("").to_string();
+            let bytes = field.bytes().await.map_err(|_| {
+                AppError::validation("读取上传文件失败").into_api(request_id.clone())
+            })?;
+            file_bytes = Some(bytes.to_vec());
+        }
+    }
+
+    let bytes = file_bytes
+        .ok_or_else(|| AppError::validation("缺少上传文件").into_api(request_id.clone()))?;
+    if file_name.is_empty() {
+        return Err(AppError::validation("缺少文件名").into_api(request_id));
+    }
+
+    let record = state
+        .resume
+        .upload_mine(&context.user, &file_name, &bytes)
+        .await
+        .map_err(|e| e.into_api(request_id.clone()))?;
+
+    Ok(Json(ApiResponse::ok(
+        to_dto(record),
+        &request_id,
+        "上传成功",
+    )))
+}
+// ---- 学生端 CRUD handler ----
+
+#[derive(Deserialize)]
+pub struct CreateResumeBody {
+    pub title: String,
+}
+
+#[derive(Deserialize)]
+pub struct UpdateResumeBody {
+    pub title: String,
+    pub content: Value,
+    #[serde(default)]
+    pub is_primary: Option<bool>,
+}
+
+/// `POST /api/v1/me/resumes` 创建在线简历（draft）。
+pub async fn create_my_resume(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    context: AuthContext,
+    Json(body): Json<CreateResumeBody>,
+) -> Result<Json<ApiResponse<ResumeDto>>, ApiError> {
+    let record = state
+        .resume
+        .create_mine(&context.user, &body.title)
+        .await
+        .map_err(|e| e.into_api(request_id.clone()))?;
+    Ok(Json(ApiResponse::ok(to_dto(record), &request_id, "创建成功")))
+}
+
+/// `PATCH /api/v1/me/resumes/{id}` 更新简历标题和正文。
+pub async fn update_my_resume(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    context: AuthContext,
+    Path(id): Path<Uuid>,
+    Json(body): Json<UpdateResumeBody>,
+) -> Result<Json<ApiResponse<ResumeDto>>, ApiError> {
+    let record = state
+        .resume
+        .update_mine(&context.user, id, &body.title, body.content)
+        .await
+        .map_err(|e| e.into_api(request_id.clone()))?;
+    if body.is_primary == Some(true) {
+        state
+            .resume
+            .set_primary_mine(&context.user, id)
+            .await
+            .map_err(|e| e.into_api(request_id.clone()))?;
+    }
+    Ok(Json(ApiResponse::ok(to_dto(record), &request_id, "保存成功")))
+}
+
+/// `DELETE /api/v1/me/resumes/{id}` 删除自己的简历。
+pub async fn delete_my_resume(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    context: AuthContext,
+    Path(id): Path<Uuid>,
+) -> Result<Json<ApiResponse<()>>, ApiError> {
+    state
+        .resume
+        .delete_mine(&context.user, id)
+        .await
+        .map_err(|e| e.into_api(request_id.clone()))?;
+    Ok(Json(ApiResponse::ok((), &request_id, "删除成功")))
+}
+
+/// `POST /api/v1/me/resumes/{id}/submit` 提交审核（draft → pending）。
+pub async fn submit_my_resume(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    context: AuthContext,
+    Path(id): Path<Uuid>,
+) -> Result<Json<ApiResponse<ResumeDto>>, ApiError> {
+    let record = state
+        .resume
+        .submit_mine(&context.user, id)
+        .await
+        .map_err(|e| e.into_api(request_id.clone()))?;
+    Ok(Json(ApiResponse::ok(to_dto(record), &request_id, "已提交审核")))
+}
+
+/// `POST /api/v1/me/resumes/{id}/primary` 设为默认简历。
+pub async fn set_primary_my_resume(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    context: AuthContext,
+    Path(id): Path<Uuid>,
+) -> Result<Json<ApiResponse<()>>, ApiError> {
+    state
+        .resume
+        .set_primary_mine(&context.user, id)
+        .await
+        .map_err(|e| e.into_api(request_id.clone()))?;
+    Ok(Json(ApiResponse::ok((), &request_id, "已设为默认")))
 }

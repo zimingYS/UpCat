@@ -5,6 +5,7 @@
 
 use std::sync::Arc;
 
+use serde_json::Value;
 use uuid::Uuid;
 
 use crate::domain::ports::RepoError;
@@ -95,6 +96,139 @@ impl ResumeService {
         require_admin_or_teacher(actor)?;
         self.repo.stats().await.map_err(map_repo_error)
     }
+
+    // ---- 学生端：查看自己的简历 ----
+
+    pub async fn list_mine(&self, actor: &CurrentUser) -> Result<Vec<ResumeRecord>, AppError> {
+        require_student(actor)?;
+        self.repo
+            .list_by_student(actor.user_id)
+            .await
+            .map_err(map_repo_error)
+    }
+
+    pub async fn get_mine(
+        &self,
+        actor: &CurrentUser,
+        id: Uuid,
+    ) -> Result<ResumeRecord, AppError> {
+        require_student(actor)?;
+        self.repo
+            .find_owned(id, actor.user_id)
+            .await
+            .map_err(map_repo_error)?
+            .ok_or_else(|| AppError::not_found("简历不存在"))
+    }
+
+    /// 学生上传简历文件，创建 source='upload' 的简历记录。
+    ///
+    /// 当前版本仅校验文件并创建简历记录，content 为占位结构。
+    /// AI 解析可在后续迭代中接入：提取 PDF/Word 文本 → 调用 LLM → 生成结构化 content。
+    pub async fn upload_mine(
+        &self,
+        actor: &CurrentUser,
+        file_name: &str,
+        file_bytes: &[u8],
+    ) -> Result<ResumeRecord, AppError> {
+        require_student(actor)?;
+
+        let ext = file_name.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
+        if !matches!(ext.as_str(), "pdf" | "doc" | "docx") {
+            return Err(AppError::validation("仅支持 PDF / Word 文件"));
+        }
+        if file_bytes.is_empty() {
+            return Err(AppError::validation("文件为空"));
+        }
+        if file_bytes.len() > 10 * 1024 * 1024 {
+            return Err(AppError::validation("文件不能超过 10MB"));
+        }
+
+        let title = file_name
+            .rsplit_once('.')
+            .map(|(name, _)| name)
+            .unwrap_or(file_name);
+        let content = serde_json::json!({
+            "sections": [
+                {"title": "上传文件", "items": [file_name]}
+            ]
+        });
+
+        self.repo
+            .create_uploaded(actor.user_id, title, None, content)
+            .await
+            .map_err(map_repo_error)
+    }
+
+    /// 学生创建在线简历（draft 状态）。
+    pub async fn create_mine(
+        &self,
+        actor: &CurrentUser,
+        title: &str,
+    ) -> Result<ResumeRecord, AppError> {
+        require_student(actor)?;
+        let title = title.trim();
+        if title.is_empty() {
+            return Err(AppError::validation("简历标题不能为空"));
+        }
+        if title.chars().count() > 100 {
+            return Err(AppError::validation("简历标题不能超过 100 字"));
+        }
+        let content = serde_json::json!({"sections":[]});
+        self.repo
+            .create_online(actor.user_id, title, content)
+            .await
+            .map_err(map_repo_error)
+    }
+
+    /// 学生更新简历标题和正文。
+    pub async fn update_mine(
+        &self,
+        actor: &CurrentUser,
+        id: Uuid,
+        title: &str,
+        content: Value,
+    ) -> Result<ResumeRecord, AppError> {
+        require_student(actor)?;
+        let title = title.trim();
+        if title.is_empty() {
+            return Err(AppError::validation("简历标题不能为空"));
+        }
+        self.repo
+            .update_content(id, actor.user_id, title, content)
+            .await
+            .map_err(map_repo_error)
+    }
+
+    /// 学生设默认简历。
+    pub async fn set_primary_mine(&self, actor: &CurrentUser, id: Uuid) -> Result<(), AppError> {
+        require_student(actor)?;
+        self.repo
+            .set_primary(id, actor.user_id)
+            .await
+            .map_err(map_repo_error)
+    }
+
+    /// 学生删除自己的简历。
+    pub async fn delete_mine(&self, actor: &CurrentUser, id: Uuid) -> Result<(), AppError> {
+        require_student(actor)?;
+        self.repo
+            .delete_owned(id, actor.user_id)
+            .await
+            .map_err(map_repo_error)
+    }
+
+    /// 学生提交审核（draft → pending）。
+    pub async fn submit_mine(
+        &self,
+        actor: &CurrentUser,
+        id: Uuid,
+    ) -> Result<ResumeRecord, AppError> {
+        require_student(actor)?;
+        self.repo
+            .submit(id, actor.user_id)
+            .await
+            .map_err(map_repo_error)
+    }
 }
 
 fn require_admin_or_teacher(actor: &CurrentUser) -> Result<(), AppError> {
@@ -103,6 +237,15 @@ fn require_admin_or_teacher(actor: &CurrentUser) -> Result<(), AppError> {
     } else {
         tracing::warn!(user_id = %actor.user_id, "resume operation denied");
         Err(AppError::forbidden("仅管理员或教师可审核简历"))
+    }
+}
+
+fn require_student(actor: &CurrentUser) -> Result<(), AppError> {
+    if actor.is_student() {
+        Ok(())
+    } else {
+        tracing::warn!(user_id = %actor.user_id, "student resume access denied");
+        Err(AppError::forbidden("仅学生可查看自己的简历"))
     }
 }
 

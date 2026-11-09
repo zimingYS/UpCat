@@ -3,6 +3,7 @@
 //! 不依赖 Axum 请求对象；失败语义统一，不泄露账号存在性。
 
 pub mod article;
+pub mod api_key;
 pub mod assistant;
 pub mod auth;
 pub mod consultation;

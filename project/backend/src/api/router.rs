@@ -13,9 +13,9 @@ use tower_http::trace::TraceLayer;
 use crate::api::auth_middleware::auth_guard;
 use crate::api::middleware::request_id;
 use crate::api::{
-    article, assistant, auth, consultation, dashboard, destination, health, institution, internal,
-    job, knowledge, monitor, notification, ops, plan, realtime, report, resume, school, stats, tag,
-    user_manage,
+    article, api_key, assistant, auth, consultation, dashboard, destination, health, institution,
+    internal, job, knowledge, monitor, notification, ops, plan, realtime, report, resume, school,
+    stats, tag, user_manage,
 };
 use crate::error::{ApiError, AppError, ErrorCode, RequestId};
 use crate::state::AppState;
@@ -29,6 +29,16 @@ pub fn build_router(state: AppState) -> Router {
         .route("/me", get(auth::me).patch(auth::me_patch))
         .route("/me/password", post(auth::me_password))
         .route("/me/feedbacks", get(assistant::my_feedbacks))
+        .route("/me/resumes", get(resume::list_my_resumes).post(resume::create_my_resume))
+        .route("/me/resumes/upload", post(resume::upload_my_resume))
+        .route(
+            "/me/resumes/{id}",
+            get(resume::get_my_resume)
+                .patch(resume::update_my_resume)
+                .delete(resume::delete_my_resume),
+        )
+        .route("/me/resumes/{id}/submit", post(resume::submit_my_resume))
+        .route("/me/resumes/{id}/primary", post(resume::set_primary_my_resume))
         .route(
             "/me/destination",
             get(destination::my_destination).put(destination::upsert_destination),
@@ -168,6 +178,7 @@ pub fn build_router(state: AppState) -> Router {
         .merge(ai_routes(state.clone()))
         .merge(report_routes(state.clone()))
         .merge(monitor_routes(state.clone()))
+        .merge(api_key_routes(state.clone()))
         .merge(ops_routes(state.clone()));
 
     Router::new()
@@ -278,6 +289,27 @@ fn monitor_routes(state: AppState) -> Router<AppState> {
         .route("/admin/agent-runs", get(monitor::list_agent_runs))
         .route("/admin/agent-runs/stats", get(monitor::agent_run_stats))
         .route("/admin/agent-runs/{id}", get(monitor::get_agent_run))
+        .route_layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            auth_guard,
+        ))
+        .with_state(state)
+}
+
+/// API Key 管理路由：密钥 CRUD + 余额刷新 + 变动日志，仅管理员。
+#[allow(clippy::needless_pass_by_value)]
+fn api_key_routes(state: AppState) -> Router<AppState> {
+    Router::new()
+        .route(
+            "/admin/api-keys",
+            get(api_key::list_api_keys).post(api_key::create_api_key),
+        )
+        .route("/admin/api-keys/balance-logs", get(api_key::list_balance_logs))
+        .route(
+            "/admin/api-keys/{id}",
+            axum::routing::patch(api_key::update_api_key).delete(api_key::delete_api_key),
+        )
+        .route("/admin/api-keys/{id}/refresh", post(api_key::refresh_api_key))
         .route_layer(axum::middleware::from_fn_with_state(
             state.clone(),
             auth_guard,

@@ -1,6 +1,7 @@
 //! HTTP 层：路由、中间件与处理器。
 
 pub mod article;
+pub mod api_key;
 pub mod assistant;
 pub mod auth;
 pub mod auth_middleware;
