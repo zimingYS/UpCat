@@ -1,0 +1,204 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 1080" width="1440" height="1080" font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, Arial, sans-serif">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#64748b"/>
+    </marker>
+    <marker id="arrow-dashed" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#94a3b8"/>
+    </marker>
+  </defs>
+
+  <rect x="0" y="0" width="1440" height="1080" fill="#ffffff"/>
+
+  <!-- 标题 -->
+  <text x="40" y="44" font-size="26" font-weight="700" fill="#0f172a">升学猫 UpCat · 系统架构图</text>
+  <text x="40" y="70" font-size="13" fill="#64748b">五容器 Docker Compose ｜ Nginx 同源反代 ｜ Rust 业务后端 + Python AI 服务双引擎 ｜ PostgreSQL/pgvector + Redis</text>
+  <text x="1400" y="44" font-size="12" fill="#94a3b8" text-anchor="end">依据代码核对 · 2026-11-10</text>
+
+  <!-- 图例 -->
+  <rect x="40" y="90" width="12" height="12" rx="3" fill="#f8fafc" stroke="#94a3b8"/><text x="58" y="101" font-size="12" fill="#475569">接入层</text>
+  <rect x="150" y="90" width="12" height="12" rx="3" fill="#eff6ff" stroke="#2563eb"/><text x="168" y="101" font-size="12" fill="#475569">前端</text>
+  <rect x="250" y="90" width="12" height="12" rx="3" fill="#eef2ff" stroke="#4f46e5"/><text x="268" y="101" font-size="12" fill="#475569">业务后端</text>
+  <rect x="370" y="90" width="12" height="12" rx="3" fill="#f5f3ff" stroke="#7c3aed"/><text x="388" y="101" font-size="12" fill="#475569">AI 服务</text>
+  <rect x="480" y="90" width="12" height="12" rx="3" fill="#ecfeff" stroke="#0891b2"/><text x="498" y="101" font-size="12" fill="#475569">数据层</text>
+  <rect x="590" y="90" width="12" height="12" rx="3" fill="#fff7ed" stroke="#ea580c"/><text x="608" y="101" font-size="12" fill="#475569">外部服务</text>
+  <text x="720" y="101" font-size="12" fill="#94a3b8">实线 = 运行期调用　虚线 = 托管 / 回调 / 降级　箭头方向 = 请求发起方</text>
+
+  <!-- ① 访问层 -->
+  <rect x="24" y="126" width="1392" height="132" rx="14" fill="#f8fafc" stroke="#e2e8f0"/>
+  <text x="40" y="156" font-size="14" font-weight="700" fill="#475569">① 访问层</text>
+  <text x="40" y="176" font-size="11" fill="#94a3b8">浏览器 / 入口</text>
+  <text x="40" y="194" font-size="11" fill="#94a3b8">统一入口 :80</text>
+
+  <rect x="170" y="146" width="320" height="92" rx="10" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.2"/>
+  <rect x="170" y="146" width="5" height="92" rx="2" fill="#64748b"/>
+  <text x="188" y="172" font-size="15" font-weight="700" fill="#334155">浏览器 · 三端 SPA</text>
+  <text x="188" y="195" font-size="12" fill="#475569">学生端 / 教师端 / 管理端（portal 守卫）</text>
+  <text x="188" y="215" font-size="12" fill="#475569">HTTP 同源请求 · SSE 流式 · WebSocket</text>
+
+  <rect x="590" y="146" width="360" height="92" rx="10" fill="#f1f5f9" stroke="#94a3b8" stroke-width="1.2"/>
+  <rect x="590" y="146" width="5" height="92" rx="2" fill="#475569"/>
+  <text x="608" y="172" font-size="15" font-weight="700" fill="#1e293b">Nginx（frontend 容器）</text>
+  <text x="608" y="195" font-size="12" fill="#475569">宿主 :80 → 容器 :8080 · 静态资源 + SPA 回退</text>
+  <text x="608" y="215" font-size="12" fill="#475569">/api/ 同源反代 backend:8080 · 透传 WS 升级头</text>
+
+  <rect x="1030" y="146" width="360" height="92" rx="10" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.2"/>
+  <rect x="1030" y="146" width="5" height="92" rx="2" fill="#64748b"/>
+  <text x="1048" y="172" font-size="15" font-weight="700" fill="#334155">统一接入契约</text>
+  <text x="1048" y="195" font-size="12" fill="#475569">同源 /api/v1 · Bearer 不透明令牌（非 JWT）</text>
+  <text x="1048" y="215" font-size="12" fill="#475569">request_id · CORS · 请求体上限 · 统一错误包络</text>
+
+  <path d="M490,192 L583,192" fill="none" stroke="#64748b" stroke-width="1.6" marker-end="url(#arrow)"/>
+  <text x="537" y="182" font-size="11" fill="#64748b" text-anchor="middle">HTTP :80</text>
+  <path d="M950,192 L1023,192" fill="none" stroke="#94a3b8" stroke-width="1.3" stroke-dasharray="4 4" marker-end="url(#arrow-dashed)"/>
+
+  <!-- ② 应用服务层 -->
+  <rect x="24" y="274" width="1392" height="290" rx="14" fill="#f8fafc" stroke="#e2e8f0"/>
+  <text x="40" y="304" font-size="14" font-weight="700" fill="#475569">② 应用服务层</text>
+  <text x="40" y="324" font-size="11" fill="#94a3b8">三个独立进程</text>
+  <text x="40" y="342" font-size="11" fill="#94a3b8">职责边界清晰</text>
+
+  <rect x="170" y="294" width="320" height="250" rx="10" fill="#eff6ff" stroke="#bfdbfe" stroke-width="1.2"/>
+  <rect x="170" y="294" width="5" height="250" rx="2" fill="#2563eb"/>
+  <text x="188" y="322" font-size="15" font-weight="700" fill="#1d4ed8">前端工程 · Vue 3 SPA</text>
+  <line x1="188" y1="334" x2="472" y2="334" stroke="#bfdbfe"/>
+  <text x="188" y="358" font-size="12" fill="#334155">Vue 3.5 + Vite 8 + TypeScript 6</text>
+  <text x="188" y="380" font-size="12" fill="#334155">Pinia · Element Plus · vue-i18n(zh/en/ja)</text>
+  <text x="188" y="402" font-size="12" fill="#334155">UnoCSS · ECharts 6 · AntV G6 执行图</text>
+  <text x="188" y="424" font-size="12" fill="#334155">src/api/* 分域封装（25+ 模块）</text>
+  <text x="188" y="446" font-size="12" fill="#334155">SSE 逐 token 上屏 · 执行轨迹回放</text>
+  <text x="188" y="468" font-size="12" fill="#334155">知识溯源抽屉 · 意图联动跳转</text>
+  <text x="188" y="490" font-size="12" fill="#334155">三端顶栏铃铛 · 暗色 / 主题色切换</text>
+  <text x="188" y="520" font-size="11" fill="#64748b">构建产物为 dist，由 Nginx 托管</text>
+
+  <rect x="590" y="294" width="360" height="250" rx="10" fill="#eef2ff" stroke="#c7d2fe" stroke-width="1.2"/>
+  <rect x="590" y="294" width="5" height="250" rx="2" fill="#4f46e5"/>
+  <text x="608" y="322" font-size="15" font-weight="700" fill="#4338ca">业务后端 · Rust / Axum 0.8</text>
+  <line x1="608" y1="334" x2="932" y2="334" stroke="#c7d2fe"/>
+  <text x="608" y="358" font-size="12" fill="#312e81">分层：api → application → domain</text>
+  <text x="608" y="380" font-size="12" fill="#312e81">infrastructure：SQLx / Repo / 外部适配</text>
+  <text x="608" y="402" font-size="12" fill="#312e81">worker 入库任务 · config / error / state</text>
+  <text x="608" y="424" font-size="12" fill="#312e81">中间件：auth_guard · request_id · Trace</text>
+  <text x="608" y="446" font-size="12" fill="#312e81">路由域：auth · school · plan · jobs</text>
+  <text x="608" y="468" font-size="12" fill="#312e81">resume · article · consultation · report</text>
+  <text x="608" y="490" font-size="12" fill="#312e81">knowledge(RAG) · notification · realtime</text>
+  <text x="608" y="512" font-size="12" fill="#312e81">monitor · ops · admin 系列接口</text>
+  <text x="608" y="534" font-size="11" fill="#6366f1">SSE 代理 /api/v1/ai/chat/stream · WS 推送</text>
+
+  <rect x="1030" y="294" width="360" height="250" rx="10" fill="#f5f3ff" stroke="#ddd6fe" stroke-width="1.2"/>
+  <rect x="1030" y="294" width="5" height="250" rx="2" fill="#7c3aed"/>
+  <text x="1048" y="322" font-size="15" font-weight="700" fill="#6d28d9">AI 服务 · FastAPI + LangGraph</text>
+  <line x1="1048" y1="334" x2="1372" y2="334" stroke="#ddd6fe"/>
+  <text x="1048" y="358" font-size="12" fill="#4c1d95">router（关键词意图）→ retrieve → compose</text>
+  <text x="1048" y="380" font-size="12" fill="#4c1d95">意图域：campus / study / career / general</text>
+  <text x="1048" y="402" font-size="12" fill="#4c1d95">SSE 帧：meta/node/citation/token/done/error</text>
+  <text x="1048" y="424" font-size="12" fill="#4c1d95">RAG 回调 Rust /internal/tools/rag</text>
+  <text x="1048" y="446" font-size="12" fill="#4c1d95">X-Internal-Token 内网互信 · 不暴露宿主端口</text>
+  <text x="1048" y="468" font-size="12" fill="#4c1d95">只产事件流，不写任何业务表</text>
+  <text x="1048" y="490" font-size="12" fill="#4c1d95">会话 / 消息 / agent_runs 由 Rust 落库</text>
+  <text x="1048" y="520" font-size="11" fill="#7c3aed">容器 campuslife-ai · 端口 8000 仅内网</text>
+
+  <!-- 访问层 → 服务层 -->
+  <path d="M620,238 L336,286" fill="none" stroke="#94a3b8" stroke-width="1.4" stroke-dasharray="5 4" marker-end="url(#arrow-dashed)"/>
+  <text x="404" y="266" font-size="11" fill="#64748b">托管静态资源</text>
+  <path d="M770,238 L770,287" fill="none" stroke="#64748b" stroke-width="1.6" marker-end="url(#arrow)"/>
+  <text x="780" y="266" font-size="11" fill="#64748b">/api/v1 反代</text>
+
+  <!-- 服务层内部调用 -->
+  <path d="M490,398 L583,398" fill="none" stroke="#64748b" stroke-width="1.6" marker-end="url(#arrow)"/>
+  <text x="537" y="388" font-size="11" fill="#64748b" text-anchor="middle">REST/SSE/WS</text>
+  <path d="M950,362 L1023,362" fill="none" stroke="#64748b" stroke-width="1.6" marker-end="url(#arrow)"/>
+  <text x="987" y="352" font-size="11" fill="#64748b" text-anchor="middle">内部 HTTP</text>
+  <path d="M1030,472 L957,472" fill="none" stroke="#94a3b8" stroke-width="1.4" stroke-dasharray="5 4" marker-end="url(#arrow-dashed)"/>
+  <text x="993" y="462" font-size="11" fill="#64748b" text-anchor="middle">RAG 回调</text>
+
+  <!-- ③ 数据层 -->
+  <rect x="24" y="580" width="1392" height="160" rx="14" fill="#f8fafc" stroke="#e2e8f0"/>
+  <text x="40" y="610" font-size="14" font-weight="700" fill="#475569">③ 数据层</text>
+  <text x="40" y="630" font-size="11" fill="#94a3b8">持久化 / 缓存</text>
+  <text x="40" y="648" font-size="11" fill="#94a3b8">可选依赖可降级</text>
+
+  <rect x="170" y="600" width="320" height="120" rx="10" fill="#ecfeff" stroke="#a5f3fc" stroke-width="1.2"/>
+  <rect x="170" y="600" width="5" height="120" rx="2" fill="#0891b2"/>
+  <text x="188" y="628" font-size="15" font-weight="700" fill="#0e7490">PostgreSQL 16 + pgvector</text>
+  <text x="188" y="652" font-size="12" fill="#155e75">业务表 / 会话 / 通知 / 咨询 / agent_runs</text>
+  <text x="188" y="674" font-size="12" fill="#155e75">HNSW 向量索引 · 1024 维 bge-m3</text>
+  <text x="188" y="696" font-size="12" fill="#155e75">向量 + 关键词 RRF 融合（hybrid）</text>
+
+  <rect x="590" y="600" width="360" height="120" rx="10" fill="#ecfeff" stroke="#a5f3fc" stroke-width="1.2"/>
+  <rect x="590" y="600" width="5" height="120" rx="2" fill="#0891b2"/>
+  <text x="608" y="628" font-size="15" font-weight="700" fill="#0e7490">Redis 7 · 热点缓存</text>
+  <text x="608" y="652" font-size="12" fill="#155e75">大盘 / 职位分面 · TTL 60s · 写操作主动失效</text>
+  <text x="608" y="674" font-size="12" fill="#155e75">键前缀限定 upcat: · 扫描与清理接口</text>
+  <text x="608" y="696" font-size="12" fill="#155e75">未配置 REDIS_URL 时自动降级直连数据库</text>
+
+  <rect x="1030" y="600" width="360" height="120" rx="10" fill="#ecfeff" stroke="#a5f3fc" stroke-width="1.2"/>
+  <rect x="1030" y="600" width="5" height="120" rx="2" fill="#0891b2"/>
+  <text x="1048" y="628" font-size="15" font-weight="700" fill="#0e7490">本地文件卷 campuslife_storage</text>
+  <text x="1048" y="652" font-size="12" fill="#155e75">知识语料 / 上传文件 · 容器重建不丢</text>
+  <text x="1048" y="674" font-size="12" fill="#155e75">解析 → 切分 → 向量化（IngestionWorker）</text>
+  <text x="1048" y="696" font-size="12" fill="#155e75">扩展名 / 大小限制 · SHA-256 去重</text>
+
+  <path d="M650,544 L336,592" fill="none" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <text x="480" y="570" font-size="11" fill="#64748b" text-anchor="middle">SQLx · 迁移 · 向量检索</text>
+  <path d="M770,544 L770,592" fill="none" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <text x="780" y="572" font-size="11" fill="#64748b">缓存读写</text>
+  <path d="M890,544 L1204,592" fill="none" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <text x="1050" y="570" font-size="11" fill="#64748b" text-anchor="middle">语料读写</text>
+
+  <!-- ④ 外部服务 -->
+  <rect x="24" y="756" width="1392" height="118" rx="14" fill="#f8fafc" stroke="#e2e8f0"/>
+  <text x="40" y="786" font-size="14" font-weight="700" fill="#475569">④ 外部服务</text>
+  <text x="40" y="806" font-size="11" fill="#94a3b8">需密钥 / 可降级</text>
+
+  <rect x="170" y="776" width="320" height="78" rx="10" fill="#f8fafc" stroke="#e2e8f0" stroke-width="1.2"/>
+  <text x="188" y="802" font-size="13" font-weight="700" fill="#475569">降级策略（不伪造能力）</text>
+  <text x="188" y="824" font-size="11" fill="#64748b">LLM 未配置：AI 返回受控提示，不报 5xx</text>
+  <text x="188" y="842" font-size="11" fill="#64748b">Embedding 未配置：RAG 降级关键词检索</text>
+
+  <rect x="590" y="776" width="360" height="78" rx="10" fill="#fff7ed" stroke="#fed7aa" stroke-width="1.2"/>
+  <rect x="590" y="776" width="5" height="78" rx="2" fill="#ea580c"/>
+  <text x="608" y="802" font-size="15" font-weight="700" fill="#c2410c">DeepSeek · 对话模型</text>
+  <text x="608" y="824" font-size="12" fill="#7c2d12">调用方：AI 服务（流式 /chat/completions）</text>
+  <text x="608" y="844" font-size="12" fill="#7c2d12">OpenAI 兼容网关，换供应商只改环境变量</text>
+
+  <rect x="1030" y="776" width="360" height="78" rx="10" fill="#fff7ed" stroke="#fed7aa" stroke-width="1.2"/>
+  <rect x="1030" y="776" width="5" height="78" rx="2" fill="#ea580c"/>
+  <text x="1048" y="802" font-size="15" font-weight="700" fill="#c2410c">硅基流动 · BAAI/bge-m3</text>
+  <text x="1048" y="824" font-size="12" fill="#7c2d12">调用方：Rust 入库 Worker（1024 维向量）</text>
+  <text x="1048" y="844" font-size="12" fill="#7c2d12">存量语料可一键补齐向量，不动正文状态</text>
+
+  <path d="M770,756 L770,770" fill="none" stroke="#94a3b8" stroke-width="1.4" stroke-dasharray="4 4" marker-end="url(#arrow-dashed)"/>
+  <path d="M1210,756 L1210,770" fill="none" stroke="#94a3b8" stroke-width="1.4" stroke-dasharray="4 4" marker-end="url(#arrow-dashed)"/>
+
+  <!-- ⑤ 部署编排 -->
+  <rect x="24" y="890" width="1392" height="160" rx="14" fill="#f0fdfa" stroke="#99f6e4"/>
+  <text x="40" y="918" font-size="14" font-weight="700" fill="#0f766e">⑤ 部署编排 · Docker Compose</text>
+  <text x="40" y="938" font-size="11" fill="#0f766e">project/deploy/compose.yaml</text>
+
+  <rect x="170" y="926" width="300" height="104" rx="8" fill="#ffffff" stroke="#99f6e4"/>
+  <text x="186" y="950" font-size="13" font-weight="700" fill="#115e59">容器与端口</text>
+  <text x="186" y="972" font-size="11" fill="#334155">frontend :80→8080 · backend :8080</text>
+  <text x="186" y="990" font-size="11" fill="#334155">ai :8000（仅内网，不映射宿主）</text>
+  <text x="186" y="1008" font-size="11" fill="#334155">db :15432→5432 · redis :16379→6379</text>
+
+  <rect x="490" y="926" width="300" height="104" rx="8" fill="#ffffff" stroke="#99f6e4"/>
+  <text x="506" y="950" font-size="13" font-weight="700" fill="#115e59">网络与卷</text>
+  <text x="506" y="972" font-size="11" fill="#334155">网络 campuslife（服务名互访）</text>
+  <text x="506" y="990" font-size="11" fill="#334155">卷 campuslife_pgdata / campuslife_storage</text>
+  <text x="506" y="1008" font-size="11" fill="#334155">include 复用 database/compose.yaml</text>
+
+  <rect x="810" y="926" width="300" height="104" rx="8" fill="#ffffff" stroke="#99f6e4"/>
+  <text x="826" y="950" font-size="13" font-weight="700" fill="#115e59">启动顺序</text>
+  <text x="826" y="972" font-size="11" fill="#334155">db + redis healthy → backend healthy</text>
+  <text x="826" y="990" font-size="11" fill="#334155">→ frontend；后端启动执行迁移 + 种子</text>
+  <text x="826" y="1008" font-size="11" fill="#334155">+ API Key 同步 + 入库 Worker</text>
+
+  <rect x="1130" y="926" width="260" height="104" rx="8" fill="#ffffff" stroke="#99f6e4"/>
+  <text x="1146" y="950" font-size="13" font-weight="700" fill="#115e59">健康检查</text>
+  <text x="1146" y="972" font-size="11" fill="#334155">/api/v1/health · /health（AI）</text>
+  <text x="1146" y="990" font-size="11" fill="#334155">运维探针 6 路并发 + 各自超时</text>
+  <text x="1146" y="1008" font-size="11" fill="#334155">缓存 / 依赖缺失均有降级路径</text>
+
+  <text x="40" y="1066" font-size="11" fill="#94a3b8">事实来源：project/deploy/compose.yaml · Dockerfile.frontend · nginx/default.conf · backend/src/lib.rs · backend/src/api/router.rs · ai-service/app/main.py · graph.py</text>
+</svg>

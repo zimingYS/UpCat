@@ -1,0 +1,223 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 1120" width="1440" height="1120" font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, Arial, sans-serif">
+  <rect x="0" y="0" width="1440" height="1120" fill="#ffffff"/>
+
+  <!-- ===== 标题 ===== -->
+  <text x="40" y="44" font-size="26" font-weight="700" fill="#0f172a">升学猫 UpCat · 项目目录结构图</text>
+  <text x="40" y="70" font-size="13" fill="#64748b">仓库根四件套 ｜ project/ 五大子树 ｜ 关键文件与 git 跟踪状态（依据工作区核对，非理想结构）</text>
+  <text x="1400" y="44" font-size="12" fill="#94a3b8" text-anchor="end">依据代码核对 · 2026-11-10</text>
+
+  <!-- ===== 图例 ===== -->
+  <rect x="40" y="90" width="12" height="12" rx="3" fill="#eff6ff" stroke="#2563eb"/><text x="58" y="101" font-size="12" fill="#475569">已入库（git 跟踪）</text>
+  <rect x="200" y="90" width="12" height="12" rx="3" fill="#fff7ed" stroke="#ea580c"/><text x="218" y="101" font-size="12" fill="#475569">比赛材料内容待补齐</text>
+  <rect x="380" y="90" width="12" height="12" rx="3" fill="#f1f5f9" stroke="#94a3b8" stroke-dasharray="3 2"/><text x="398" y="101" font-size="12" fill="#475569">本地保留 / .gitignore 忽略</text>
+  <rect x="580" y="90" width="12" height="12" rx="3" fill="#ecfdf5" stroke="#059669"/><text x="598" y="101" font-size="12" fill="#475569">文档与图</text>
+  <text x="720" y="101" font-size="12" fill="#94a3b8">目录最多展开 3 层；括号内数字 = git ls-files 统计的文件数</text>
+
+  <!-- ================= 左栏：仓库根 ================= -->
+  <rect x="24" y="126" width="446" height="774" rx="14" fill="#f8fafc" stroke="#e2e8f0"/>
+  <rect x="24" y="126" width="446" height="52" rx="14" fill="#334155"/>
+  <rect x="24" y="162" width="446" height="16" fill="#334155"/>
+  <text x="44" y="151" font-size="16" font-weight="700" fill="#ffffff">① 仓库根 · E:/code/AAA</text>
+  <text x="44" y="170" font-size="11" fill="#cbd5e1">比赛提交四件套 + 根配置 + 本地辅助目录</text>
+
+  <!-- ppt -->
+  <rect x="44" y="198" width="13" height="11" rx="2" fill="#ea580c"/>
+  <text x="66" y="209" font-size="14" font-weight="700" fill="#1e293b">ppt/</text>
+  <text x="106" y="209" font-size="11.5" fill="#64748b">作品介绍 PPT</text>
+  <rect x="368" y="192" width="82" height="20" rx="10" fill="#fff7ed" stroke="#ea580c"/>
+  <text x="409" y="206" font-size="11" fill="#9a3412" text-anchor="middle">内容待补齐</text>
+  <path d="M50,218 L50,232 L58,232" fill="none" stroke="#cbd5e1" stroke-width="1.2"/>
+  <text x="66" y="236" font-size="11.5" fill="#64748b">升学猫作品介绍/ · 当前仅 .cache/media（0 文件入库）</text>
+
+  <!-- project -->
+  <rect x="44" y="252" width="13" height="11" rx="2" fill="#2563eb"/>
+  <text x="66" y="263" font-size="14" font-weight="700" fill="#1e293b">project/</text>
+  <text x="136" y="263" font-size="11.5" fill="#64748b">完整源码（展开见右栏）</text>
+  <rect x="368" y="246" width="82" height="20" rx="10" fill="#eff6ff" stroke="#2563eb"/>
+  <text x="409" y="260" font-size="11" fill="#1d4ed8" text-anchor="middle">373 文件</text>
+  <path d="M50,272 L50,286 L58,286" fill="none" stroke="#cbd5e1" stroke-width="1.2"/>
+  <text x="66" y="290" font-size="11.5" fill="#64748b">backend/ · frontend/ · ai-service/ · deploy/ · docs/</text>
+
+  <!-- codedao_proof -->
+  <rect x="44" y="306" width="13" height="11" rx="2" fill="#ea580c"/>
+  <text x="66" y="317" font-size="14" font-weight="700" fill="#1e293b">codedao_proof/</text>
+  <text x="192" y="317" font-size="11.5" fill="#64748b">码道使用证据</text>
+  <rect x="368" y="300" width="82" height="20" rx="10" fill="#fff7ed" stroke="#ea580c"/>
+  <text x="409" y="314" font-size="11" fill="#9a3412" text-anchor="middle">仅 2 文件</text>
+  <path d="M50,326 L50,340 L58,340" fill="none" stroke="#cbd5e1" stroke-width="1.2"/>
+  <text x="66" y="344" font-size="11.5" fill="#64748b">evidence-index.md · templates/（待补截图与记录）</text>
+
+  <!-- readme -->
+  <rect x="44" y="360" width="13" height="11" rx="2" fill="#2563eb"/>
+  <text x="66" y="371" font-size="14" font-weight="700" fill="#1e293b">readme/</text>
+  <text x="136" y="371" font-size="11.5" fill="#64748b">作品说明与一键安装</text>
+  <rect x="368" y="354" width="82" height="20" rx="10" fill="#eff6ff" stroke="#2563eb"/>
+  <text x="409" y="368" font-size="11" fill="#1d4ed8" text-anchor="middle">7 文件</text>
+  <path d="M50,380 L50,394 L58,394" fill="none" stroke="#cbd5e1" stroke-width="1.2"/>
+  <text x="66" y="398" font-size="11.5" fill="#64748b">README.md · install.sh · 4 份说明 · AGENTS/CONTRIBUTING</text>
+
+  <!-- 根配置 -->
+  <rect x="44" y="414" width="13" height="11" rx="2" fill="#64748b"/>
+  <text x="66" y="425" font-size="14" font-weight="700" fill="#1e293b">根配置文件</text>
+  <text x="66" y="445" font-size="11.5" fill="#64748b">.gitignore · .gitattributes · .editorconfig（无根级源码）</text>
+
+  <line x1="44" y1="462" x2="450" y2="462" stroke="#e2e8f0"/>
+
+  <!-- 本地辅助目录 -->
+  <rect x="44" y="476" width="13" height="11" rx="2" fill="#2563eb"/>
+  <text x="66" y="487" font-size="13.5" font-weight="700" fill="#1e293b">.agents/</text>
+  <text x="136" y="487" font-size="11.5" fill="#64748b">设计类技能包（skills/，已入库）</text>
+  <rect x="368" y="470" width="82" height="20" rx="10" fill="#eff6ff" stroke="#2563eb"/>
+  <text x="409" y="484" font-size="11" fill="#1d4ed8" text-anchor="middle">172 文件</text>
+
+  <rect x="44" y="518" width="13" height="11" rx="2" fill="none" stroke="#94a3b8" stroke-dasharray="2 2"/>
+  <text x="66" y="529" font-size="13.5" font-weight="700" fill="#475569">.codeartsdoer/</text>
+  <text x="184" y="529" font-size="11.5" fill="#64748b">码道 SDD 规格原件 · 本地保留</text>
+  <rect x="368" y="512" width="82" height="20" rx="10" fill="#f1f5f9" stroke="#94a3b8" stroke-dasharray="3 2"/>
+  <text x="409" y="526" font-size="11" fill="#475569" text-anchor="middle">已忽略</text>
+  <text x="66" y="549" font-size="11.5" fill="#94a3b8">specs/ · agents/ · skills/ · mcp/ · rule/ · temp/</text>
+
+  <rect x="44" y="570" width="13" height="11" rx="2" fill="none" stroke="#94a3b8" stroke-dasharray="2 2"/>
+  <text x="66" y="581" font-size="13.5" font-weight="700" fill="#475569">本地运行产物</text>
+  <rect x="368" y="564" width="82" height="20" rx="10" fill="#f1f5f9" stroke="#94a3b8" stroke-dasharray="3 2"/>
+  <text x="409" y="578" font-size="11" fill="#475569" text-anchor="middle">已忽略</text>
+  <text x="66" y="601" font-size="11.5" fill="#94a3b8">.workbuddy/ · .run/ · .cache/ · .idea/</text>
+
+  <line x1="44" y1="620" x2="450" y2="620" stroke="#e2e8f0"/>
+  <text x="44" y="646" font-size="13" font-weight="700" fill="#334155">git 跟踪文件数（git ls-files）</text>
+
+  <!-- 条形图 -->
+  <text x="48" y="676" font-size="11.5" fill="#475569">project/</text>
+  <rect x="180" y="665" width="220" height="14" rx="3" fill="#3b82f6"/>
+  <text x="410" y="676" font-size="11.5" fill="#334155">373</text>
+
+  <text x="48" y="708" font-size="11.5" fill="#475569">.agents/</text>
+  <rect x="180" y="697" width="102" height="14" rx="3" fill="#60a5fa"/>
+  <text x="410" y="708" font-size="11.5" fill="#334155">172</text>
+
+  <text x="48" y="740" font-size="11.5" fill="#475569">readme/</text>
+  <rect x="180" y="729" width="6" height="14" rx="3" fill="#93c5fd"/>
+  <text x="410" y="740" font-size="11.5" fill="#334155">7</text>
+
+  <text x="48" y="772" font-size="11.5" fill="#475569">codedao_proof/</text>
+  <rect x="180" y="761" width="4" height="14" rx="2" fill="#93c5fd"/>
+  <text x="410" y="772" font-size="11.5" fill="#334155">2</text>
+
+  <text x="48" y="804" font-size="11.5" fill="#475569">ppt/</text>
+  <rect x="180" y="793" width="220" height="14" rx="3" fill="none" stroke="#ea580c" stroke-dasharray="3 2"/>
+  <text x="410" y="804" font-size="11.5" fill="#9a3412">0</text>
+
+  <text x="44" y="842" font-size="11" fill="#94a3b8">口径：工作区 find 核对目录 + git ls-files 统计跟踪文件数。</text>
+  <text x="44" y="862" font-size="11" fill="#94a3b8">忽略项依据根 .gitignore；比赛材料完整性本图只标注、不处理。</text>
+
+  <!-- ================= 右栏上排：backend ================= -->
+  <rect x="490" y="126" width="452" height="344" rx="12" fill="#ffffff" stroke="#bfdbfe"/>
+  <rect x="490" y="126" width="452" height="52" rx="12" fill="#1d4ed8"/>
+  <rect x="490" y="162" width="452" height="16" fill="#1d4ed8"/>
+  <text x="508" y="151" font-size="15" font-weight="700" fill="#ffffff">project/backend/ · Rust 业务后端</text>
+  <text x="508" y="170" font-size="11" fill="#dbeafe">Axum 0.8 · SQLx 0.9 · 110 个 .rs · 22 个迁移</text>
+  <line x1="508" y1="188" x2="924" y2="188" stroke="#e2e8f0"/>
+
+  <text x="508" y="210" font-size="12" fill="#334155"><tspan font-family="Consolas, Menlo, monospace" fill="#1d4ed8">src/api/</tspan> 路由、中间件与错误包络</text>
+  <text x="508" y="232" font-size="12" fill="#334155"><tspan font-family="Consolas, Menlo, monospace" fill="#1d4ed8">src/application/</tspan> 业务编排（用例层）</text>
+  <text x="508" y="254" font-size="12" fill="#334155"><tspan font-family="Consolas, Menlo, monospace" fill="#1d4ed8">src/domain/</tspan> 领域模型与错误定义</text>
+  <text x="508" y="276" font-size="12" fill="#334155"><tspan font-family="Consolas, Menlo, monospace" fill="#1d4ed8">src/infrastructure/</tspan> Repo · DB · AI 适配</text>
+  <text x="508" y="298" font-size="12" fill="#334155"><tspan font-family="Consolas, Menlo, monospace" fill="#1d4ed8">src/worker/</tspan> 知识库入库异步任务</text>
+  <text x="508" y="320" font-size="12" fill="#334155"><tspan font-family="Consolas, Menlo, monospace" fill="#1d4ed8">src/bin/</tspan> 辅助可执行程序</text>
+  <text x="508" y="342" font-size="12" fill="#334155"><tspan font-family="Consolas, Menlo, monospace" fill="#1d4ed8">migrations/</tspan> 22 个 SQL 迁移脚本</text>
+  <text x="508" y="364" font-size="12" fill="#334155"><tspan font-family="Consolas, Menlo, monospace" fill="#1d4ed8">database/initdb/</tspan> 初始化与 DB compose</text>
+  <text x="508" y="386" font-size="12" fill="#334155"><tspan font-family="Consolas, Menlo, monospace" fill="#1d4ed8">tests/</tspan> · <tspan font-family="Consolas, Menlo, monospace" fill="#1d4ed8">scripts/</tspan> · <tspan font-family="Consolas, Menlo, monospace" fill="#1d4ed8">assets/fonts/</tspan></text>
+  <text x="508" y="408" font-size="12" fill="#334155"><tspan font-family="Consolas, Menlo, monospace" fill="#1d4ed8">storage/</tspan> documents · tmp（文件卷）</text>
+  <text x="508" y="430" font-size="12" fill="#334155"><tspan font-family="Consolas, Menlo, monospace" fill="#1d4ed8">test-data/snapshots/</tspan> 演示数据快照</text>
+  <text x="508" y="452" font-size="12" fill="#334155"><tspan font-family="Consolas, Menlo, monospace" fill="#1d4ed8">Cargo.toml</tspan> · <tspan font-family="Consolas, Menlo, monospace" fill="#1d4ed8">Cargo.lock</tspan> · <tspan font-family="Consolas, Menlo, monospace" fill="#1d4ed8">.env.example</tspan></text>
+
+  <!-- 右栏上排：frontend -->
+  <rect x="958" y="126" width="458" height="344" rx="12" fill="#ffffff" stroke="#bfdbfe"/>
+  <rect x="958" y="126" width="458" height="52" rx="12" fill="#2563eb"/>
+  <rect x="958" y="162" width="458" height="16" fill="#2563eb"/>
+  <text x="976" y="151" font-size="15" font-weight="700" fill="#ffffff">project/frontend/ · Vue 3 SPA</text>
+  <text x="976" y="170" font-size="11" fill="#dbeafe">Vite · TypeScript · 18 个页面域 · Nginx 同源反代</text>
+  <line x1="976" y1="188" x2="1398" y2="188" stroke="#e2e8f0"/>
+
+  <text x="976" y="210" font-size="12" fill="#334155"><tspan font-family="Consolas, Menlo, monospace" fill="#1d4ed8">src/views/</tspan> 18 个业务页面目录</text>
+  <text x="976" y="232" font-size="12" fill="#334155"><tspan font-family="Consolas, Menlo, monospace" fill="#1d4ed8">src/api/</tspan> 按业务域封装的接口</text>
+  <text x="976" y="254" font-size="12" fill="#334155"><tspan font-family="Consolas, Menlo, monospace" fill="#1d4ed8">src/router/</tspan> 三端 portal 守卫</text>
+  <text x="976" y="276" font-size="12" fill="#334155"><tspan font-family="Consolas, Menlo, monospace" fill="#1d4ed8">src/stores/</tspan> Pinia 状态</text>
+  <text x="976" y="298" font-size="12" fill="#334155"><tspan font-family="Consolas, Menlo, monospace" fill="#1d4ed8">src/components/</tspan> · <tspan font-family="Consolas, Menlo, monospace" fill="#1d4ed8">layouts/</tspan></text>
+  <text x="976" y="320" font-size="12" fill="#334155"><tspan font-family="Consolas, Menlo, monospace" fill="#1d4ed8">src/composables/</tspan> · <tspan font-family="Consolas, Menlo, monospace" fill="#1d4ed8">directives/</tspan></text>
+  <text x="976" y="342" font-size="12" fill="#334155"><tspan font-family="Consolas, Menlo, monospace" fill="#1d4ed8">src/styles/</tspan> · <tspan font-family="Consolas, Menlo, monospace" fill="#1d4ed8">assets/</tspan> · <tspan font-family="Consolas, Menlo, monospace" fill="#1d4ed8">languages/</tspan></text>
+  <text x="976" y="364" font-size="12" fill="#334155"><tspan font-family="Consolas, Menlo, monospace" fill="#1d4ed8">src/config/</tspan> · <tspan font-family="Consolas, Menlo, monospace" fill="#1d4ed8">dict/</tspan> · <tspan font-family="Consolas, Menlo, monospace" fill="#1d4ed8">types/</tspan> · <tspan font-family="Consolas, Menlo, monospace" fill="#1d4ed8">utils/</tspan></text>
+  <text x="976" y="386" font-size="12" fill="#334155"><tspan font-family="Consolas, Menlo, monospace" fill="#1d4ed8">nginx/default.conf</tspan> 反代与 SPA 回退</text>
+  <text x="976" y="408" font-size="12" fill="#334155"><tspan font-family="Consolas, Menlo, monospace" fill="#1d4ed8">public/</tspan> 静态资源</text>
+  <text x="976" y="430" font-size="12" fill="#334155"><tspan font-family="Consolas, Menlo, monospace" fill="#1d4ed8">package.json</tspan> · <tspan font-family="Consolas, Menlo, monospace" fill="#1d4ed8">package-lock.json</tspan></text>
+  <text x="976" y="452" font-size="12" fill="#334155"><tspan font-family="Consolas, Menlo, monospace" fill="#1d4ed8">vite.config.ts</tspan> · <tspan font-family="Consolas, Menlo, monospace" fill="#1d4ed8">eslint.config.ts</tspan> · <tspan font-family="Consolas, Menlo, monospace" fill="#1d4ed8">env.d.ts</tspan></text>
+
+  <!-- 右栏中排：ai-service -->
+  <rect x="490" y="484" width="452" height="230" rx="12" fill="#ffffff" stroke="#ddd6fe"/>
+  <rect x="490" y="484" width="452" height="52" rx="12" fill="#7c3aed"/>
+  <rect x="490" y="520" width="452" height="16" fill="#7c3aed"/>
+  <text x="508" y="509" font-size="15" font-weight="700" fill="#ffffff">project/ai-service/ · Python AI 服务</text>
+  <text x="508" y="528" font-size="11" fill="#ede9fe">FastAPI + LangGraph · 仅内网 :8000 · 不写业务表</text>
+  <line x1="508" y1="546" x2="924" y2="546" stroke="#e2e8f0"/>
+
+  <text x="508" y="568" font-size="12" fill="#334155"><tspan font-family="Consolas, Menlo, monospace" fill="#6d28d9">app/main.py</tspan> FastAPI 入口 · SSE / 内部接口</text>
+  <text x="508" y="592" font-size="12" fill="#334155"><tspan font-family="Consolas, Menlo, monospace" fill="#6d28d9">app/graph.py</tspan> LangGraph 节点与意图路由</text>
+  <text x="508" y="616" font-size="12" fill="#334155"><tspan font-family="Consolas, Menlo, monospace" fill="#6d28d9">app/llm.py</tspan> 上游模型调用与受控降级</text>
+  <text x="508" y="640" font-size="12" fill="#334155"><tspan font-family="Consolas, Menlo, monospace" fill="#6d28d9">app/config.py</tspan> · <tspan font-family="Consolas, Menlo, monospace" fill="#6d28d9">prompts.py</tspan></text>
+  <text x="508" y="664" font-size="12" fill="#334155"><tspan font-family="Consolas, Menlo, monospace" fill="#6d28d9">tests/</tspan> 回归测试（含密钥缺失用例）</text>
+  <text x="508" y="688" font-size="12" fill="#334155"><tspan font-family="Consolas, Menlo, monospace" fill="#6d28d9">requirements.txt</tspan> · <tspan font-family="Consolas, Menlo, monospace" fill="#6d28d9">README.md</tspan></text>
+
+  <!-- 右栏中排：deploy -->
+  <rect x="958" y="484" width="458" height="230" rx="12" fill="#ffffff" stroke="#fed7aa"/>
+  <rect x="958" y="484" width="458" height="52" rx="12" fill="#ea580c"/>
+  <rect x="958" y="520" width="458" height="16" fill="#ea580c"/>
+  <text x="976" y="509" font-size="15" font-weight="700" fill="#ffffff">project/deploy/ · 容器编排</text>
+  <text x="976" y="528" font-size="11" fill="#ffedd5">五容器 Compose · 三份 Dockerfile · 密钥模板</text>
+  <line x1="976" y1="546" x2="1398" y2="546" stroke="#e2e8f0"/>
+
+  <text x="976" y="568" font-size="12" fill="#334155"><tspan font-family="Consolas, Menlo, monospace" fill="#c2410c">compose.yaml</tspan> 五容器编排（include DB）</text>
+  <text x="976" y="592" font-size="12" fill="#334155"><tspan font-family="Consolas, Menlo, monospace" fill="#c2410c">compose.prod.yaml</tspan> 生产覆盖层</text>
+  <text x="976" y="616" font-size="12" fill="#334155"><tspan font-family="Consolas, Menlo, monospace" fill="#c2410c">Dockerfile.backend</tspan> / <tspan font-family="Consolas, Menlo, monospace" fill="#c2410c">frontend</tspan> / <tspan font-family="Consolas, Menlo, monospace" fill="#c2410c">ai</tspan></text>
+  <text x="976" y="640" font-size="12" fill="#334155"><tspan font-family="Consolas, Menlo, monospace" fill="#c2410c">.env.example</tspan> 密钥模板（.env 已忽略）</text>
+  <text x="976" y="664" font-size="12" fill="#334155"><tspan font-family="Consolas, Menlo, monospace" fill="#c2410c">scripts/doctor.ps1</tspan> · <tspan font-family="Consolas, Menlo, monospace" fill="#c2410c">doctor.sh</tspan></text>
+  <text x="976" y="688" font-size="12" fill="#334155"><tspan font-family="Consolas, Menlo, monospace" fill="#c2410c">README.md</tspan> 部署说明与排障</text>
+
+  <!-- 右栏下排：docs -->
+  <rect x="490" y="728" width="926" height="172" rx="12" fill="#ffffff" stroke="#a7f3d0"/>
+  <rect x="490" y="728" width="926" height="52" rx="12" fill="#059669"/>
+  <rect x="490" y="764" width="926" height="16" fill="#059669"/>
+  <text x="508" y="753" font-size="15" font-weight="700" fill="#ffffff">project/docs/ · 工程文档与图集</text>
+  <text x="508" y="772" font-size="11" fill="#d1fae5">契约 / 重构路线 / 过程记录 / 三张矢量图</text>
+  <line x1="508" y1="790" x2="1398" y2="790" stroke="#e2e8f0"/>
+
+  <text x="508" y="814" font-size="12" fill="#334155"><tspan font-family="Consolas, Menlo, monospace" fill="#047857">contract/</tspan> 7 份权威契约</text>
+  <text x="508" y="836" font-size="12" fill="#334155"><tspan font-family="Consolas, Menlo, monospace" fill="#047857">openapi.yaml</tspan> 接口定义</text>
+  <text x="508" y="858" font-size="12" fill="#334155"><tspan font-family="Consolas, Menlo, monospace" fill="#047857">check_routes.py</tspan> 路由核对</text>
+
+  <text x="808" y="814" font-size="12" fill="#334155"><tspan font-family="Consolas, Menlo, monospace" fill="#047857">rebuild/</tspan> 9 份设计与路线 + sql/</text>
+  <text x="808" y="836" font-size="12" fill="#334155"><tspan font-family="Consolas, Menlo, monospace" fill="#047857">log/</tspan> 数据流过程记录</text>
+  <text x="808" y="858" font-size="12" fill="#334155"><tspan font-family="Consolas, Menlo, monospace" fill="#047857">项目介绍.md</tspan> 产品定位</text>
+
+  <text x="1110" y="814" font-size="12" fill="#334155"><tspan font-family="Consolas, Menlo, monospace" fill="#047857">diagrams/</tspan> 三张 SVG</text>
+  <text x="1110" y="836" font-size="12" fill="#64748b">系统架构图 · 功能结构图</text>
+  <text x="1110" y="858" font-size="12" fill="#64748b">项目目录图（本图）</text>
+  <text x="1110" y="880" font-size="12" fill="#334155"><tspan font-family="Consolas, Menlo, monospace" fill="#047857">架构与功能图.md</tspan> 图集索引</text>
+
+  <!-- ================= 底部说明 ================= -->
+  <rect x="24" y="916" width="1392" height="190" rx="14" fill="#f8fafc" stroke="#e2e8f0"/>
+  <text x="44" y="946" font-size="14" font-weight="700" fill="#334155">口径与现状说明</text>
+  <text x="730" y="946" font-size="14" font-weight="700" fill="#334155">关键路径速查</text>
+  <line x1="710" y1="926" x2="710" y2="1092" stroke="#e2e8f0"/>
+
+  <text x="44" y="974" font-size="12" fill="#475569">1. 本图画的是当前工作区实际目录，不是比赛要求的理想结构；目录层级最多展开 3 层。</text>
+  <text x="44" y="998" font-size="12" fill="#475569">2. 蓝色 = git 已跟踪；灰虚线 = 本地保留或 .gitignore 忽略；橙色 = 比赛材料内容待补齐。</text>
+  <text x="44" y="1022" font-size="12" fill="#475569">3. ppt/ 当前仅 .cache/media、0 文件入库；codedao_proof/ 仅 evidence-index.md 与模板。</text>
+  <text x="44" y="1046" font-size="12" fill="#475569">4. .agents/ 虽为工具目录但已入库（172 文件）；.codeartsdoer/ 保留在本地不计入提交。</text>
+  <text x="44" y="1074" font-size="12" font-weight="700" fill="#9a3412">以上差距仅作标注，本图不改动任何目录、不处理 git 结构冲突。</text>
+
+  <text x="730" y="974" font-size="12" fill="#475569"><tspan font-family="Consolas, Menlo, monospace" fill="#1d4ed8">project/deploy/compose.yaml</tspan> 一键部署入口</text>
+  <text x="730" y="998" font-size="12" fill="#475569"><tspan font-family="Consolas, Menlo, monospace" fill="#1d4ed8">project/docs/contract/openapi.yaml</tspan> 接口契约</text>
+  <text x="730" y="1022" font-size="12" fill="#475569"><tspan font-family="Consolas, Menlo, monospace" fill="#1d4ed8">project/frontend/src/router/index.ts</tspan> 三端路由</text>
+  <text x="730" y="1046" font-size="12" fill="#475569"><tspan font-family="Consolas, Menlo, monospace" fill="#1d4ed8">project/backend/src/api/router.rs</tspan> 后端路由域</text>
+  <text x="730" y="1070" font-size="12" fill="#475569"><tspan font-family="Consolas, Menlo, monospace" fill="#1d4ed8">readme/README.md</tspan> 作品说明与文档入口</text>
+</svg>
