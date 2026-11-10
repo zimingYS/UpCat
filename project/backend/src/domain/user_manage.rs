@@ -112,10 +112,9 @@ pub trait UserManageRepo: Send + Sync {
 pub fn map_repo_error(err: RepoError) -> crate::error::AppError {
     match err {
         RepoError::Unavailable => crate::error::AppError::service_unavailable("用户服务不可用"),
-        RepoError::Conflict => crate::error::AppError::coded(
-            crate::error::ErrorCode::Conflict,
-            "用户名已存在",
-        ),
+        RepoError::Conflict => {
+            crate::error::AppError::coded(crate::error::ErrorCode::Conflict, "用户名已存在")
+        }
         RepoError::NotFound => crate::error::AppError::not_found("用户不存在"),
         RepoError::Database(detail) => {
             tracing::error!(error = %detail, "user_manage repo error");

@@ -1,4 +1,4 @@
-# 升学猫 UpCat 容器化交付说明（deploy/）
+# 升学猫 UpCat 容器化交付说明（project/deploy/）
 
 > 特性：`docker_configuration`。文档基线：`spec.md` / `design.md` / `tasks.md`（`.codeartsdoer/specs/docker_configuration/`）。
 
@@ -6,19 +6,19 @@
 
 | 文件 | 作用 |
 |---|---|
-| `deploy/Dockerfile.backend` | 后端多阶段镜像（builder 编译 release；runtime 仅二进制、非 root） |
-| `deploy/Dockerfile.frontend` | 前端多阶段镜像（build → `dist/`；serve 为非 root Nginx） |
-| `deploy/Dockerfile.ai` | Python AI 服务镜像（`project/ai-service`，FastAPI + LangGraph，非 root） |
-| `deploy/compose.yaml` | 全栈编排（开发/基础层），`include` 复用数据库沙箱 |
-| `deploy/compose.prod.yaml` | 生产覆盖层（固定镜像、非 root、只读 + tmpfs、不暴露 DB 端口） |
-| `deploy/.env.example` | AI 密钥与内网令牌样例（复制为 `deploy/.env`，已被 gitignore） |
+| `project/deploy/Dockerfile.backend` | 后端多阶段镜像（builder 编译 release；runtime 仅二进制、非 root） |
+| `project/deploy/Dockerfile.frontend` | 前端多阶段镜像（build → `dist/`；serve 为非 root Nginx） |
+| `project/deploy/Dockerfile.ai` | Python AI 服务镜像（`project/ai-service`，FastAPI + LangGraph，非 root） |
+| `project/deploy/compose.yaml` | 全栈编排（开发/基础层），`include` 复用数据库沙箱 |
+| `project/deploy/compose.prod.yaml` | 生产覆盖层（固定镜像、非 root、只读 + tmpfs、不暴露 DB 端口） |
+| `project/deploy/.env.example` | AI 密钥与内网令牌样例（复制为 `project/deploy/.env`，已被 gitignore） |
 | `project/backend/.dockerignore` | 后端构建上下文治理（保留 `migrations/`） |
 | `project/frontend/.dockerignore` | 前端构建上下文治理 |
 | `project/frontend/nginx/default.conf` | 静态服务配置（SPA 回退 + `/api` 反代 + 缓存） |
 
 > 说明（偏离 C6 默认）：Nginx 配置放在**前端构建上下文内**（`project/frontend/nginx/default.conf`），
-> 因为 Docker `COPY` 只能读取构建上下文内的文件，`deploy/nginx/` 无法被 `project/frontend` 上下文的镜像 COPY。
-> Dockerfile 仍按 C6 默认放在 `deploy/`。
+> 因为 Docker `COPY` 只能读取构建上下文内的文件，`project/deploy/nginx/` 无法被 `project/frontend` 上下文的镜像 COPY。
+> Dockerfile 仍按 C6 默认放在 `project/deploy/`。
 
 ## 运行命令
 
@@ -26,23 +26,23 @@
 # 仅数据库沙箱（沿用既有，语义不变）
 docker compose --env-file project/backend/database/.env -f project/backend/database/compose.yaml up -d
 
-# 全栈（开发/基础层）——必须在 deploy/ 目录执行（build 的 include 相对路径按 CWD 解析）
-cd deploy
+# 全栈（开发/基础层）——必须在 project/deploy/ 目录执行（build 的 include 相对路径按 CWD 解析）
+cd project/deploy
 docker compose -f compose.yaml up -d --build
 
 # 全栈（生产覆盖层：使用已构建镜像，不重新构建）
-docker compose -f deploy/compose.yaml -f deploy/compose.prod.yaml up -d --no-build
+docker compose -f project/deploy/compose.yaml -f project/deploy/compose.prod.yaml up -d --no-build
 
 # 状态 / 日志 / 停止
-docker compose -f deploy/compose.yaml ps
-docker compose -f deploy/compose.yaml logs --no-log-prefix
-docker compose -f deploy/compose.yaml down
+docker compose -f project/deploy/compose.yaml ps
+docker compose -f project/deploy/compose.yaml logs --no-log-prefix
+docker compose -f project/deploy/compose.yaml down
 ```
 
 若 Compose 版本不支持 `include`，退化为多文件叠加：
 
 ```powershell
-docker compose -f project/backend/database/compose.yaml -f deploy/compose.yaml up -d
+docker compose -f project/backend/database/compose.yaml -f project/deploy/compose.yaml up -d
 ```
 
 ## 命名约定与互斥
@@ -77,13 +77,13 @@ docker compose -f project/backend/database/compose.yaml -f deploy/compose.yaml u
 
 ```bash
 # macOS / Linux / Git Bash
-bash deploy/scripts/doctor.sh
+bash project/deploy/scripts/doctor.sh
 
 # Windows PowerShell（脚本为 UTF-8 带 BOM，请勿转存为无 BOM）
-powershell -ExecutionPolicy Bypass -File .\deploy\scripts\doctor.ps1
+powershell -ExecutionPolicy Bypass -File .\project\deploy\scripts\doctor.ps1
 ```
 
-脚本按 `文件 → 变量 → Compose 插值 → 容器内实际值 → 健康 → 日志` 六段检查，末段直接给结论。常见三类：`.env` 不存在或名字写成 `.env.example`；`.env` 不在 `deploy/` 下或变量名写成 `DEEPSEEK_API_KEY`；改完只 `restart` 没 `up -d` 重建。
+脚本按 `文件 → 变量 → Compose 插值 → 容器内实际值 → 健康 → 日志` 六段检查，末段直接给结论。常见三类：`.env` 不存在或名字写成 `.env.example`；`.env` 不在 `project/deploy/` 下或变量名写成 `DEEPSEEK_API_KEY`；改完只 `restart` 没 `up -d` 重建。
 
 ## 已知限制与阻塞声明
 
@@ -98,7 +98,7 @@ powershell -ExecutionPolicy Bypass -File .\deploy\scripts\doctor.ps1
 
 ## 待确认决策点（保持"待确认"，未擅自定稿）
 
-C1 镜像命名/仓库；C2 对外端口；C4 前端静态托管方式；C5 是否纳入 DB 容器（当前**已纳入**并复用沙箱）；C6 编排/Dockerfile 位置（当前 `deploy/`，Nginx 配置例外见上）；C7 前端 API 寻址（当前**反代 `/api`**）；C8 基础镜像具体版本与 runtime 变体（当前 Rust **`1.94-slim-bookworm`**——2026-10-31 实测：sqlx 0.9 MSRV 1.94，1.89 构建失败；Node `24-bookworm-slim`、Nginx `nginxinc/nginx-unprivileged:1.27-alpine`）；C9 依赖缓存方式（分层复制清单 + **`src/bin/placeholder.rs` 占位编译**——2026-10-31 实测：占位 `src/main.rs` 会因 COPY 保留旧 mtime 导致 cargo 跳过真实编译，打出占位二进制）；C10 生产资源上限/重启策略；C11 开发热重载；C12 是否引入健康等待脚本；后端健康检查宽限期；生产密钥来源；D13 部署平台与域名/HTTPS。
+C1 镜像命名/仓库；C2 对外端口；C4 前端静态托管方式；C5 是否纳入 DB 容器（当前**已纳入**并复用沙箱）；C6 编排/Dockerfile 位置（当前 `project/deploy/`，Nginx 配置例外见上）；C7 前端 API 寻址（当前**反代 `/api`**）；C8 基础镜像具体版本与 runtime 变体（当前 Rust **`1.94-slim-bookworm`**——2026-10-31 实测：sqlx 0.9 MSRV 1.94，1.89 构建失败；Node `24-bookworm-slim`、Nginx `nginxinc/nginx-unprivileged:1.27-alpine`）；C9 依赖缓存方式（分层复制清单 + **`src/bin/placeholder.rs` 占位编译**——2026-10-31 实测：占位 `src/main.rs` 会因 COPY 保留旧 mtime 导致 cargo 跳过真实编译，打出占位二进制）；C10 生产资源上限/重启策略；C11 开发热重载；C12 是否引入健康等待脚本；后端健康检查宽限期；生产密钥来源；D13 部署平台与域名/HTTPS。
 
 ## 构建期网络契约（2026-11-06 实测）
 
@@ -109,9 +109,9 @@ C1 镜像命名/仓库；C2 对外端口；C4 前端静态托管方式；C5 是�
 | `npm ci` | 仅缓存缺失时联网 | `RUN --mount=type=cache,target=/root/.npm` + **offline-first**：缓存命中走 `npm ci --offline`（零请求），未命中才回退 `--prefer-offline --fetch-retries=5`；`--no-audit --no-fund --update-notifier=false` 关掉额外出站 |
 | `npm run build`（vite + vue-tsc） | **强制断网** | `RUN --network=none`，任何插件偷偷联网会立即失败而非挂起 |
 
-可选加速：在 `deploy/.env` 设 `NPM_REGISTRY=<镜像源>`（经 `compose.yaml` 的 `build.args` 注入），只影响 `npm ci` 一层；默认官方源，不改锁文件。
+可选加速：在 `project/deploy/.env` 设 `NPM_REGISTRY=<镜像源>`（经 `compose.yaml` 的 `build.args` 注入），只影响 `npm ci` 一层；默认官方源，不改锁文件。
 
-**实测记录（Docker 29.9.2 / buildx 0.38.1 / BuildKit，均在 `deploy/` 下执行）**：
+**实测记录（Docker 29.9.2 / buildx 0.38.1 / BuildKit，当时在迁移前的 `deploy/` 下执行；2026-11-10 目录已迁至 `project/deploy/`）**：
 
 | 场景 | `npm ci` | `npm run build`（断网） | 结果 |
 |---|---|---|---|
@@ -146,7 +146,7 @@ C1 镜像命名/仓库；C2 对外端口；C4 前端静态托管方式；C5 是�
 
 ```powershell
 git pull
-cd deploy
+cd project/deploy
 docker compose -f compose.yaml up -d --build backend   # 重启时迁移自动执行
 ```
 
@@ -182,7 +182,7 @@ docker compose -f compose.yaml up -d --build backend   # 重启时迁移自动�
 - 调用链：`浏览器 → /api/v1/ai/chat/stream（Rust，鉴权/落库）→ ai:8000/internal/chat/stream → DeepSeek`。
 - 检索回调 Rust `POST /api/v1/internal/tools/rag`，带 `X-Internal-Token`；未配置 `INTERNAL_TOKEN` 时该接口 503。
 
-配置（`deploy/.env`，复制 `.env.example` 后填写）：
+配置（`project/deploy/.env`，复制 `.env.example` 后填写）：
 
 ```
 LLM_BASE_URL=https://api.deepseek.com/v1
@@ -198,7 +198,7 @@ AI_EMBEDDING_DIMENSIONS=1024   # 必须与 document_chunks.embedding 列一致
 INTERNAL_TOKEN=<openssl rand -hex 16>
 ```
 
-改完 `docker compose -f deploy/compose.yaml up -d ai backend` 即可生效（只重启这两个）。
+改完 `docker compose -f project/deploy/compose.yaml up -d ai backend` 即可生效（只重启这两个）。
 
 配好 `AI_*` 后，老语料不需要「先归档再重新入库」：打开 `/admin/knowledge` 点**补齐向量**，
 或直接调 `POST /api/v1/admin/documents/embeddings/backfill`。它只写 `embedding` 三列，
@@ -211,5 +211,5 @@ INTERNAL_TOKEN=<openssl rand -hex 16>
 
 ```bash
 docker exec campuslife-ai python -c "import urllib.request,json;print(json.load(urllib.request.urlopen('http://127.0.0.1:8000/health')))"
-docker compose -f deploy/compose.yaml logs --no-log-prefix ai | tail
+docker compose -f project/deploy/compose.yaml logs --no-log-prefix ai | tail
 ```

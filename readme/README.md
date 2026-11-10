@@ -60,10 +60,9 @@ bash readme/install.sh --help       # 用法说明
 | 目录 | 内容 |
 |---|---|
 | `ppt/` | 作品整体介绍（`ppt/升学猫作品介绍/`，slidev 工具目录） |
-| `project/` | 完整工程源码：`frontend`（Vue 3）、`backend`（Rust/Axum）、`ai-service`（Python/FastAPI + LangGraph）、`docs`（契约与设计文档） |
+| `project/` | 完整工程源码：`frontend`（Vue 3）、`backend`（Rust/Axum）、`ai-service`（Python/FastAPI + LangGraph）、`deploy`（容器化交付）、`docs`（契约与设计文档） |
 | `codedao_proof/` | 码道开发证据：IDE 插件记录、AI 交互对话与 Prompt 截图、代码生成/重构/排错记录、控制台使用数据 |
 | `readme/` | 作品说明文档：环境依赖与一键安装脚本、部署运行步骤、数据集与开源组件说明、码道应用总结 |
-| `deploy/` | 容器化交付（Dockerfile ×3、compose 编排、doctor 自检脚本） |
 
 ## 6. 项目当前边界（2026-11，与项目介绍.md 落地状态一致）
 

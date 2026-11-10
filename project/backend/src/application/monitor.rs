@@ -9,7 +9,7 @@ use std::sync::Arc;
 use uuid::Uuid;
 
 use crate::domain::agent_run::{
-    parse_node_stats, AgentRunFilter, AgentRunRecord, AgentRunRepo, AgentRunStats, NodeEvent,
+    AgentRunFilter, AgentRunRecord, AgentRunRepo, AgentRunStats, NodeEvent, parse_node_stats,
 };
 use crate::domain::ports::RepoError;
 use crate::domain::user::CurrentUser;

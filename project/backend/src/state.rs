@@ -5,20 +5,20 @@
 
 use std::sync::Arc;
 
-use crate::application::article::ArticleService;
 use crate::application::api_key::ApiKeyService;
+use crate::application::article::ArticleService;
 use crate::application::assistant::AssistantService;
 use crate::application::auth::AuthService;
 use crate::application::consultation::ConsultationService;
 use crate::application::dashboard::DashboardService;
 use crate::application::destination::DestinationService;
-use crate::application::plan::PlanService;
 use crate::application::ingestion::IngestionService;
 use crate::application::institution::InstitutionService;
 use crate::application::job::JobService;
 use crate::application::knowledge::KnowledgeService;
 use crate::application::monitor::AgentRunService;
 use crate::application::notification::NotificationService;
+use crate::application::plan::PlanService;
 use crate::application::report::ReportService;
 use crate::application::resume::ResumeService;
 use crate::application::stats::StatsService;
@@ -31,36 +31,35 @@ use crate::domain::article::ArticleRepo;
 use crate::domain::chat::ChatRepo;
 use crate::domain::consultation::ConsultationRepo;
 use crate::domain::destination::DestinationRepo;
-use crate::domain::plan::PlanRepo;
 use crate::domain::institution::InstitutionRepo;
 use crate::domain::job::JobRepo;
 use crate::domain::knowledge::ChunkConfig;
 use crate::domain::notification::NotificationRepo;
-use crate::domain::report::ReportRepo;
-use crate::domain::resume::ResumeRepo;
-use crate::domain::stats::StatsRepo;
-use crate::domain::tag::TagRepo;
-use crate::domain::user_manage::UserManageRepo;
+use crate::domain::plan::PlanRepo;
 use crate::domain::ports::{
     AccountRepo, AuditRepo, CaptchaIssuer, DocumentHasher, DocumentParser, DocumentStorage,
     EmbeddingProvider, IdentityRepo, IngestionJobRepo, KnowledgeRepo, PasswordHasher, SchoolRepo,
     SessionRepo, TokenService,
 };
+use crate::domain::report::ReportRepo;
+use crate::domain::resume::ResumeRepo;
+use crate::domain::stats::StatsRepo;
+use crate::domain::tag::TagRepo;
+use crate::domain::user_manage::UserManageRepo;
+use crate::infrastructure::agent_run_repo::SqlxAgentRunRepo;
 use crate::infrastructure::ai_client::OpenAiCompatibleClient;
 use crate::infrastructure::ai_service::AiServiceClient;
-use crate::infrastructure::agent_run_repo::SqlxAgentRunRepo;
 use crate::infrastructure::api_key_repo::SqlxApiKeyRepo;
 use crate::infrastructure::article_repo::SqlxArticleRepo;
 use crate::infrastructure::audit_repo::SqlxAuditRepo;
 use crate::infrastructure::auth_repo::{SqlxAccountRepo, SqlxIdentityRepo, SqlxSessionRepo};
-use crate::infrastructure::captcha::PngCaptchaIssuer;
 use crate::infrastructure::cache::RedisCache;
+use crate::infrastructure::captcha::PngCaptchaIssuer;
 use crate::infrastructure::chat_repo::SqlxChatRepo;
 use crate::infrastructure::consultation_repo::SqlxConsultationRepo;
 use crate::infrastructure::dashboard_repo::SqlxSchoolRepo;
 use crate::infrastructure::database;
 use crate::infrastructure::destination_repo::SqlxDestinationRepo;
-use crate::infrastructure::plan_repo::SqlxPlanRepo;
 use crate::infrastructure::ingestion_repo::SqlxJobRepo as SqlxIngestionJobRepo;
 use crate::infrastructure::institution_repo::SqlxInstitutionRepo;
 use crate::infrastructure::job_repo::SqlxJobRepo;
@@ -68,6 +67,7 @@ use crate::infrastructure::knowledge_repo::SqlxKnowledgeRepo;
 use crate::infrastructure::notification_repo::SqlxNotificationRepo;
 use crate::infrastructure::parser::TextDocumentParser;
 use crate::infrastructure::password::Argon2PasswordHasher;
+use crate::infrastructure::plan_repo::SqlxPlanRepo;
 use crate::infrastructure::realtime::NotificationHub;
 use crate::infrastructure::report_repo::SqlxReportRepo;
 use crate::infrastructure::resume_repo::SqlxResumeRepo;
@@ -194,7 +194,8 @@ impl AppState {
         // WebSocket 一次性连接票据（60 秒、单次有效，避免令牌进 URL）。
         let ws_tickets = Arc::new(WsTicketStore::new(std::time::Duration::from_secs(60)));
 
-        let user_manage_repo: Arc<dyn UserManageRepo> = Arc::new(SqlxUserManageRepo::new(db.clone()));
+        let user_manage_repo: Arc<dyn UserManageRepo> =
+            Arc::new(SqlxUserManageRepo::new(db.clone()));
         let user_manage_hasher: Arc<dyn PasswordHasher> =
             Arc::new(Argon2PasswordHasher::from_config(&config));
         let user_manage = Arc::new(UserManageService::new(user_manage_repo, user_manage_hasher));

@@ -102,7 +102,11 @@ impl AiServiceClient {
     ///
     /// 任何网络/协议错误都收敛成 `TurnOutcome.error`，**不向上返回 Err**，
     /// 保证调用方永远能给出一个可读收尾（不会让前端卡在 loading）。
-    pub async fn stream_turn(&self, payload: Value, frames: &mpsc::Sender<TurnFrame>) -> TurnOutcome {
+    pub async fn stream_turn(
+        &self,
+        payload: Value,
+        frames: &mpsc::Sender<TurnFrame>,
+    ) -> TurnOutcome {
         let mut outcome = TurnOutcome {
             citations: Value::Array(Vec::new()),
             node_stats: Value::Array(Vec::new()),
@@ -137,7 +141,11 @@ impl AiServiceClient {
             let status = response.status().as_u16();
             tracing::warn!(status, "ai service returned non-success");
             outcome.error = Some((
-                if status == 401 { "SERVICE_UNAUTHORIZED".into() } else { "SERVICE_ERROR".into() },
+                if status == 401 {
+                    "SERVICE_UNAUTHORIZED".into()
+                } else {
+                    "SERVICE_ERROR".into()
+                },
                 format!("AI 服务返回状态 {status}"),
             ));
             return outcome;
@@ -214,20 +222,29 @@ async fn apply_event(
             }
             // meta 帧也透传：前端用它标记"执行中"开始与意图归属
             let _ = frames
-                .send(TurnFrame::Trace { kind: "meta", payload: payload.clone() })
+                .send(TurnFrame::Trace {
+                    kind: "meta",
+                    payload: payload.clone(),
+                })
                 .await;
         }
         "node" => {
             // 轨迹边跑边转发：前端执行过程卡片逐节点点亮；同时累积进 node_stats 落 agent_runs
             let _ = frames
-                .send(TurnFrame::Trace { kind: "node", payload: payload.clone() })
+                .send(TurnFrame::Trace {
+                    kind: "node",
+                    payload: payload.clone(),
+                })
                 .await;
             nodes.push(payload);
         }
         "citation" => {
             // 引用（含相似度分数）即时下发：前端"向量推演"面板实时补条目
             let _ = frames
-                .send(TurnFrame::Trace { kind: "citation", payload: payload.clone() })
+                .send(TurnFrame::Trace {
+                    kind: "citation",
+                    payload: payload.clone(),
+                })
                 .await;
             if let Value::Array(items) = &mut outcome.citations {
                 items.push(payload);
@@ -236,7 +253,11 @@ async fn apply_event(
         "token" => {
             if let Some(text) = payload.get("text").and_then(Value::as_str) {
                 outcome.content.push_str(text);
-                if frames.send(TurnFrame::Chunk(text.to_string())).await.is_err() {
+                if frames
+                    .send(TurnFrame::Chunk(text.to_string()))
+                    .await
+                    .is_err()
+                {
                     // 前端断开：停止后续处理（调用方仍会落库已生成内容）
                     outcome.error = Some(("CLIENT_CLOSED".into(), "客户端已断开".into()));
                 }

@@ -8,8 +8,8 @@
 //! - `POST   /admin/api-keys/{id}/refresh`  刷新余额
 //! - `GET    /admin/api-keys/balance-logs`  余额变动日志
 
-use axum::extract::{Extension, Path, State};
 use axum::Json;
+use axum::extract::{Extension, Path, State};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -151,7 +151,11 @@ pub async fn update_api_key(
         .update(&context.user, id, patch)
         .await
         .map_err(|e| e.into_api(request_id.clone()))?;
-    Ok(Json(ApiResponse::ok(to_dto(record), &request_id, "请求成功")))
+    Ok(Json(ApiResponse::ok(
+        to_dto(record),
+        &request_id,
+        "请求成功",
+    )))
 }
 
 pub async fn delete_api_key(
@@ -179,7 +183,11 @@ pub async fn refresh_api_key(
         .refresh_balance(&context.user, id)
         .await
         .map_err(|e| e.into_api(request_id.clone()))?;
-    Ok(Json(ApiResponse::ok(to_dto(record), &request_id, "余额已刷新")))
+    Ok(Json(ApiResponse::ok(
+        to_dto(record),
+        &request_id,
+        "余额已刷新",
+    )))
 }
 
 pub async fn list_balance_logs(

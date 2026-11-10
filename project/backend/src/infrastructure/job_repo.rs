@@ -465,7 +465,11 @@ impl JobRepo for SqlxJobRepo {
         facets.cities = {
             let mut v: Vec<FacetItem> = cities
                 .into_iter()
-                .map(|(name, count)| FacetItem { name: name.clone(), key: name, count })
+                .map(|(name, count)| FacetItem {
+                    name: name.clone(),
+                    key: name,
+                    count,
+                })
                 .collect();
             v.sort_by(|a, b| b.count.cmp(&a.count).then(a.name.cmp(&b.name)));
             v
@@ -473,7 +477,11 @@ impl JobRepo for SqlxJobRepo {
         facets.employment_types = {
             let mut v: Vec<FacetItem> = types
                 .into_iter()
-                .map(|(name, count)| FacetItem { name: name.clone(), key: name, count })
+                .map(|(name, count)| FacetItem {
+                    name: name.clone(),
+                    key: name,
+                    count,
+                })
                 .collect();
             v.sort_by(|a, b| b.count.cmp(&a.count).then(a.name.cmp(&b.name)));
             v

@@ -16,7 +16,7 @@ use uuid::Uuid;
 use crate::application::notification::NotificationService;
 use crate::domain::consultation::{
     ConsultationDetail, ConsultationMessage, ConsultationRepo, ConsultationSummary,
-    TeacherOption, MAX_MESSAGE_CHARS, MAX_MESSAGE_PAGE, MAX_SUBJECT_CHARS,
+    MAX_MESSAGE_CHARS, MAX_MESSAGE_PAGE, MAX_SUBJECT_CHARS, TeacherOption,
 };
 use crate::domain::notification::NotificationDraft;
 use crate::domain::ports::RepoError;
@@ -209,7 +209,14 @@ impl ConsultationService {
                 kind: "chat".to_string(),
                 title: title.to_string(),
                 content,
-                link: Some(if peer_is_teacher { "/teacher/chat" } else { "/consult" }.to_string()),
+                link: Some(
+                    if peer_is_teacher {
+                        "/teacher/chat"
+                    } else {
+                        "/consult"
+                    }
+                    .to_string(),
+                ),
             };
             // notify 内部「先落库再定向推送」，失败只记日志
             self.notification

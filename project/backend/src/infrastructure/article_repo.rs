@@ -5,7 +5,9 @@
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use crate::domain::article::{ArticleFilter, ArticleRecord, ArticleRepo, ArticleStats, ArticleInput};
+use crate::domain::article::{
+    ArticleFilter, ArticleInput, ArticleRecord, ArticleRepo, ArticleStats,
+};
 use crate::domain::ports::{RepoError, RepoResult};
 
 /// 文章仓储（sqlx 实现）。
@@ -281,11 +283,12 @@ impl ArticleRepo for SqlxArticleRepo {
         let pool = pool_or_unavailable(&self.pool)?;
         let mut tx = pool.begin().await.map_err(map_db_error)?;
         // 文章必须存在，避免给不存在的 id 写悬挂关联。
-        let exists: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM articles WHERE id = $1)")
-            .bind(id)
-            .fetch_one(&mut *tx)
-            .await
-            .map_err(map_db_error)?;
+        let exists: bool =
+            sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM articles WHERE id = $1)")
+                .bind(id)
+                .fetch_one(&mut *tx)
+                .await
+                .map_err(map_db_error)?;
         if !exists {
             return Err(RepoError::NotFound);
         }

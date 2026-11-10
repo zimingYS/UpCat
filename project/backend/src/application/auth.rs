@@ -272,7 +272,9 @@ impl AuthService {
                 id,
                 username: username.to_string(),
                 password_hash,
-                display_name: display_name.map(|s| s.trim().to_string()).filter(|s| !s.is_empty()),
+                display_name: display_name
+                    .map(|s| s.trim().to_string())
+                    .filter(|s| !s.is_empty()),
             })
             .await
             .map_err(map_repo_error)?;

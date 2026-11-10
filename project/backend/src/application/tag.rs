@@ -21,9 +21,17 @@ impl TagService {
     }
 
     /// 标签列表。非管理员只能看到启用中的标签。`kind` 为空时返回所有分类。
-    pub async fn list(&self, actor: &CurrentUser, include_disabled: bool, kind: Option<&str>) -> Result<Vec<Tag>, AppError> {
+    pub async fn list(
+        &self,
+        actor: &CurrentUser,
+        include_disabled: bool,
+        kind: Option<&str>,
+    ) -> Result<Vec<Tag>, AppError> {
         let include = include_disabled && actor.is_admin();
-        self.repo.list_tags(include, kind).await.map_err(map_repo_error)
+        self.repo
+            .list_tags(include, kind)
+            .await
+            .map_err(map_repo_error)
     }
 
     /// 管理员：新建标签。
@@ -34,7 +42,12 @@ impl TagService {
     }
 
     /// 管理员：更新标签。
-    pub async fn update(&self, actor: &CurrentUser, id: Uuid, cmd: UpsertTag) -> Result<(), AppError> {
+    pub async fn update(
+        &self,
+        actor: &CurrentUser,
+        id: Uuid,
+        cmd: UpsertTag,
+    ) -> Result<(), AppError> {
         require_admin(actor)?;
         let cmd = normalize(cmd)?;
         self.repo.update_tag(id, &cmd).await.map_err(map_repo_error)
@@ -127,7 +140,9 @@ fn normalize(cmd: UpsertTag) -> Result<UpsertTag, AppError> {
 
 fn map_repo_error(err: crate::domain::ports::RepoError) -> AppError {
     match err {
-        crate::domain::ports::RepoError::Unavailable => AppError::service_unavailable("数据库不可用"),
+        crate::domain::ports::RepoError::Unavailable => {
+            AppError::service_unavailable("数据库不可用")
+        }
         crate::domain::ports::RepoError::Conflict => AppError::validation("标签标识已存在"),
         crate::domain::ports::RepoError::NotFound => AppError::not_found("标签不存在"),
         crate::domain::ports::RepoError::Database(detail) => {

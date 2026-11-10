@@ -71,9 +71,34 @@ impl UserManageRepo for SqlxUserManageRepo {
         .await
         .map_err(map_db_error)?;
 
-        Ok(rows.into_iter().map(|(id, username, display_name, student_no, roles, school_id, school_name, status, created_at)| {
-            UserRecord { id, username, display_name, student_no, roles, school_id, school_name, status, created_at }
-        }).collect())
+        Ok(rows
+            .into_iter()
+            .map(
+                |(
+                    id,
+                    username,
+                    display_name,
+                    student_no,
+                    roles,
+                    school_id,
+                    school_name,
+                    status,
+                    created_at,
+                )| {
+                    UserRecord {
+                        id,
+                        username,
+                        display_name,
+                        student_no,
+                        roles,
+                        school_id,
+                        school_name,
+                        status,
+                        created_at,
+                    }
+                },
+            )
+            .collect())
     }
 
     async fn count(&self, filter: &UserListFilter) -> RepoResult<i64> {
@@ -112,7 +137,13 @@ impl UserManageRepo for SqlxUserManageRepo {
         .bind(primary_role)
         .fetch_one(&mut *tx)
         .await
-        .map_err(|e| if is_unique_violation(&e) { RepoError::Conflict } else { map_db_error(e) })?;
+        .map_err(|e| {
+            if is_unique_violation(&e) {
+                RepoError::Conflict
+            } else {
+                map_db_error(e)
+            }
+        })?;
 
         if let Some(student_no) = &cmd.student_no {
             sqlx::query(
@@ -223,20 +254,23 @@ impl UserManageRepo for SqlxUserManageRepo {
 
         // 学生名单 = users(role='student') LEFT JOIN 学生档案：
         // 未建档案的学生也要出现（学号/年级为空），否则会「名单里少人」。
-        let rows = sqlx::query_as::<_, (
-            Uuid,
-            String,
-            Option<String>,
-            Option<String>,
-            Option<String>,
-            Option<String>,
-            Option<String>,
-            Option<String>,
-            Option<f64>,
-            Option<String>,
-            String,
-            DateTime<Utc>,
-        )>(
+        let rows = sqlx::query_as::<
+            _,
+            (
+                Uuid,
+                String,
+                Option<String>,
+                Option<String>,
+                Option<String>,
+                Option<String>,
+                Option<String>,
+                Option<String>,
+                Option<f64>,
+                Option<String>,
+                String,
+                DateTime<Utc>,
+            ),
+        >(
             "SELECT u.id, u.username, u.display_name,
                     sp.student_no, sp.grade, sp.major, sp.college, sp.class_name,
                     sp.gpa::float8 AS gpa,
@@ -380,9 +414,31 @@ impl SqlxUserManageRepo {
         .fetch_optional(pool)
         .await
         .map_err(map_db_error)?;
-        row.map(|(id, username, display_name, student_no, roles, school_id, school_name, status, created_at)| {
-            UserRecord { id, username, display_name, student_no, roles, school_id, school_name, status, created_at }
-        })
+        row.map(
+            |(
+                id,
+                username,
+                display_name,
+                student_no,
+                roles,
+                school_id,
+                school_name,
+                status,
+                created_at,
+            )| {
+                UserRecord {
+                    id,
+                    username,
+                    display_name,
+                    student_no,
+                    roles,
+                    school_id,
+                    school_name,
+                    status,
+                    created_at,
+                }
+            },
+        )
         .ok_or(RepoError::NotFound)
     }
 }

@@ -4,7 +4,7 @@
 #
 # 用途：一条命令定位「AI 引擎尚未配置模型密钥（LLM_API_KEY）」。
 # 用法（任意目录）：
-#   bash deploy/scripts/doctor.sh
+#   bash project/deploy/scripts/doctor.sh
 #
 # 只读脚本：不修改 .env，不重建容器，不打印完整密钥。
 # ============================================================
@@ -102,14 +102,14 @@ elif ! docker info >/dev/null 2>&1; then
 else
     RENDER="$(cd "$DEPLOY_DIR" && docker compose -f "$COMPOSE_FILE" config 2>/dev/null)"
     if [ -z "$RENDER" ]; then
-        bad "docker compose config 渲染失败，请手动执行查看报错：cd deploy && docker compose config"
+        bad "docker compose config 渲染失败，请手动执行查看报错：cd project/deploy && docker compose config"
     else
         R_LLM="$(printf '%s\n' "$RENDER" | sed -n 's/^[[:space:]]*LLM_API_KEY:[[:space:]]*//p' | head -1 | tr -d '"' | tr -d '\r')"
         R_AI="$(printf '%s\n' "$RENDER"  | sed -n 's/^[[:space:]]*AI_API_KEY:[[:space:]]*//p'  | head -1 | tr -d '"' | tr -d '\r')"
         R_TOK="$(printf '%s\n' "$RENDER" | sed -n 's/^[[:space:]]*INTERNAL_TOKEN:[[:space:]]*//p' | head -1 | tr -d '"' | tr -d '\r')"
         if [ -n "$R_LLM" ]; then ok "LLM_API_KEY 已注入: $(mask "$R_LLM")"; else
             bad "Compose 渲染出的 LLM_API_KEY 为空"
-            [ -n "$LLM_KEY" ] && VERDICT=".env 里有 key，但 Compose 没读到——检查 .env 是否在 deploy/ 下、是否带 BOM、等号两侧是否有空格。"
+            [ -n "$LLM_KEY" ] && VERDICT=".env 里有 key，但 Compose 没读到——检查 .env 是否在 project/deploy/ 下、是否带 BOM、等号两侧是否有空格。"
         fi
         [ -n "$R_AI" ] && ok "AI_API_KEY 已注入: $(mask "$R_AI")" || warn "Compose 渲染出的 AI_API_KEY 为空"
         ok "INTERNAL_TOKEN = $(mask "$R_TOK")"
@@ -168,10 +168,10 @@ if [ -n "$VERDICT" ]; then
     say "  $VERDICT"
     say ""
     say "  修复："
-    say "    cd deploy && cp .env.example .env   # 已存在则跳过"
+    say "    cd project/deploy && cp .env.example .env   # 已存在则跳过"
     say "    # 编辑 .env，填 LLM_API_KEY=sk-...（顶格、无空格、无引号）"
     say "    docker compose up -d                # 必须 up -d，不能 restart"
-    say "    bash deploy/scripts/doctor.sh       # 复跑确认全 OK"
+    say "    bash project/deploy/scripts/doctor.sh       # 复跑确认全 OK"
 elif [ "$FAILS" -eq 0 ]; then
     say "  密钥链路正常（.env → compose → 容器）。若对话仍报错，把第 6 步日志或浏览器网络面板里的错误码发出来。"
 else

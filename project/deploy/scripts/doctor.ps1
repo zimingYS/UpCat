@@ -2,7 +2,7 @@
 # 升学猫 UpCat 部署自检（AI 密钥链路）—— Windows PowerShell 版
 #
 # 用法（任意目录）：
-#   powershell -ExecutionPolicy Bypass -File .\deploy\scripts\doctor.ps1
+#   powershell -ExecutionPolicy Bypass -File .\project\deploy\scripts\doctor.ps1
 #
 # 只读脚本：不修改 .env，不重建容器，不打印完整密钥。
 # ============================================================
@@ -111,14 +111,14 @@ if ($dockerOk) {
     Pop-Location
     $render = ($renderRaw | Out-String)
     if ([string]::IsNullOrWhiteSpace($render)) {
-        Bad "docker compose config 渲染失败，请手动执行：cd deploy; docker compose config"
+        Bad "docker compose config 渲染失败，请手动执行：cd project/deploy; docker compose config"
     } else {
         $rLlm = Rendered 'LLM_API_KEY' $render
         $rAi  = Rendered 'AI_API_KEY' $render
         $rTok = Rendered 'INTERNAL_TOKEN' $render
         if ($rLlm) { Ok "LLM_API_KEY 已注入: $(Mask $rLlm)" } else {
             Bad "Compose 渲染出的 LLM_API_KEY 为空"
-            if ($llmKey) { $script:verdict = '.env 里有 key，但 Compose 没读到——检查 .env 是否在 deploy/ 下、是否带 BOM、等号两侧是否有空格。' }
+            if ($llmKey) { $script:verdict = '.env 里有 key，但 Compose 没读到——检查 .env 是否在 project/deploy/ 下、是否带 BOM、等号两侧是否有空格。' }
         }
         if ($rAi) { Ok "AI_API_KEY 已注入: $(Mask $rAi)" } else { Warn "Compose 渲染出的 AI_API_KEY 为空" }
         Ok "INTERNAL_TOKEN = $(Mask $rTok)"
@@ -171,10 +171,10 @@ if ($script:verdict) {
     Say "  $($script:verdict)"
     Say ""
     Say "  修复："
-    Say "    cd deploy; copy .env.example .env    # 已存在则跳过"
+    Say "    cd project/deploy; copy .env.example .env    # 已存在则跳过"
     Say "    # 编辑 .env，填 LLM_API_KEY=sk-...（顶格、无空格、无引号）"
     Say "    docker compose up -d                 # 必须 up -d，不能 restart"
-    Say "    powershell -ExecutionPolicy Bypass -File .\deploy\scripts\doctor.ps1"
+    Say "    powershell -ExecutionPolicy Bypass -File .\project\deploy\scripts\doctor.ps1"
 } elseif ($script:fails -eq 0) {
     Say "  密钥链路正常（.env -> compose -> 容器）。若对话仍报错，把第 6 步日志或错误码发出来。"
 } else {

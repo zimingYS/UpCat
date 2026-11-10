@@ -181,17 +181,24 @@ impl ChatRepo for SqlxChatRepo {
         Ok(result.rows_affected())
     }
 
-    async fn list_feedback(&self, user_id: Uuid, limit: i64) -> RepoResult<Vec<ChatFeedbackRecord>> {
+    async fn list_feedback(
+        &self,
+        user_id: Uuid,
+        limit: i64,
+    ) -> RepoResult<Vec<ChatFeedbackRecord>> {
         let pool = pool_or_unavailable(&self.pool)?;
-        let rows = sqlx::query_as::<_, (
-            Uuid,
-            Uuid,
-            Option<String>,
-            String,
-            String,
-            Option<String>,
-            chrono::DateTime<chrono::Utc>,
-        )>(
+        let rows = sqlx::query_as::<
+            _,
+            (
+                Uuid,
+                Uuid,
+                Option<String>,
+                String,
+                String,
+                Option<String>,
+                chrono::DateTime<chrono::Utc>,
+            ),
+        >(
             "SELECT cf.message_id, m.session_id, s.title, cf.rating, cf.remark, \
                 LEFT(m.content, 120), cf.created_at \
              FROM chat_feedbacks cf \
@@ -219,11 +226,7 @@ impl ChatRepo for SqlxChatRepo {
             .collect())
     }
 
-    async fn messages(
-        &self,
-        session_id: Uuid,
-        limit: i64,
-    ) -> RepoResult<Vec<ChatMessageRecord>> {
+    async fn messages(&self, session_id: Uuid, limit: i64) -> RepoResult<Vec<ChatMessageRecord>> {
         let pool = pool_or_unavailable(&self.pool)?;
         let mut rows = sqlx::query_as::<_, MessageRow>(MESSAGES_SQL)
             .bind(session_id)
@@ -251,7 +254,12 @@ impl ChatRepo for SqlxChatRepo {
         Ok(row.into())
     }
 
-    async fn touch_session(&self, session_id: Uuid, title: Option<&str>, inc: i32) -> RepoResult<()> {
+    async fn touch_session(
+        &self,
+        session_id: Uuid,
+        title: Option<&str>,
+        inc: i32,
+    ) -> RepoResult<()> {
         let pool = pool_or_unavailable(&self.pool)?;
         let result = sqlx::query(TOUCH_SESSION_SQL)
             .bind(session_id)

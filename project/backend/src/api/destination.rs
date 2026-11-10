@@ -6,8 +6,8 @@
 //! - `GET  /teacher/destinations`  教师端列表 + 分布汇总
 //! - `POST /teacher/destinations/{student_id}/review` 教师确认/退回
 
-use axum::extract::{Extension, Path, State};
 use axum::Json;
+use axum::extract::{Extension, Path, State};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 

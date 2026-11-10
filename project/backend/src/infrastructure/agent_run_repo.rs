@@ -8,7 +8,9 @@ use serde_json::Value;
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use crate::domain::agent_run::{AgentRunFilter, AgentRunRecord, AgentRunRepo, AgentRunStats, CountItem};
+use crate::domain::agent_run::{
+    AgentRunFilter, AgentRunRecord, AgentRunRepo, AgentRunStats, CountItem,
+};
 use crate::domain::ports::{RepoError, RepoResult};
 
 /// 运行记录仓储（sqlx 实现）。

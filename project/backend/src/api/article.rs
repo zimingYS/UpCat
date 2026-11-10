@@ -10,9 +10,9 @@
 //! - `POST   /admin/articles/{id}/publish` 发布
 //! - `POST   /admin/articles/{id}/offline` 下架
 
+use axum::Json;
 use axum::extract::{Extension, Path, Query, State};
 use axum::http::StatusCode;
-use axum::Json;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -186,7 +186,11 @@ pub async fn get_article(
         .get(&context.user, id)
         .await
         .map_err(|e| e.into_api(request_id.clone()))?;
-    Ok(Json(ApiResponse::ok(to_dto(record), &request_id, "请求成功")))
+    Ok(Json(ApiResponse::ok(
+        to_dto(record),
+        &request_id,
+        "请求成功",
+    )))
 }
 
 pub async fn create_article(
@@ -209,7 +213,11 @@ pub async fn create_article(
         .map_err(|e| e.into_api(request_id.clone()))?;
     Ok((
         StatusCode::CREATED,
-        Json(ApiResponse::created(to_dto(record), &request_id, "创建成功")),
+        Json(ApiResponse::created(
+            to_dto(record),
+            &request_id,
+            "创建成功",
+        )),
     ))
 }
 
@@ -230,7 +238,11 @@ pub async fn update_article(
         .get(&context.user, id)
         .await
         .map_err(|e| e.into_api(request_id.clone()))?;
-    Ok(Json(ApiResponse::ok(to_dto(record), &request_id, "更新成功")))
+    Ok(Json(ApiResponse::ok(
+        to_dto(record),
+        &request_id,
+        "更新成功",
+    )))
 }
 
 pub async fn publish_article(

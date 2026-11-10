@@ -44,8 +44,8 @@ uvicorn app.main:app --host 0.0.0.0 --port 8000
 容器方式（推荐，与生产一致）：
 
 ```bash
-docker build -f deploy/Dockerfile.ai -t campuslife-ai:0.1.0 project/ai-service
-docker compose -f deploy/compose.yaml up -d ai
+docker build -f project/deploy/Dockerfile.ai -t campuslife-ai:0.1.0 project/ai-service
+docker compose -f project/deploy/compose.yaml up -d ai
 ```
 
 ## 测试

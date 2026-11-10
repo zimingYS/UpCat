@@ -8,7 +8,7 @@ use std::sync::Arc;
 use uuid::Uuid;
 
 use crate::domain::article::{
-    ArticleFilter, ArticleInput, ArticleRecord, ArticleRepo, ArticleStats, ARTICLE_STATUSES,
+    ARTICLE_STATUSES, ArticleFilter, ArticleInput, ArticleRecord, ArticleRepo, ArticleStats,
     MIN_CONTENT_CHARS,
 };
 use crate::domain::ports::RepoError;
@@ -103,7 +103,9 @@ impl ArticleService {
     ) -> Result<(), AppError> {
         require_admin_or_teacher(actor)?;
         if !ARTICLE_STATUSES.contains(&status) {
-            return Err(AppError::validation("文章状态只允许 draft / published / offline"));
+            return Err(AppError::validation(
+                "文章状态只允许 draft / published / offline",
+            ));
         }
         let record = self
             .repo
@@ -122,7 +124,10 @@ impl ArticleService {
             };
             ensure_publishable(&input)?;
         }
-        self.repo.change_status(id, status).await.map_err(map_repo_error)
+        self.repo
+            .change_status(id, status)
+            .await
+            .map_err(map_repo_error)
     }
 
     pub async fn delete(&self, actor: &CurrentUser, id: Uuid) -> Result<(), AppError> {

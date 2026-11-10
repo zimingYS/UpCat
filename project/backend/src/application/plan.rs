@@ -3,10 +3,12 @@
 use std::sync::Arc;
 
 use chrono::NaiveDate;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use uuid::Uuid;
 
-use crate::domain::plan::{NewTarget, PlanCheckin, PlanRepo, StudyPlan, StudyTarget, TARGET_KINDS, TARGET_STATUSES};
+use crate::domain::plan::{
+    NewTarget, PlanCheckin, PlanRepo, StudyPlan, StudyTarget, TARGET_KINDS, TARGET_STATUSES,
+};
 use crate::error::AppError;
 use crate::infrastructure::ai_service::AiServiceClient;
 
@@ -49,9 +51,9 @@ impl PlanService {
         };
         match self.repo.create_target(student_id, &input).await {
             Ok(target) => Ok(target),
-            Err(crate::domain::ports::RepoError::Conflict) => {
-                Err(AppError::business_rule_violation("已存在相同的目标，请直接更新它"))
-            }
+            Err(crate::domain::ports::RepoError::Conflict) => Err(
+                AppError::business_rule_violation("已存在相同的目标，请直接更新它"),
+            ),
             Err(err) => Err(map_repo(err)),
         }
     }
@@ -81,7 +83,10 @@ impl PlanService {
     }
 
     pub async fn delete_target(&self, student_id: Uuid, id: Uuid) -> Result<(), AppError> {
-        self.repo.delete_target(student_id, id).await.map_err(map_repo)
+        self.repo
+            .delete_target(student_id, id)
+            .await
+            .map_err(map_repo)
     }
 
     /// 当前规划 + 最近打卡（一次拉齐，供 `/plan/current`）。
@@ -158,10 +163,7 @@ impl PlanService {
             .and_then(Value::as_str)
             .map(str::to_string)
             .unwrap_or_else(|| "升学备考规划".to_string());
-        let content = data
-            .get("content")
-            .cloned()
-            .unwrap_or_else(|| data.clone());
+        let content = data.get("content").cloned().unwrap_or_else(|| data.clone());
         self.repo
             .save_plan(student_id, target_id, &title, &content, "ai")
             .await
@@ -201,12 +203,18 @@ impl PlanService {
             .await
             .map_err(map_repo)?;
         self.repo
-            .upsert_checkin(student_id, plan.id, log_date, task_key, minutes, mock_score, note)
+            .upsert_checkin(
+                student_id, plan.id, log_date, task_key, minutes, mock_score, note,
+            )
             .await
             .map_err(map_repo)
     }
 
-    pub async fn checkins(&self, student_id: Uuid, days: i32) -> Result<Vec<PlanCheckin>, AppError> {
+    pub async fn checkins(
+        &self,
+        student_id: Uuid,
+        days: i32,
+    ) -> Result<Vec<PlanCheckin>, AppError> {
         self.repo
             .list_checkins(student_id, days.clamp(1, 120))
             .await
@@ -225,7 +233,9 @@ pub struct StudentBrief {
 
 fn map_repo(err: crate::domain::ports::RepoError) -> AppError {
     match err {
-        crate::domain::ports::RepoError::Unavailable => AppError::service_unavailable("数据库不可用"),
+        crate::domain::ports::RepoError::Unavailable => {
+            AppError::service_unavailable("数据库不可用")
+        }
         crate::domain::ports::RepoError::Conflict => {
             AppError::business_rule_violation("记录冲突，请刷新后重试")
         }

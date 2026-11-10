@@ -159,21 +159,13 @@ mod tests {
 
     #[test]
     fn admin_covers_all_scopes() {
-        let admin = user(
-            vec![assignment(Role::Admin, "global", None)],
-            None,
-            None,
-        );
+        let admin = user(vec![assignment(Role::Admin, "global", None)], None, None);
         assert!(admin.can_manage_scope(Some(Uuid::new_v4()), Some(Uuid::new_v4())));
     }
 
     #[test]
     fn teacher_cannot_manage_scope() {
-        let teacher = user(
-            vec![assignment(Role::Teacher, "global", None)],
-            None,
-            None,
-        );
+        let teacher = user(vec![assignment(Role::Teacher, "global", None)], None, None);
         assert!(!teacher.can_manage_scope(Some(Uuid::new_v4()), None));
     }
 

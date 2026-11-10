@@ -18,7 +18,11 @@ pub async fn admin_overview(
     Extension(request_id): Extension<RequestId>,
     context: AuthContext,
 ) -> Result<Json<ApiResponse<AdminOverview>>, ApiError> {
-    if let Some(cached) = state.cache.get_json::<AdminOverview>(KEY_ADMIN_OVERVIEW).await {
+    if let Some(cached) = state
+        .cache
+        .get_json::<AdminOverview>(KEY_ADMIN_OVERVIEW)
+        .await
+    {
         return Ok(Json(ApiResponse::ok(cached, &request_id, "请求成功")));
     }
 

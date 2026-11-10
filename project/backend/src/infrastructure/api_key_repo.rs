@@ -86,7 +86,6 @@ impl From<BalanceLogRow> for BalanceLogRecord {
     }
 }
 
-
 const LIST_SQL: &str = "SELECT id, provider, masked_key, status, balance, remark, \
      created_at, updated_at FROM api_keys ORDER BY created_at";
 
@@ -137,13 +136,13 @@ impl ApiKeyRepo for SqlxApiKeyRepo {
              VALUES ($1, $2, $3, 'active', 0, $4) \
              RETURNING id, provider, masked_key, status, balance, remark, created_at, updated_at",
         )
-            .bind(&cmd.provider)
-            .bind(&masked)
-            .bind(&cmd.full_key)
-            .bind(cmd.remark.as_deref())
-            .fetch_one(pool)
-            .await
-            .map_err(map_db_error)?;
+        .bind(&cmd.provider)
+        .bind(&masked)
+        .bind(&cmd.full_key)
+        .bind(cmd.remark.as_deref())
+        .fetch_one(pool)
+        .await
+        .map_err(map_db_error)?;
         Ok(ApiKeyRecord::from(row))
     }
 

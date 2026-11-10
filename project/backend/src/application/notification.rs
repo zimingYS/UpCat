@@ -9,7 +9,7 @@
 
 use std::sync::Arc;
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use uuid::Uuid;
 
 use crate::domain::notification::{
@@ -114,7 +114,11 @@ impl NotificationService {
         actor: &CurrentUser,
         spec: BroadcastSpec,
     ) -> Result<i64, AppError> {
-        if !actor.roles.iter().any(|r| r.role == crate::domain::user::Role::Admin) {
+        if !actor
+            .roles
+            .iter()
+            .any(|r| r.role == crate::domain::user::Role::Admin)
+        {
             return Err(AppError::forbidden("仅管理员可发送全员通知"));
         }
         if spec.title.trim().is_empty() {

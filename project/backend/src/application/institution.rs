@@ -54,7 +54,10 @@ impl InstitutionService {
         _actor: &CurrentUser,
         major_id: Uuid,
     ) -> Result<Vec<AdmissionRecord>, AppError> {
-        self.repo.list_admissions(major_id).await.map_err(map_repo_error)
+        self.repo
+            .list_admissions(major_id)
+            .await
+            .map_err(map_repo_error)
     }
 
     /// 管理员：新建院校。
@@ -64,7 +67,10 @@ impl InstitutionService {
         cmd: UpsertInstitution,
     ) -> Result<Uuid, AppError> {
         require_admin(actor)?;
-        self.repo.create_institution(&cmd).await.map_err(map_repo_error)
+        self.repo
+            .create_institution(&cmd)
+            .await
+            .map_err(map_repo_error)
     }
 
     /// 管理员：更新院校。
@@ -75,13 +81,19 @@ impl InstitutionService {
         cmd: UpsertInstitution,
     ) -> Result<(), AppError> {
         require_admin(actor)?;
-        self.repo.update_institution(id, &cmd).await.map_err(map_repo_error)
+        self.repo
+            .update_institution(id, &cmd)
+            .await
+            .map_err(map_repo_error)
     }
 
     /// 管理员：删除院校。
     pub async fn delete_institution(&self, actor: &CurrentUser, id: Uuid) -> Result<(), AppError> {
         require_admin(actor)?;
-        self.repo.delete_institution(id).await.map_err(map_repo_error)
+        self.repo
+            .delete_institution(id)
+            .await
+            .map_err(map_repo_error)
     }
 
     /// 管理员：新建专业。
@@ -119,7 +131,10 @@ impl InstitutionService {
         &self,
         actor: &CurrentUser,
     ) -> Result<Vec<InstitutionSummary>, AppError> {
-        self.repo.list_favorites(actor.user_id).await.map_err(map_repo_error)
+        self.repo
+            .list_favorites(actor.user_id)
+            .await
+            .map_err(map_repo_error)
     }
 
     /// 专业摘要透出（供 dashboard 等复用）。

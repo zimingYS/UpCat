@@ -7,8 +7,8 @@
 //! - `DELETE /admin/tags/{id}`              管理员删除
 //! - `PUT /admin/institutions/{id}/tags`    管理员覆盖式绑定院校标签
 
-use axum::extract::{Extension, Path, Query, State};
 use axum::Json;
+use axum::extract::{Extension, Path, Query, State};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 

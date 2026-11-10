@@ -117,7 +117,7 @@ async fn logout_without_token_returns_401() {
 }
 
 #[tokio::test]
-async fn patch_me_is_not_implemented_returns_404() {
+async fn patch_me_without_token_returns_401() {
     let base = spawn_server().await;
     let response = reqwest::Client::new()
         .patch(format!("{base}/me"))
@@ -125,10 +125,11 @@ async fn patch_me_is_not_implemented_returns_404() {
         .await
         .expect("request patch me");
 
-    assert_eq!(response.status(), 404);
+    // v1.1 已实现 PATCH /me（auth::me_patch）；未带凭证先命中鉴权，返回 401。
+    assert_eq!(response.status(), 401);
     let body: serde_json::Value = response.json().await.expect("json body");
-    assert_eq!(body["code"], 404);
-    assert_eq!(body["error_code"], "NOT_FOUND");
+    assert_eq!(body["code"], 401);
+    assert_eq!(body["error_code"], "UNAUTHORIZED");
 }
 
 #[tokio::test]

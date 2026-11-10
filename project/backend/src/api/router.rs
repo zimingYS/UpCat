@@ -13,7 +13,7 @@ use tower_http::trace::TraceLayer;
 use crate::api::auth_middleware::auth_guard;
 use crate::api::middleware::request_id;
 use crate::api::{
-    article, api_key, assistant, auth, consultation, dashboard, destination, health, institution,
+    api_key, article, assistant, auth, consultation, dashboard, destination, health, institution,
     internal, job, knowledge, monitor, notification, ops, plan, realtime, report, resume, school,
     stats, tag, user_manage,
 };
@@ -29,7 +29,10 @@ pub fn build_router(state: AppState) -> Router {
         .route("/me", get(auth::me).patch(auth::me_patch))
         .route("/me/password", post(auth::me_password))
         .route("/me/feedbacks", get(assistant::my_feedbacks))
-        .route("/me/resumes", get(resume::list_my_resumes).post(resume::create_my_resume))
+        .route(
+            "/me/resumes",
+            get(resume::list_my_resumes).post(resume::create_my_resume),
+        )
         .route("/me/resumes/upload", post(resume::upload_my_resume))
         .route(
             "/me/resumes/{id}",
@@ -38,12 +41,18 @@ pub fn build_router(state: AppState) -> Router {
                 .delete(resume::delete_my_resume),
         )
         .route("/me/resumes/{id}/submit", post(resume::submit_my_resume))
-        .route("/me/resumes/{id}/primary", post(resume::set_primary_my_resume))
+        .route(
+            "/me/resumes/{id}/primary",
+            post(resume::set_primary_my_resume),
+        )
         .route(
             "/me/destination",
             get(destination::my_destination).put(destination::upsert_destination),
         )
-        .route("/plan/targets", get(plan::list_targets).post(plan::create_target))
+        .route(
+            "/plan/targets",
+            get(plan::list_targets).post(plan::create_target),
+        )
         .route(
             "/plan/targets/{id}",
             patch(plan::update_target).delete(plan::delete_target),
@@ -207,8 +216,14 @@ fn content_routes(state: AppState) -> Router<AppState> {
                 .put(article::update_article)
                 .delete(article::delete_article),
         )
-        .route("/admin/articles/{id}/publish", post(article::publish_article))
-        .route("/admin/articles/{id}/offline", post(article::offline_article))
+        .route(
+            "/admin/articles/{id}/publish",
+            post(article::publish_article),
+        )
+        .route(
+            "/admin/articles/{id}/offline",
+            post(article::offline_article),
+        )
         .route("/admin/resumes", get(resume::list_resumes))
         .route("/admin/resumes/stats", get(resume::resume_stats))
         .route("/admin/resumes/{id}", get(resume::get_resume))
@@ -226,8 +241,14 @@ fn content_routes(state: AppState) -> Router<AppState> {
                 .put(article::update_article)
                 .delete(article::delete_article),
         )
-        .route("/teacher/articles/{id}/publish", post(article::publish_article))
-        .route("/teacher/articles/{id}/offline", post(article::offline_article))
+        .route(
+            "/teacher/articles/{id}/publish",
+            post(article::publish_article),
+        )
+        .route(
+            "/teacher/articles/{id}/offline",
+            post(article::offline_article),
+        )
         .route("/teacher/resumes", get(resume::list_resumes))
         .route("/teacher/resumes/stats", get(resume::resume_stats))
         .route("/teacher/resumes/{id}", get(resume::get_resume))
@@ -304,12 +325,18 @@ fn api_key_routes(state: AppState) -> Router<AppState> {
             "/admin/api-keys",
             get(api_key::list_api_keys).post(api_key::create_api_key),
         )
-        .route("/admin/api-keys/balance-logs", get(api_key::list_balance_logs))
+        .route(
+            "/admin/api-keys/balance-logs",
+            get(api_key::list_balance_logs),
+        )
         .route(
             "/admin/api-keys/{id}",
             axum::routing::patch(api_key::update_api_key).delete(api_key::delete_api_key),
         )
-        .route("/admin/api-keys/{id}/refresh", post(api_key::refresh_api_key))
+        .route(
+            "/admin/api-keys/{id}/refresh",
+            post(api_key::refresh_api_key),
+        )
         .route_layer(axum::middleware::from_fn_with_state(
             state.clone(),
             auth_guard,
@@ -429,14 +456,8 @@ fn chat_routes(state: AppState) -> Router<AppState> {
 #[allow(clippy::needless_pass_by_value)]
 fn institution_routes(state: AppState) -> Router<AppState> {
     Router::new()
-        .route(
-            "/institutions",
-            get(institution::list_institutions),
-        )
-        .route(
-            "/institutions/{id}",
-            get(institution::get_institution),
-        )
+        .route("/institutions", get(institution::list_institutions))
+        .route("/institutions/{id}", get(institution::get_institution))
         .route(
             "/institutions/{id}/favorite",
             post(institution::toggle_favorite),
@@ -446,10 +467,7 @@ fn institution_routes(state: AppState) -> Router<AppState> {
             get(institution::list_major_admissions),
         )
         .route("/me/study-targets", get(institution::list_favorites))
-        .route(
-            "/admin/institutions",
-            post(institution::create_institution),
-        )
+        .route("/admin/institutions", post(institution::create_institution))
         .route(
             "/admin/institutions/{id}",
             axum::routing::put(institution::update_institution)
@@ -459,10 +477,7 @@ fn institution_routes(state: AppState) -> Router<AppState> {
             "/admin/institutions/{id}/majors",
             post(institution::create_major),
         )
-        .route(
-            "/admin/majors/{id}",
-            delete(institution::delete_major),
-        )
+        .route("/admin/majors/{id}", delete(institution::delete_major))
         .route_layer(axum::middleware::from_fn_with_state(
             state.clone(),
             auth_guard,

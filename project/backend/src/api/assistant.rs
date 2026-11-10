@@ -20,9 +20,9 @@ use uuid::Uuid;
 use crate::api::auth_middleware::AuthContext;
 use crate::config::AppConfig;
 use crate::domain::chat::{ChatMessageRecord, ChatSessionRecord};
+use crate::domain::institution::InstitutionFilter;
 use crate::error::{ApiError, ApiResponse, RequestId};
 use crate::infrastructure::ai_service::TurnFrame;
-use crate::domain::institution::InstitutionFilter;
 use crate::state::AppState;
 
 // ---------- DTO ----------
@@ -395,7 +395,17 @@ pub async fn chat_stream(
     let schools_payload: Option<Value> = {
         let q = question.as_str();
         const KW: &[&str] = &[
-            "院校", "大学", "学校", "211", "985", "双一流", "冲", "稳", "保", "择校", "考研",
+            "院校",
+            "大学",
+            "学校",
+            "211",
+            "985",
+            "双一流",
+            "冲",
+            "稳",
+            "保",
+            "择校",
+            "考研",
         ];
         if !KW.iter().any(|kw| q.contains(kw)) {
             None
@@ -467,9 +477,7 @@ pub async fn chat_stream(
                         }
                         json!({ "chunk": text }).to_string()
                     }
-                    TurnFrame::Trace { kind, payload } => {
-                        json!({ kind: payload }).to_string()
-                    }
+                    TurnFrame::Trace { kind, payload } => json!({ kind: payload }).to_string(),
                 };
                 if sse_tx.send(Ok(Event::default().data(body))).await.is_err() {
                     break;
@@ -524,7 +532,11 @@ pub async fn chat_stream(
             .record_run(
                 session_id,
                 user_id,
-                if outcome.intent.is_empty() { None } else { Some(outcome.intent.as_str()) },
+                if outcome.intent.is_empty() {
+                    None
+                } else {
+                    Some(outcome.intent.as_str())
+                },
                 outcome.node_stats.clone(),
                 outcome.total_tokens,
                 total_ms,
@@ -535,11 +547,11 @@ pub async fn chat_stream(
             tracing::warn!(error = ?err, "failed to record agent run");
         }
 
-        let sources = saved
+        let sources = saved.as_ref().map(sources_of).unwrap_or_default();
+        let message_id = saved
             .as_ref()
-            .map(sources_of)
-            .unwrap_or_default();
-        let message_id = saved.as_ref().map(|item| item.id).unwrap_or_else(Uuid::new_v4);
+            .map(|item| item.id)
+            .unwrap_or_else(Uuid::new_v4);
         let created_at = saved
             .as_ref()
             .map(|item| item.created_at)

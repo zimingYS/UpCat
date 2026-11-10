@@ -13,8 +13,8 @@ use std::sync::Arc;
 use uuid::Uuid;
 
 use crate::domain::job::{
-    is_valid_status, JobFacets, JobFilter, JobInput, JobRecord, JobRepo, JobStats, STATUS_DRAFT,
-    STATUS_PUBLISHED,
+    JobFacets, JobFilter, JobInput, JobRecord, JobRepo, JobStats, STATUS_DRAFT, STATUS_PUBLISHED,
+    is_valid_status,
 };
 use crate::domain::ports::{PageResult, RepoError, StateOutcome};
 use crate::domain::user::CurrentUser;
@@ -123,12 +123,17 @@ impl JobService {
     ) -> Result<(), AppError> {
         self.load_owned(actor, id).await?;
         let input = normalize(input)?;
-        match self.repo.update_job(id, &input).await.map_err(map_repo_error)? {
+        match self
+            .repo
+            .update_job(id, &input)
+            .await
+            .map_err(map_repo_error)?
+        {
             StateOutcome::Applied | StateOutcome::AlreadyInState => Ok(()),
             StateOutcome::NotFound => Err(AppError::not_found("职位不存在")),
-            StateOutcome::Conflict => {
-                Err(AppError::business_rule_violation("职位状态已变化，请刷新后重试"))
-            }
+            StateOutcome::Conflict => Err(AppError::business_rule_violation(
+                "职位状态已变化，请刷新后重试",
+            )),
         }
     }
 
@@ -151,9 +156,9 @@ impl JobService {
         {
             StateOutcome::Applied | StateOutcome::AlreadyInState => Ok(()),
             StateOutcome::NotFound => Err(AppError::not_found("职位不存在")),
-            StateOutcome::Conflict => {
-                Err(AppError::business_rule_violation("职位状态已变化，请刷新后重试"))
-            }
+            StateOutcome::Conflict => Err(AppError::business_rule_violation(
+                "职位状态已变化，请刷新后重试",
+            )),
         }
     }
 
@@ -189,11 +194,7 @@ impl JobService {
     }
 
     /// 读取职位并校验归属：教师不能操作他人发布的职位。
-    async fn load_owned(
-        &self,
-        actor: &CurrentUser,
-        id: Uuid,
-    ) -> Result<JobRecord, AppError> {
+    async fn load_owned(&self, actor: &CurrentUser, id: Uuid) -> Result<JobRecord, AppError> {
         let scope = manage_scope(actor)?;
         let job = self
             .repo
@@ -393,7 +394,10 @@ mod tests {
     #[test]
     fn admin_scope_covers_all_publishers() {
         let id = Uuid::new_v4();
-        assert!(matches!(manage_scope(&actor("admin", id)), Ok(ManageScope::All)));
+        assert!(matches!(
+            manage_scope(&actor("admin", id)),
+            Ok(ManageScope::All)
+        ));
     }
 
     #[test]

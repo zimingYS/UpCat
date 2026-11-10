@@ -13,7 +13,7 @@ export const getToken = (): string => {
         return parseAppUser.token;
       }
     }
-  } catch (e) {
+  } catch {
     // ignore
   }
   return "";

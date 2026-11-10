@@ -9,7 +9,9 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::domain::ports::{RepoError, RepoResult};
-use crate::domain::resume::{ResumeFilter, ResumeRecord, ResumeRepo, ResumeStats, ReviewEntry, ReviewVerdict};
+use crate::domain::resume::{
+    ResumeFilter, ResumeRecord, ResumeRepo, ResumeStats, ReviewEntry, ReviewVerdict,
+};
 
 /// 简历仓储（sqlx 实现）。
 #[derive(Clone)]
@@ -318,13 +320,15 @@ impl ResumeRepo for SqlxResumeRepo {
         .map_err(map_db_error)?;
         Ok(rows
             .into_iter()
-            .map(|(round, verdict, comment, reviewer_name, created_at)| ReviewEntry {
-                round,
-                verdict,
-                comment,
-                reviewer_name,
-                created_at,
-            })
+            .map(
+                |(round, verdict, comment, reviewer_name, created_at)| ReviewEntry {
+                    round,
+                    verdict,
+                    comment,
+                    reviewer_name,
+                    created_at,
+                },
+            )
             .collect())
     }
 
@@ -338,11 +342,7 @@ impl ResumeRepo for SqlxResumeRepo {
         Ok(rows.into_iter().map(ResumeRecord::from).collect())
     }
 
-    async fn find_owned(
-        &self,
-        id: Uuid,
-        student_id: Uuid,
-    ) -> RepoResult<Option<ResumeRecord>> {
+    async fn find_owned(&self, id: Uuid, student_id: Uuid) -> RepoResult<Option<ResumeRecord>> {
         let pool = pool_or_unavailable(&self.pool)?;
         let row = sqlx::query_as::<_, ResumeRow>(FIND_OWNED_SQL)
             .bind(id)

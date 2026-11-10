@@ -5,7 +5,6 @@ import useUserStore from '@/stores/modules/user.ts'
 import { LOGIN_URL, HOME_URL, REGISTER_URL, ROUTER_WHITE_LIST } from '@/config/index.ts'
 
 
-const blankPage = () => import('@/views/blank/index.vue')
 
 /**
  * 各角色默认落地页：教师 / 管理员各自回本端，避免被送回学生端页面。

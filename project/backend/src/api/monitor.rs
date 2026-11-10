@@ -7,8 +7,8 @@
 //!
 //! AI 引擎未接入时 `total` 为 0，属于真实状态；前端据此展示引导式空态。
 
-use axum::extract::{Extension, Path, Query, State};
 use axum::Json;
+use axum::extract::{Extension, Path, Query, State};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -157,7 +157,10 @@ pub async fn agent_run_stats(
             intents: stats
                 .intents
                 .into_iter()
-                .map(|i| IntentCountDto { name: i.name, count: i.count })
+                .map(|i| IntentCountDto {
+                    name: i.name,
+                    count: i.count,
+                })
                 .collect(),
             engine_configured: state.config.ai_configured(),
         },

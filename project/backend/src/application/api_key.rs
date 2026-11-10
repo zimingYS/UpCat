@@ -8,7 +8,7 @@ use uuid::Uuid;
 
 use crate::config::AppConfig;
 use crate::domain::api_key::{
-    ApiKeyPatch, ApiKeyRecord, ApiKeyRepo, BalanceLogRecord, NewApiKey, API_KEY_STATUSES,
+    API_KEY_STATUSES, ApiKeyPatch, ApiKeyRecord, ApiKeyRepo, BalanceLogRecord, NewApiKey,
 };
 use crate::domain::ports::RepoError;
 use crate::domain::user::CurrentUser;
@@ -92,10 +92,7 @@ impl ApiKeyService {
             status: patch.status.filter(|s| !s.is_empty()),
             remark: patch.remark.map(|r| r.trim().to_string()),
         };
-        self.repo
-            .update(id, &patch)
-            .await
-            .map_err(map_repo_error)
+        self.repo.update(id, &patch).await.map_err(map_repo_error)
     }
 
     pub async fn delete(&self, actor: &CurrentUser, id: Uuid) -> Result<(), AppError> {

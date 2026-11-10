@@ -1,7 +1,7 @@
 //! 学校列表 HTTP handler（只读，已登录可访问）。
 
-use axum::extract::State;
 use axum::Json;
+use axum::extract::State;
 use serde::Serialize;
 use uuid::Uuid;
 
@@ -27,11 +27,10 @@ pub async fn list_schools(
     Extension(request_id): Extension<RequestId>,
     _context: AuthContext,
 ) -> Result<Json<ApiResponse<SchoolListDto>>, ApiError> {
-    let schools = state
-        .schools
-        .list_all()
-        .await
-        .map_err(|e| crate::domain::user_manage::map_repo_error(e).into_api(request_id.clone()))?;
+    let schools =
+        state.schools.list_all().await.map_err(|e| {
+            crate::domain::user_manage::map_repo_error(e).into_api(request_id.clone())
+        })?;
     Ok(Json(ApiResponse::ok(
         SchoolListDto {
             items: schools

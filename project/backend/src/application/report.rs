@@ -33,7 +33,11 @@ impl ReportService {
         stats: Arc<dyn StatsRepo>,
         resumes: Arc<dyn ResumeRepo>,
     ) -> Self {
-        Self { reports, stats, resumes }
+        Self {
+            reports,
+            stats,
+            resumes,
+        }
     }
 
     pub async fn list(
@@ -211,7 +215,10 @@ fn render(draft: &ReportDraft, metrics: &serde_json::Value) -> (String, String) 
             body.push_str("| 指标 | 数值 |\n| --- | --- |\n");
             body.push_str(&format!("| 职位总量 | {} |\n", overview.jobs.total));
             body.push_str(&format!("| 在招职位 | {} |\n", overview.jobs.published));
-            body.push_str(&format!("| 草稿 / 已下架 | {} / {} |\n\n", overview.jobs.draft, overview.jobs.closed));
+            body.push_str(&format!(
+                "| 草稿 / 已下架 | {} / {} |\n\n",
+                overview.jobs.draft, overview.jobs.closed
+            ));
 
             body.push_str("## 二、类目分布\n\n");
             if overview.job_categories.is_empty() {
@@ -241,14 +248,23 @@ fn render(draft: &ReportDraft, metrics: &serde_json::Value) -> (String, String) 
             body.push_str("| 指标 | 数值 |\n| --- | --- |\n");
             body.push_str(&format!(
                 "| 注册账号 | {}（学生 {} / 教师 {} / 管理员 {}）|\n",
-                overview.users.total, overview.users.students, overview.users.teachers, overview.users.admins
+                overview.users.total,
+                overview.users.students,
+                overview.users.teachers,
+                overview.users.admins
             ));
             body.push_str(&format!(
                 "| 在招职位 | {}（已发布 {} / 草稿 {} / 已下架 {}）|\n",
-                overview.jobs.total, overview.jobs.published, overview.jobs.draft, overview.jobs.closed
+                overview.jobs.total,
+                overview.jobs.published,
+                overview.jobs.draft,
+                overview.jobs.closed
             ));
             body.push_str(&format!("| 简历总量 | {resume_total} |\n"));
-            body.push_str(&format!("| 投递总量 | {} |\n\n", overview.applications.total));
+            body.push_str(&format!(
+                "| 投递总量 | {} |\n\n",
+                overview.applications.total
+            ));
 
             body.push_str("## 二、转化链路\n\n");
             body.push_str("| 环节 | 数量 | 相对上一环节 |\n| --- | --- | --- |\n");
@@ -261,7 +277,10 @@ fn render(draft: &ReportDraft, metrics: &serde_json::Value) -> (String, String) 
             body.push_str(&format!(
                 "| 面试 | {} | {} |\n",
                 overview.applications.interview,
-                ratio(overview.applications.interview, overview.applications.screening)
+                ratio(
+                    overview.applications.interview,
+                    overview.applications.screening
+                )
             ));
             body.push_str(&format!(
                 "| Offer | {} | {} |\n\n",
@@ -272,7 +291,9 @@ fn render(draft: &ReportDraft, metrics: &serde_json::Value) -> (String, String) 
             body.push_str("## 三、结论与建议\n\n");
             if overview.applications.total == 0 {
                 body.push_str("- 投递链路尚无数据：职位已有供给，但学生无法完成投递，当前瓶颈在投递入口而不在岗位数量。\n");
-                body.push_str("- 建议优先打通「简历 → 投递 → 状态流转」闭环，再评估就业质量指标。\n");
+                body.push_str(
+                    "- 建议优先打通「简历 → 投递 → 状态流转」闭环，再评估就业质量指标。\n",
+                );
             } else {
                 body.push_str(&format!(
                     "- 投递转化：{} 次投递产生 {} 个 Offer。\n",

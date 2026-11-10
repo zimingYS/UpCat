@@ -84,7 +84,8 @@ pub struct ChatFeedbackRecord {
 #[async_trait::async_trait]
 pub trait ChatRepo: Send + Sync {
     /// 当前用户的反馈列表（含会话标题与消息摘要）。
-    async fn list_feedback(&self, user_id: Uuid, limit: i64) -> RepoResult<Vec<ChatFeedbackRecord>>;
+    async fn list_feedback(&self, user_id: Uuid, limit: i64)
+    -> RepoResult<Vec<ChatFeedbackRecord>>;
     async fn list_sessions(&self, user_id: Uuid) -> RepoResult<Vec<ChatSessionRecord>>;
     async fn create_session(&self, user_id: Uuid, title: &str) -> RepoResult<ChatSessionRecord>;
     /// 带归属校验：只返回属于该用户的会话。
@@ -97,14 +98,15 @@ pub trait ChatRepo: Send + Sync {
     /// 返回删除条数（没有会话时返回 0，不报错）。
     async fn delete_all_sessions(&self, user_id: Uuid) -> RepoResult<u64>;
     /// 按时间升序返回最近 `limit` 条消息。
-    async fn messages(
-        &self,
-        session_id: Uuid,
-        limit: i64,
-    ) -> RepoResult<Vec<ChatMessageRecord>>;
+    async fn messages(&self, session_id: Uuid, limit: i64) -> RepoResult<Vec<ChatMessageRecord>>;
     async fn append_message(&self, message: &NewChatMessage<'_>) -> RepoResult<ChatMessageRecord>;
     /// `title` 为 Some 时重命名；`inc` 为消息计数增量。
-    async fn touch_session(&self, session_id: Uuid, title: Option<&str>, inc: i32) -> RepoResult<()>;
+    async fn touch_session(
+        &self,
+        session_id: Uuid,
+        title: Option<&str>,
+        inc: i32,
+    ) -> RepoResult<()>;
     async fn record_run(&self, run: &AgentRunInsert<'_>) -> RepoResult<()>;
     /// 反馈：校验消息归属后写 `feedbacks`（`rating` 取 like / dislike）。
     async fn record_feedback(

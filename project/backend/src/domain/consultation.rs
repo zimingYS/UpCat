@@ -86,8 +86,12 @@ pub trait ConsultationRepo: Send + Sync {
     /// 新建会话；教师不存在或不是教师角色时返回 `RepoError::NotFound`。
     async fn create(&self, student_id: Uuid, teacher_id: Uuid, subject: &str) -> RepoResult<Uuid>;
     /// 追加消息并推进会话最后消息、刷新发送者已读水位（单语句原子完成）。
-    async fn append(&self, id: Uuid, sender_id: Uuid, body: &str)
-    -> RepoResult<ConsultationMessage>;
+    async fn append(
+        &self,
+        id: Uuid,
+        sender_id: Uuid,
+        body: &str,
+    ) -> RepoResult<ConsultationMessage>;
     /// 推进当前用户的已读水位（读水位只前进不回退）。
     async fn touch_read(&self, id: Uuid, me: Uuid) -> RepoResult<()>;
     /// 关闭会话；返回是否真的由 open 变为 closed。

@@ -913,7 +913,9 @@ fn parse_optional_date(
         None => Ok(None),
         Some(raw) => NaiveDate::parse_from_str(raw, "%Y-%m-%d")
             .map(Some)
-            .map_err(|_| validation_field("effective_date", "必须是 YYYY-MM-DD").into_api(request_id.clone())),
+            .map_err(|_| {
+                validation_field("effective_date", "必须是 YYYY-MM-DD").into_api(request_id.clone())
+            }),
     }
 }
 

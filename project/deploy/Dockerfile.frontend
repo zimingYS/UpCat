@@ -17,7 +17,7 @@ WORKDIR /app
 #   时才回退联网，并以 --fetch-retries=5 给有界重试。
 # --no-audit / --no-fund / --update-notifier=false：关掉 npm 的额外 registry 出站
 #   （update-notifier 会查最新版本，实测构建日志中确实触发过）。
-# NPM_REGISTRY 可由 compose 的 build.args / deploy/.env 覆盖；换源只影响本层。
+# NPM_REGISTRY 可由 compose 的 build.args / project/deploy/.env 覆盖；换源只影响本层。
 # 清单单独 COPY：与源码分离，源码改动不会击穿依赖层缓存。
 COPY package.json package-lock.json ./
 ARG NPM_REGISTRY=https://registry.npmjs.org/

@@ -103,12 +103,11 @@ impl AccountRepo for SqlxAccountRepo {
         // 新账号默认 student 角色（0011 起 role 存 users.role 单列，user_roles 已删除）。
 
         // 自动绑定默认学校（取第一条 school 记录）并分配学号 992626XX。
-        let school_id: Option<Uuid> = sqlx::query_scalar(
-            "SELECT id FROM schools ORDER BY created_at LIMIT 1",
-        )
-        .fetch_optional(&mut *tx)
-        .await
-        .map_err(map_db_error)?;
+        let school_id: Option<Uuid> =
+            sqlx::query_scalar("SELECT id FROM schools ORDER BY created_at LIMIT 1")
+                .fetch_optional(&mut *tx)
+                .await
+                .map_err(map_db_error)?;
 
         if let Some(sid) = school_id {
             // 查已有 992626 开头学号的最大序号，+1 分配新学号。
@@ -189,20 +188,24 @@ impl AccountRepo for SqlxAccountRepo {
                 Option<String>,
                 Option<DateTime<Utc>>,
             ),
-        >("SELECT email, phone, gender, age, bio, created_at FROM users WHERE id = $1")
+        >(
+            "SELECT email, phone, gender, age, bio, created_at FROM users WHERE id = $1"
+        )
         .bind(user_id)
         .fetch_optional(pool)
         .await
         .map_err(map_db_error)?;
         Ok(row
-            .map(|(email, phone, gender, age, bio, created_at)| ProfileExtras {
-                email,
-                phone,
-                gender,
-                age,
-                bio,
-                created_at,
-            })
+            .map(
+                |(email, phone, gender, age, bio, created_at)| ProfileExtras {
+                    email,
+                    phone,
+                    gender,
+                    age,
+                    bio,
+                    created_at,
+                },
+            )
             .unwrap_or_default())
     }
 }
@@ -311,14 +314,17 @@ impl IdentityRepo for SqlxIdentityRepo {
 
     async fn load_profile(&self, user_id: Uuid) -> RepoResult<Option<Profile>> {
         let pool = pool_or_unavailable(&self.pool)?;
-        let row = sqlx::query_as::<_, (
-            Option<String>,
-            Option<Uuid>,
-            Option<String>,
-            Option<String>,
-            Option<String>,
-            Option<String>,
-        )>(
+        let row = sqlx::query_as::<
+            _,
+            (
+                Option<String>,
+                Option<Uuid>,
+                Option<String>,
+                Option<String>,
+                Option<String>,
+                Option<String>,
+            ),
+        >(
             "SELECT sp.student_no, sp.school_id, sp.college, sp.major, sp.grade, u.display_name \
              FROM student_profiles sp \
              JOIN users u ON u.id = sp.user_id \
@@ -328,8 +334,8 @@ impl IdentityRepo for SqlxIdentityRepo {
         .fetch_optional(pool)
         .await
         .map_err(map_db_error)?;
-        Ok(
-            row.map(|(student_no, school_id, college, major, grade, display_name)| Profile {
+        Ok(row.map(
+            |(student_no, school_id, college, major, grade, display_name)| Profile {
                 student_no,
                 display_name,
                 school_id,
@@ -337,7 +343,7 @@ impl IdentityRepo for SqlxIdentityRepo {
                 college,
                 major,
                 grade,
-            }),
-        )
+            },
+        ))
     }
 }

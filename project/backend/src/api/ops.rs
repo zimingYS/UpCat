@@ -13,8 +13,8 @@
 
 use std::time::{Duration, Instant};
 
-use axum::extract::{Extension, Query, State};
 use axum::Json;
+use axum::extract::{Extension, Query, State};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
@@ -66,7 +66,12 @@ async fn probe_database(state: &AppState) -> ProbeDto {
     let elapsed = begin.elapsed().as_millis() as u64;
     match result {
         Ok(Ok(_)) => probe("postgresql", "ok", Some(elapsed), "连接正常"),
-        Ok(Err(err)) => probe("postgresql", "down", Some(elapsed), format!("查询失败：{err}")),
+        Ok(Err(err)) => probe(
+            "postgresql",
+            "down",
+            Some(elapsed),
+            format!("查询失败：{err}"),
+        ),
         Err(_) => probe("postgresql", "down", Some(elapsed), "探测超时（>1500ms）"),
     }
 }
@@ -74,7 +79,10 @@ async fn probe_database(state: &AppState) -> ProbeDto {
 /// Redis 探针：`PING`，800ms 超时。
 async fn probe_cache(state: &AppState) -> ProbeDto {
     let begin = Instant::now();
-    let result = state.cache.ping_with_timeout(Duration::from_millis(800)).await;
+    let result = state
+        .cache
+        .ping_with_timeout(Duration::from_millis(800))
+        .await;
     let elapsed = begin.elapsed().as_millis() as u64;
     match result {
         None => probe("redis", "disabled", None, "未配置 REDIS_URL，缓存已降级"),
@@ -87,9 +95,19 @@ async fn probe_cache(state: &AppState) -> ProbeDto {
 /// 所以这里读 AI 服务 `/health` 的 `llm_configured` / `model` 判断「模型是否就位」。
 /// （不再探 `AI_BASE_URL/health`：多数 OpenAI 兼容网关没有这个端点，只会得到误导性的 down。）
 async fn probe_model_api(state: &AppState) -> ProbeDto {
-    let base = state.config.ai_service_url.trim().trim_end_matches('/').to_string();
+    let base = state
+        .config
+        .ai_service_url
+        .trim()
+        .trim_end_matches('/')
+        .to_string();
     if base.is_empty() {
-        return probe("ai_engine", "disabled", None, "未配置 AI_SERVICE_URL，无模型上游");
+        return probe(
+            "ai_engine",
+            "disabled",
+            None,
+            "未配置 AI_SERVICE_URL，无模型上游",
+        );
     }
     let begin = Instant::now();
     let result = tokio::time::timeout(
@@ -144,9 +162,19 @@ async fn probe_model_api(state: &AppState) -> ProbeDto {
 /// Python AI 服务探针：`GET {AI_SERVICE_URL}/health`，1s 超时。
 /// 未配置 `AI_SERVICE_URL` 时标记 disabled——对话接口会直接回"引擎未配置"，不算故障。
 async fn probe_ai_service(state: &AppState) -> ProbeDto {
-    let base = state.config.ai_service_url.trim().trim_end_matches('/').to_string();
+    let base = state
+        .config
+        .ai_service_url
+        .trim()
+        .trim_end_matches('/')
+        .to_string();
     if base.is_empty() {
-        return probe("ai_service", "disabled", None, "未配置 AI_SERVICE_URL，对话走降级提示");
+        return probe(
+            "ai_service",
+            "disabled",
+            None,
+            "未配置 AI_SERVICE_URL，对话走降级提示",
+        );
     }
     let begin = Instant::now();
     let result = tokio::time::timeout(
@@ -156,19 +184,21 @@ async fn probe_ai_service(state: &AppState) -> ProbeDto {
     .await;
     let elapsed = begin.elapsed().as_millis() as u64;
     match result {
-        Ok(Ok(resp)) if resp.status().is_success() => probe(
-            "ai_service",
-            "ok",
-            Some(elapsed),
-            "Python AI 服务正常",
-        ),
+        Ok(Ok(resp)) if resp.status().is_success() => {
+            probe("ai_service", "ok", Some(elapsed), "Python AI 服务正常")
+        }
         Ok(Ok(resp)) => probe(
             "ai_service",
             "down",
             Some(elapsed),
             format!("健康检查返回 HTTP {}", resp.status().as_u16()),
         ),
-        Ok(Err(err)) => probe("ai_service", "down", Some(elapsed), format!("连接失败：{err}")),
+        Ok(Err(err)) => probe(
+            "ai_service",
+            "down",
+            Some(elapsed),
+            format!("连接失败：{err}"),
+        ),
         Err(_) => probe("ai_service", "down", Some(elapsed), "探测超时（>1000ms）"),
     }
 }
@@ -187,7 +217,10 @@ async fn probe_embedding(state: &AppState) -> ProbeDto {
         "embedding",
         "ok",
         None,
-        format!("已配置（{} · {} 维）", state.config.ai_embedding_model, state.config.ai_embedding_dimensions),
+        format!(
+            "已配置（{} · {} 维）",
+            state.config.ai_embedding_model, state.config.ai_embedding_dimensions
+        ),
     )
 }
 
@@ -289,8 +322,7 @@ pub async fn list_cache_keys(
     Query(query): Query<CacheQuery>,
 ) -> Result<Json<ApiResponse<CacheKeysDto>>, ApiError> {
     require_admin(&context).map_err(|e| e.into_api(request_id.clone()))?;
-    let pattern =
-        normalize_pattern(query.pattern).map_err(|e| e.into_api(request_id.clone()))?;
+    let pattern = normalize_pattern(query.pattern).map_err(|e| e.into_api(request_id.clone()))?;
     let limit = query.limit.unwrap_or(100).clamp(1, 500);
     let keys = state.cache.scan(&pattern, limit).await;
 
@@ -321,7 +353,11 @@ pub async fn list_cache_keys(
             items,
             groups: groups
                 .into_iter()
-                .map(|(group, (count, bytes))| CacheGroupDto { group, count, bytes })
+                .map(|(group, (count, bytes))| CacheGroupDto {
+                    group,
+                    count,
+                    bytes,
+                })
                 .collect(),
             total_bytes,
             cache_available: state.cache.configured(),
@@ -345,8 +381,7 @@ pub async fn purge_cache_keys(
     Query(query): Query<CacheQuery>,
 ) -> Result<Json<ApiResponse<PurgeResultDto>>, ApiError> {
     require_admin(&context).map_err(|e| e.into_api(request_id.clone()))?;
-    let pattern =
-        normalize_pattern(query.pattern).map_err(|e| e.into_api(request_id.clone()))?;
+    let pattern = normalize_pattern(query.pattern).map_err(|e| e.into_api(request_id.clone()))?;
     // 清空整个应用前缀属于可接受的管理动作，但一次最多删 5000 个键，防止误操作打满实例。
     let deleted = state.cache.purge(&pattern, 5000).await;
     tracing::info!(actor = %context.user.username, pattern, deleted, "管理员清理缓存");

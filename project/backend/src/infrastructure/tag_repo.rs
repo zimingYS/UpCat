@@ -35,9 +35,20 @@ fn map_db_error(err: sqlx::Error) -> RepoError {
 impl TagRepo for SqlxTagRepo {
     async fn list_tags(&self, include_disabled: bool, kind: Option<&str>) -> RepoResult<Vec<Tag>> {
         let pool = pool_or_unavailable(&self.pool)?;
-        let rows = sqlx::query_as::<_, (
-            Uuid, String, String, String, String, i32, bool, Option<String>, i64,
-        )>(
+        let rows = sqlx::query_as::<
+            _,
+            (
+                Uuid,
+                String,
+                String,
+                String,
+                String,
+                i32,
+                bool,
+                Option<String>,
+                i64,
+            ),
+        >(
             "SELECT t.id, t.name, t.slug, t.kind, t.color, t.sort, t.enabled, t.remark, \
                     COALESCE(cnt.n, 0)::bigint AS usage \
              FROM tags t \
@@ -60,17 +71,19 @@ impl TagRepo for SqlxTagRepo {
 
         Ok(rows
             .into_iter()
-            .map(|(id, name, slug, kind, color, sort, enabled, remark, usage)| Tag {
-                id,
-                name,
-                slug,
-                kind,
-                color,
-                sort,
-                enabled,
-                remark,
-                usage,
-            })
+            .map(
+                |(id, name, slug, kind, color, sort, enabled, remark, usage)| Tag {
+                    id,
+                    name,
+                    slug,
+                    kind,
+                    color,
+                    sort,
+                    enabled,
+                    remark,
+                    usage,
+                },
+            )
             .collect())
     }
 
@@ -136,11 +149,12 @@ impl TagRepo for SqlxTagRepo {
         let mut tx = pool.begin().await.map_err(map_db_error)?;
 
         // 院校必须存在，避免给已删除院校写脏关联。
-        let exists: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM institutions WHERE id = $1)")
-            .bind(institution_id)
-            .fetch_one(&mut *tx)
-            .await
-            .map_err(map_db_error)?;
+        let exists: bool =
+            sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM institutions WHERE id = $1)")
+                .bind(institution_id)
+                .fetch_one(&mut *tx)
+                .await
+                .map_err(map_db_error)?;
         if !exists {
             return Err(RepoError::NotFound);
         }

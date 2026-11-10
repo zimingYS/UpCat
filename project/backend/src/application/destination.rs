@@ -107,7 +107,9 @@ fn require_teacher(actor: &CurrentUser) -> Result<(), AppError> {
 
 fn map_repo(err: crate::domain::ports::RepoError) -> AppError {
     match err {
-        crate::domain::ports::RepoError::Unavailable => AppError::service_unavailable("数据库不可用"),
+        crate::domain::ports::RepoError::Unavailable => {
+            AppError::service_unavailable("数据库不可用")
+        }
         crate::domain::ports::RepoError::Conflict => {
             AppError::business_rule_violation("记录冲突，请刷新后重试")
         }

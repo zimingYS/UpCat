@@ -96,7 +96,10 @@ impl UserManageService {
         filter: StudentFilter,
     ) -> Result<Vec<StudentRecord>, AppError> {
         require_system_admin(actor)?;
-        self.repo.list_students(&filter).await.map_err(map_repo_error)
+        self.repo
+            .list_students(&filter)
+            .await
+            .map_err(map_repo_error)
     }
 
     pub async fn count_students(
@@ -105,7 +108,10 @@ impl UserManageService {
         filter: &StudentFilter,
     ) -> Result<i64, AppError> {
         require_system_admin(actor)?;
-        self.repo.count_students(filter).await.map_err(map_repo_error)
+        self.repo
+            .count_students(filter)
+            .await
+            .map_err(map_repo_error)
     }
 
     /// 年级筛选项 + 顶部汇总卡片（口径固定全站学生，不受筛选影响）。

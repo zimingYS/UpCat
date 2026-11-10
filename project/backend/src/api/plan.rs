@@ -7,8 +7,8 @@
 //! - `POST /plan/generate`           AI 生成规划（经 ai-service）
 //! - `GET|POST /plan/checkins`       打卡查询 / 打卡 upsert
 
-use axum::extract::{Extension, Path, Query, State};
 use axum::Json;
+use axum::extract::{Extension, Path, Query, State};
 use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -152,8 +152,14 @@ fn plan_dto(p: crate::domain::plan::StudyPlan) -> PlanDto {
                     let title = item.get("title").and_then(|v| v.as_str())?.to_string();
                     Some(PlanContentPhase {
                         title,
-                        weeks: item.get("weeks").and_then(|v| v.as_str()).map(str::to_string),
-                        focus: item.get("focus").and_then(|v| v.as_str()).map(str::to_string),
+                        weeks: item
+                            .get("weeks")
+                            .and_then(|v| v.as_str())
+                            .map(str::to_string),
+                        focus: item
+                            .get("focus")
+                            .and_then(|v| v.as_str())
+                            .map(str::to_string),
                         tasks: item
                             .get("tasks")
                             .and_then(|v| v.as_array())
@@ -341,8 +347,10 @@ pub async fn upsert_checkin(
     context: AuthContext,
     Json(payload): Json<CheckinRequest>,
 ) -> Result<Json<ApiResponse<PlanCheckinDto>>, ApiError> {
-    let log_date = NaiveDate::parse_from_str(payload.log_date.trim(), "%Y-%m-%d")
-        .map_err(|_| AppError::validation("日期格式需为 YYYY-MM-DD").into_api(request_id.clone()))?;
+    let log_date =
+        NaiveDate::parse_from_str(payload.log_date.trim(), "%Y-%m-%d").map_err(|_| {
+            AppError::validation("日期格式需为 YYYY-MM-DD").into_api(request_id.clone())
+        })?;
     let checkin = state
         .plan
         .checkin(

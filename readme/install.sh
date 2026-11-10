@@ -257,9 +257,9 @@ compose_step() {
     if [ "$rc" -ne 0 ]; then
         err "$desc 失败（退出码 $rc），已保留现场。"
         if grep -qi "port is already allocated\|Bind for 0.0.0.0" "$LOG_DIR/compose.log" 2>/dev/null; then
-            warn "检测到端口冲突：可在 deploy/.env 设置 FRONTEND_PORT / BACKEND_PORT 覆盖默认端口，或释放被占用端口。"
+            warn "检测到端口冲突：可在 project/deploy/.env 设置 FRONTEND_PORT / BACKEND_PORT 覆盖默认端口，或释放被占用端口。"
         fi
-        info "排障指引：readme/部署运行步骤说明.md §4 ｜ 密钥链路自检：bash deploy/scripts/doctor.sh"
+        info "排障指引：readme/部署运行步骤说明.md §4 ｜ 密钥链路自检：bash project/deploy/scripts/doctor.sh"
         return 1
     fi
     return 0
@@ -269,21 +269,21 @@ compose_step() {
 compose_up_all() {
     step "一键构建并首次运行（起数据库 -> 构建镜像 -> 起全栈）"
     info "迁移与演示数据随后端启动自动执行；首次构建约数分钟，取决于网络与磁盘。"
-    if [ ! -f "$REPO_ROOT/deploy/.env" ]; then
-        cp "$REPO_ROOT/deploy/.env.example" "$REPO_ROOT/deploy/.env"
-        ok "已生成 deploy/.env（AI 密钥可稍后填写；未配置时 AI 对话降级为提示，不影响其他功能）"
+    if [ ! -f "$REPO_ROOT/project/deploy/.env" ]; then
+        cp "$REPO_ROOT/project/deploy/.env.example" "$REPO_ROOT/project/deploy/.env"
+        ok "已生成 project/deploy/.env（AI 密钥可稍后填写；未配置时 AI 对话降级为提示，不影响其他功能）"
     else
-        info "deploy/.env 已存在，跳过生成（不覆盖）。"
+        info "project/deploy/.env 已存在，跳过生成（不覆盖）。"
     fi
     # include 能力探测与退化切换（compose 配置解析失败时改多文件叠加）
-    COMPOSE_DIR="$REPO_ROOT/deploy"
+    COMPOSE_DIR="$REPO_ROOT/project/deploy"
     COMPOSE_PREFIX=""
     if ( cd "$COMPOSE_DIR" && docker compose config --quiet ) >/dev/null 2>&1; then
         info "Compose 配置校验通过（include 方式）。"
     else
         warn "Compose 不支持 include 或配置解析失败，已切换兼容方式执行（多文件叠加）。"
         COMPOSE_DIR="$REPO_ROOT"
-        COMPOSE_PREFIX="-f project/backend/database/compose.yaml -f deploy/compose.yaml"
+        COMPOSE_PREFIX="-f project/backend/database/compose.yaml -f project/deploy/compose.yaml"
     fi
     compose_step "① 启动数据库：docker compose up -d db" up -d db || return 1
     info "等待数据库容器 healthy（上限 ${DB_TIMEOUT} 秒）..."
@@ -305,15 +305,15 @@ wait_stack_healthy() {
     if ! wait_container_healthy campuslife-backend "$BE_TIMEOUT" 5; then
         err "backend 容器 ${BE_TIMEOUT} 秒内未达 healthy。"
         if docker logs campuslife-backend 2>&1 | grep -q "数据库迁移失败"; then
-            err "检测到迁移失败日志：排障见 readme/部署运行步骤说明.md §4.4 与 deploy/README.md「数据库迁移排障」。"
+            err "检测到迁移失败日志：排障见 readme/部署运行步骤说明.md §4.4 与 project/deploy/README.md「数据库迁移排障」。"
         fi
         info "查看日志：docker logs campuslife-backend ｜ docker compose logs"
         return 1
     fi
     ok "backend 容器已 healthy。"
     local fe_port be_port
-    fe_port="$(grep -m1 '^FRONTEND_PORT=' "$REPO_ROOT/deploy/.env" 2>/dev/null | cut -d= -f2- || true)"
-    be_port="$(grep -m1 '^BACKEND_PORT=' "$REPO_ROOT/deploy/.env" 2>/dev/null | cut -d= -f2- || true)"
+    fe_port="$(grep -m1 '^FRONTEND_PORT=' "$REPO_ROOT/project/deploy/.env" 2>/dev/null | cut -d= -f2- || true)"
+    be_port="$(grep -m1 '^BACKEND_PORT=' "$REPO_ROOT/project/deploy/.env" 2>/dev/null | cut -d= -f2- || true)"
     FE_URL="http://localhost"
     [ -n "$fe_port" ] && [ "$fe_port" != "80" ] && FE_URL="http://localhost:$fe_port"
     BE_URL="http://localhost:${be_port:-8080}"
@@ -514,7 +514,7 @@ sync_database_schema() {
         info "执行 sqlx migrate run（显式同步数据库结构）..."
         ( cd "$BACKEND_DIR" && cargo sqlx migrate run )
         if [ $? -ne 0 ]; then
-            err "数据库迁移失败；请按 readme/部署运行步骤说明.md §4.4 与 deploy/README.md「数据库迁移排障」核对。"
+            err "数据库迁移失败；请按 readme/部署运行步骤说明.md §4.4 与 project/deploy/README.md「数据库迁移排障」核对。"
             exit 1
         fi
         ok "数据库结构已同步（迁移全部落地）。"

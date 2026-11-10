@@ -124,7 +124,11 @@ async fn handle_socket(
             "unread": unread,
         },
     });
-    if socket.send(Message::Text(hello.to_string().into())).await.is_err() {
+    if socket
+        .send(Message::Text(hello.to_string().into()))
+        .await
+        .is_err()
+    {
         return;
     }
 
@@ -176,7 +180,12 @@ fn is_ping(text: &str) -> bool {
     text == "ping"
         || serde_json::from_str::<Value>(text)
             .ok()
-            .and_then(|value| value.get("type").and_then(Value::as_str).map(str::to_string))
+            .and_then(|value| {
+                value
+                    .get("type")
+                    .and_then(Value::as_str)
+                    .map(str::to_string)
+            })
             .is_some_and(|kind| kind == "ping")
 }
 

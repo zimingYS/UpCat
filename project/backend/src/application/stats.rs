@@ -32,9 +32,6 @@ fn map_repo_error(err: RepoError) -> AppError {
             AppError::internal("服务内部错误")
         }
         RepoError::NotFound => AppError::not_found("统计数据不存在"),
-        RepoError::Conflict => AppError::coded(
-            crate::error::ErrorCode::Conflict,
-            "统计请求冲突",
-        ),
+        RepoError::Conflict => AppError::coded(crate::error::ErrorCode::Conflict, "统计请求冲突"),
     }
 }

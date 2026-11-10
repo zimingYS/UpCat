@@ -318,17 +318,18 @@ impl PlanRepo for SqlxPlanRepo {
 
     async fn list_checkins(&self, student_id: Uuid, days: i32) -> RepoResult<Vec<PlanCheckin>> {
         let pool = self.pool()?;
-        let rows = sqlx::query_as::<_, (Uuid, NaiveDate, String, i32, Option<f64>, Option<String>)>(
-            "SELECT id, log_date, task_key, minutes, mock_score::float8, note \
+        let rows =
+            sqlx::query_as::<_, (Uuid, NaiveDate, String, i32, Option<f64>, Option<String>)>(
+                "SELECT id, log_date, task_key, minutes, mock_score::float8, note \
              FROM plan_checkins \
              WHERE student_id = $1 AND log_date >= CURRENT_DATE - ($2::int - 1) \
              ORDER BY log_date DESC, created_at DESC",
-        )
-        .bind(student_id)
-        .bind(days)
-        .fetch_all(pool)
-        .await
-        .map_err(map_db_error)?;
+            )
+            .bind(student_id)
+            .bind(days)
+            .fetch_all(pool)
+            .await
+            .map_err(map_db_error)?;
         Ok(rows
             .into_iter()
             .map(|row| PlanCheckin {

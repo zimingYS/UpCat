@@ -1,6 +1,6 @@
 # AI 服务镜像：单进程 uvicorn，无系统级依赖。
 #
-# 构建：docker build -f deploy/Dockerfile.ai -t campuslife-ai:0.1.0 project/ai-service
+# 构建：docker build -f project/deploy/Dockerfile.ai -t campuslife-ai:0.1.0 project/ai-service
 
 FROM python:3.11-slim
 

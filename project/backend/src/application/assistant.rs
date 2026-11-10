@@ -33,7 +33,10 @@ impl AssistantService {
         Self { repo }
     }
 
-    pub async fn list_sessions(&self, actor: &CurrentUser) -> Result<Vec<ChatSessionRecord>, AppError> {
+    pub async fn list_sessions(
+        &self,
+        actor: &CurrentUser,
+    ) -> Result<Vec<ChatSessionRecord>, AppError> {
         self.repo
             .list_sessions(actor.user_id)
             .await
@@ -66,7 +69,11 @@ impl AssistantService {
         Ok((session, messages))
     }
 
-    pub async fn delete_session(&self, actor: &CurrentUser, session_id: Uuid) -> Result<(), AppError> {
+    pub async fn delete_session(
+        &self,
+        actor: &CurrentUser,
+        session_id: Uuid,
+    ) -> Result<(), AppError> {
         self.repo
             .delete_session(actor.user_id, session_id)
             .await
@@ -124,12 +131,11 @@ impl AssistantService {
 
         let session = match session_id {
             Some(id) => self.owned_session(actor, id).await?,
-            None => {
-                self.repo
-                    .create_session(actor.user_id, &normalize_title(content))
-                    .await
-                    .map_err(map_repo_error)?
-            }
+            None => self
+                .repo
+                .create_session(actor.user_id, &normalize_title(content))
+                .await
+                .map_err(map_repo_error)?,
         };
 
         self.repo

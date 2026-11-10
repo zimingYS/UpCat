@@ -526,14 +526,8 @@ mod tests {
 
     #[test]
     fn provider_label_maps_known_hosts_and_falls_back_to_host() {
-        assert_eq!(
-            provider_label("https://api.deepseek.com/v1"),
-            "DeepSeek"
-        );
-        assert_eq!(
-            provider_label("https://api.siliconflow.cn/v1"),
-            "硅基流动"
-        );
+        assert_eq!(provider_label("https://api.deepseek.com/v1"), "DeepSeek");
+        assert_eq!(provider_label("https://api.siliconflow.cn/v1"), "硅基流动");
         assert_eq!(provider_label("http://127.0.0.1:8000/v1"), "127.0.0.1");
         assert_eq!(provider_label(""), "未配置");
     }

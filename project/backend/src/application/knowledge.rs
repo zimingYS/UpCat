@@ -11,16 +11,16 @@ use uuid::Uuid;
 
 use crate::domain::knowledge::{
     ChunkConfig, DocumentFields, DocumentFilter, DocumentRecord, DocumentScope, DocumentStats,
-    DocumentStatus, FileCheckError, JobRecord, JobStatus, KnowledgeRuleError, ProcessingStatus,
-    PublishStatus, RetrievalHit, RetrievalMode, RetrievalOutcome, RetrievalQuery, can_archive,
-    can_manage_document_scope,
-    can_publish, can_reprocess, detect_article_no, display_status, inspect_file, is_knowledge_admin,
-    normalize_category, validate_document_fields, PROCESSING_DIMENSIONS,
+    DocumentStatus, FileCheckError, JobRecord, JobStatus, KnowledgeRuleError,
+    PROCESSING_DIMENSIONS, ProcessingStatus, PublishStatus, RetrievalHit, RetrievalMode,
+    RetrievalOutcome, RetrievalQuery, can_archive, can_manage_document_scope, can_publish,
+    can_reprocess, detect_article_no, display_status, inspect_file, is_knowledge_admin,
+    normalize_category, validate_document_fields,
 };
 use crate::domain::ports::{
-    AuditEntry, AuditRepo, CreatedDocument, DocumentHasher, DocumentMetadataUpdate, DocumentStorage,
-    DocumentWithStats, EmbeddingProvider, KnowledgeRepo, NewDocument, Page, PageResult,
-    RepoError, RetrievalFilter, StateOutcome, StorageError,
+    AuditEntry, AuditRepo, CreatedDocument, DocumentHasher, DocumentMetadataUpdate,
+    DocumentStorage, DocumentWithStats, EmbeddingProvider, KnowledgeRepo, NewDocument, Page,
+    PageResult, RepoError, RetrievalFilter, StateOutcome, StorageError,
 };
 use crate::domain::user::{CurrentUser, Role};
 use crate::error::{AppError, ErrorCode};
@@ -517,7 +517,9 @@ impl KnowledgeService {
             .update_metadata(&command)
             .await
             .map_err(|err| match err {
-                RepoError::Conflict => AppError::coded(ErrorCode::DocumentDuplicate, "同一版本号已存在"),
+                RepoError::Conflict => {
+                    AppError::coded(ErrorCode::DocumentDuplicate, "同一版本号已存在")
+                }
                 other => map_repo_error(other),
             })?;
 
@@ -1031,7 +1033,11 @@ mod tests {
         let keyword = vec![hit(3, 0.55), hit(1, 0.13)];
         let fused = fuse_rrf(vector, keyword, 3);
         assert_eq!(fused.len(), 3, "三条都应保留");
-        assert_eq!(fused[0].chunk_id, Uuid::from_u128(1), "两路共同命中应排第一");
+        assert_eq!(
+            fused[0].chunk_id,
+            Uuid::from_u128(1),
+            "两路共同命中应排第一"
+        );
     }
 
     #[test]

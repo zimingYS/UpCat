@@ -54,3 +54,21 @@ project/backend/target
 !project/backend/test-data/snapshots/*.dump
 .cache
 .codeartsdoer
+# Python 运行时产物与虚拟环境
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+
+# slidev IDE 运行记录
+.slidep/
+
+# Docker Compose 本地覆盖层
+compose.override.yaml
+
+# Windows 系统生成文件
+Thumbs.db
+Desktop.ini
+
+# IDE 工作区文件
+*.code-workspace

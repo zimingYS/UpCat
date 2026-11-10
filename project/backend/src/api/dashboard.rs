@@ -157,10 +157,9 @@ pub async fn admin_dashboard(
     if !context.user.is_admin() {
         return Err(AppError::forbidden("仅管理员可访问").into_api(request_id));
     }
-    let pool = state
-        .db
-        .as_ref()
-        .ok_or_else(|| AppError::service_unavailable("数据库不可用").into_api(request_id.clone()))?;
+    let pool = state.db.as_ref().ok_or_else(|| {
+        AppError::service_unavailable("数据库不可用").into_api(request_id.clone())
+    })?;
 
     let stats: (i64, i64, i64, i64) = sqlx::query_as(
         "SELECT \
@@ -191,12 +190,14 @@ pub async fn admin_dashboard(
             },
             recent_documents: recent_docs
                 .into_iter()
-                .map(|(id, title, publish_status, created_at)| AdminRecentDocDto {
-                    id: id.to_string(),
-                    title,
-                    publish_status,
-                    created_at: created_at.to_rfc3339(),
-                })
+                .map(
+                    |(id, title, publish_status, created_at)| AdminRecentDocDto {
+                        id: id.to_string(),
+                        title,
+                        publish_status,
+                        created_at: created_at.to_rfc3339(),
+                    },
+                )
                 .collect(),
         },
         &request_id,

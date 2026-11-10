@@ -203,10 +203,12 @@ impl NotificationRepo for SqlxNotificationRepo {
 
     async fn unread_count(&self, user_id: Uuid) -> RepoResult<i64> {
         let pool = pool_or_unavailable(&self.pool)?;
-        sqlx::query_scalar("SELECT COUNT(*) FROM notifications WHERE user_id = $1 AND is_read = false")
-            .bind(user_id)
-            .fetch_one(pool)
-            .await
-            .map_err(map_db_error)
+        sqlx::query_scalar(
+            "SELECT COUNT(*) FROM notifications WHERE user_id = $1 AND is_read = false",
+        )
+        .bind(user_id)
+        .fetch_one(pool)
+        .await
+        .map_err(map_db_error)
     }
 }

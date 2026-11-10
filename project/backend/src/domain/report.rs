@@ -73,7 +73,12 @@ pub trait ReportRepo: Send + Sync {
     async fn count(&self, filter: &ReportFilter) -> RepoResult<i64>;
     async fn find(&self, id: Uuid) -> RepoResult<Option<ReportRecord>>;
     /// 落一条 `running` 记录（生成开始），返回 id。
-    async fn create(&self, draft: &ReportDraft, generated_by: Uuid, task_id: Option<Uuid>) -> RepoResult<Uuid>;
+    async fn create(
+        &self,
+        draft: &ReportDraft,
+        generated_by: Uuid,
+        task_id: Option<Uuid>,
+    ) -> RepoResult<Uuid>;
     /// 生成完成：写正文、摘要、指标快照与引擎标识。
     async fn finish(
         &self,
@@ -105,12 +110,20 @@ impl ReportDraft {
             return Err("报告标题不能超过 80 字");
         }
         let kind = self.kind.trim().to_string();
-        let kind = if kind.is_empty() { "employment".to_string() } else { kind };
+        let kind = if kind.is_empty() {
+            "employment".to_string()
+        } else {
+            kind
+        };
         if !REPORT_KINDS.contains(&kind.as_str()) {
             return Err("报告类型只允许 employment / ability / market");
         }
         let scope = self.scope.trim().to_string();
-        let scope = if scope.is_empty() { "platform".to_string() } else { scope };
+        let scope = if scope.is_empty() {
+            "platform".to_string()
+        } else {
+            scope
+        };
         if !REPORT_SCOPES.contains(&scope.as_str()) {
             return Err("统计范围只允许 platform / grade / class / major");
         }
@@ -122,7 +135,12 @@ impl ReportDraft {
         if scope != "platform" && scope_value.is_none() {
             return Err("按年级 / 班级 / 专业统计时必须填写具体范围值");
         }
-        Ok(ReportDraft { title, kind, scope, scope_value })
+        Ok(ReportDraft {
+            title,
+            kind,
+            scope,
+            scope_value,
+        })
     }
 }
 
@@ -150,7 +168,11 @@ mod tests {
     #[test]
     fn normalize_requires_scope_value_for_narrowed_scope() {
         assert!(draft("ability", "grade", None).normalize().is_err());
-        assert!(draft("ability", "grade", Some("2025 届")).normalize().is_ok());
+        assert!(
+            draft("ability", "grade", Some("2025 届"))
+                .normalize()
+                .is_ok()
+        );
     }
 
     #[test]

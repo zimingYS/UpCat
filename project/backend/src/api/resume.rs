@@ -7,9 +7,9 @@
 //! - `GET  /admin/resumes/{id}/reviews`   审核链（按轮次升序）
 //! - `POST /admin/resumes/{id}/review`    审核：`approved` / `needs_revision`
 
+use axum::Json;
 use axum::extract::multipart::MultipartRejection;
 use axum::extract::{Extension, Multipart, Path, Query, State};
-use axum::Json;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -18,7 +18,7 @@ use uuid::Uuid;
 use crate::api::auth_middleware::AuthContext;
 use crate::domain::notification::NotificationDraft;
 use crate::domain::resume::{ResumeFilter, ResumeRecord};
-use crate::error::{ApiError, AppError, ApiResponse, RequestId};
+use crate::error::{ApiError, ApiResponse, AppError, RequestId};
 use crate::state::AppState;
 
 // ---- DTO ----
@@ -182,7 +182,11 @@ pub async fn get_resume(
         .get(&context.user, id)
         .await
         .map_err(|e| e.into_api(request_id.clone()))?;
-    Ok(Json(ApiResponse::ok(to_dto(record), &request_id, "请求成功")))
+    Ok(Json(ApiResponse::ok(
+        to_dto(record),
+        &request_id,
+        "请求成功",
+    )))
 }
 
 pub async fn list_reviews(
@@ -235,7 +239,11 @@ pub async fn review_resume(
         .await
         .map_err(|e| e.into_api(request_id.clone()))?;
     notify_resume_reviewed(&state, &record).await;
-    Ok(Json(ApiResponse::ok(to_dto(record), &request_id, "审核完成")))
+    Ok(Json(ApiResponse::ok(
+        to_dto(record),
+        &request_id,
+        "审核完成",
+    )))
 }
 
 /// 审核结论通知学生本人（站内通知 + `resume.reviewed` 实时事件）。
@@ -303,7 +311,11 @@ pub async fn get_my_resume(
         .get_mine(&context.user, id)
         .await
         .map_err(|e| e.into_api(request_id.clone()))?;
-    Ok(Json(ApiResponse::ok(to_dto(record), &request_id, "请求成功")))
+    Ok(Json(ApiResponse::ok(
+        to_dto(record),
+        &request_id,
+        "请求成功",
+    )))
 }
 /// `POST /api/v1/me/resumes/upload` 上传简历文件（multipart）。
 ///
@@ -381,7 +393,11 @@ pub async fn create_my_resume(
         .create_mine(&context.user, &body.title)
         .await
         .map_err(|e| e.into_api(request_id.clone()))?;
-    Ok(Json(ApiResponse::ok(to_dto(record), &request_id, "创建成功")))
+    Ok(Json(ApiResponse::ok(
+        to_dto(record),
+        &request_id,
+        "创建成功",
+    )))
 }
 
 /// `PATCH /api/v1/me/resumes/{id}` 更新简历标题和正文。
@@ -404,7 +420,11 @@ pub async fn update_my_resume(
             .await
             .map_err(|e| e.into_api(request_id.clone()))?;
     }
-    Ok(Json(ApiResponse::ok(to_dto(record), &request_id, "保存成功")))
+    Ok(Json(ApiResponse::ok(
+        to_dto(record),
+        &request_id,
+        "保存成功",
+    )))
 }
 
 /// `DELETE /api/v1/me/resumes/{id}` 删除自己的简历。
@@ -434,7 +454,11 @@ pub async fn submit_my_resume(
         .submit_mine(&context.user, id)
         .await
         .map_err(|e| e.into_api(request_id.clone()))?;
-    Ok(Json(ApiResponse::ok(to_dto(record), &request_id, "已提交审核")))
+    Ok(Json(ApiResponse::ok(
+        to_dto(record),
+        &request_id,
+        "已提交审核",
+    )))
 }
 
 /// `POST /api/v1/me/resumes/{id}/primary` 设为默认简历。

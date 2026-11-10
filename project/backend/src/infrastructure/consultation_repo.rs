@@ -10,7 +10,7 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::domain::consultation::{
-    ConsultationMessage, ConsultationRepo, ConsultationSummary, TeacherOption, MAX_SESSION_LIST,
+    ConsultationMessage, ConsultationRepo, ConsultationSummary, MAX_SESSION_LIST, TeacherOption,
 };
 use crate::domain::ports::{RepoError, RepoResult};
 
@@ -275,8 +275,7 @@ impl ConsultationRepo for SqlxConsultationRepo {
         .fetch_optional(pool)
         .await
         .map_err(map_db_error)?;
-        row.map(MessageRow::into_message)
-            .ok_or(RepoError::NotFound)
+        row.map(MessageRow::into_message).ok_or(RepoError::NotFound)
     }
 
     async fn touch_read(&self, id: Uuid, me: Uuid) -> RepoResult<()> {

@@ -196,7 +196,7 @@ const roleLabel = (r: string) =>
 
 const roleText = computed(() => (profile.roles.length ? profile.roles.map(roleLabel).join(" / ") : "—"));
 const fmtDate = (iso: string | null) => (iso ? iso.slice(0, 10) : "—");
-const fmtTime = (iso: string) => (iso ? iso.slice(0, 16).replace("T", " ") : "");
+
 
 const loadProfile = async () => {
   try {

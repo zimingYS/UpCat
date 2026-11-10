@@ -29,7 +29,10 @@ fn token_matches(provided: &str, expected: &str) -> bool {
     if left.len() != right.len() {
         return false;
     }
-    left.iter().zip(right).fold(0u8, |acc, (a, b)| acc | (a ^ b)) == 0
+    left.iter()
+        .zip(right)
+        .fold(0u8, |acc, (a, b)| acc | (a ^ b))
+        == 0
 }
 
 /// `POST /internal/tools/rag`
@@ -41,8 +44,10 @@ pub async fn rag_search(
     let request_id = RequestId::generate();
     let expected = state.config.internal_token.trim();
     if expected.is_empty() {
-        return Err(AppError::service_unavailable("内网接口未启用（未配置 INTERNAL_TOKEN）")
-            .into_api(request_id));
+        return Err(
+            AppError::service_unavailable("内网接口未启用（未配置 INTERNAL_TOKEN）")
+                .into_api(request_id),
+        );
     }
     let provided = headers
         .get("x-internal-token")

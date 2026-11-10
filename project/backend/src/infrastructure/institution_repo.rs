@@ -87,10 +87,21 @@ impl InstitutionRepo for SqlxInstitutionRepo {
             .as_deref()
             .filter(|l| !l.is_empty() && *l != "all");
 
-        let rows = sqlx::query_as::<_, (
-            Uuid, String, Option<String>, Option<String>, String, Option<String>, Option<String>,
-            bool, Option<i32>, Option<i32>,
-        )>(
+        let rows = sqlx::query_as::<
+            _,
+            (
+                Uuid,
+                String,
+                Option<String>,
+                Option<String>,
+                String,
+                Option<String>,
+                Option<String>,
+                bool,
+                Option<i32>,
+                Option<i32>,
+            ),
+        >(
             "SELECT i.id, i.name, i.province, i.city, i.level, i.intro, i.website, \
                     COALESCE(EXISTS( \
                         SELECT 1 FROM study_targets st \
@@ -131,7 +142,12 @@ impl InstitutionRepo for SqlxInstitutionRepo {
         .bind(filter.page_size)
         .bind(offset)
         .bind(filter.favorite_only)
-        .bind(filter.tag.as_deref().filter(|t| !t.trim().is_empty() && *t != "all"))
+        .bind(
+            filter
+                .tag
+                .as_deref()
+                .filter(|t| !t.trim().is_empty() && *t != "all"),
+        )
         .fetch_all(pool)
         .await
         .map_err(map_db_error)?;
@@ -158,7 +174,12 @@ impl InstitutionRepo for SqlxInstitutionRepo {
         .bind(level)
         .bind(filter.favorite_only)
         .bind(viewer_id)
-        .bind(filter.tag.as_deref().filter(|t| !t.trim().is_empty() && *t != "all"))
+        .bind(
+            filter
+                .tag
+                .as_deref()
+                .filter(|t| !t.trim().is_empty() && *t != "all"),
+        )
         .fetch_one(pool)
         .await
         .map_err(map_db_error)?;
@@ -166,7 +187,18 @@ impl InstitutionRepo for SqlxInstitutionRepo {
         let mut items: Vec<InstitutionSummary> = rows
             .into_iter()
             .map(
-                |(id, name, province, city, level, intro, website, favorited, min_rank, min_rank_year)| {
+                |(
+                    id,
+                    name,
+                    province,
+                    city,
+                    level,
+                    intro,
+                    website,
+                    favorited,
+                    min_rank,
+                    min_rank_year,
+                )| {
                     InstitutionSummary {
                         id,
                         name,
@@ -203,9 +235,19 @@ impl InstitutionRepo for SqlxInstitutionRepo {
     ) -> RepoResult<Option<InstitutionDetail>> {
         let pool = pool_or_unavailable(&self.pool)?;
 
-        let head = sqlx::query_as::<_, (
-            Uuid, String, Option<String>, Option<String>, String, Option<String>, Option<String>, bool,
-        )>(
+        let head = sqlx::query_as::<
+            _,
+            (
+                Uuid,
+                String,
+                Option<String>,
+                Option<String>,
+                String,
+                Option<String>,
+                Option<String>,
+                bool,
+            ),
+        >(
             "SELECT i.id, i.name, i.province, i.city, i.level, i.website, i.intro, \
                     COALESCE(EXISTS( \
                         SELECT 1 FROM study_targets st \
@@ -224,9 +266,18 @@ impl InstitutionRepo for SqlxInstitutionRepo {
             return Ok(None);
         };
 
-        let major_rows = sqlx::query_as::<_, (
-            Uuid, String, Option<String>, Option<String>, Vec<String>, Option<i32>, Option<i32>,
-        )>(
+        let major_rows = sqlx::query_as::<
+            _,
+            (
+                Uuid,
+                String,
+                Option<String>,
+                Option<String>,
+                Vec<String>,
+                Option<i32>,
+                Option<i32>,
+            ),
+        >(
             "SELECT m.id, m.name, m.category, m.intro, m.keywords, \
                     best.min_rank, best.year \
              FROM majors m \
@@ -279,10 +330,21 @@ impl InstitutionRepo for SqlxInstitutionRepo {
 
     async fn list_admissions(&self, major_id: Uuid) -> RepoResult<Vec<AdmissionRecord>> {
         let pool = pool_or_unavailable(&self.pool)?;
-        let rows = sqlx::query_as::<_, (
-            Uuid, Uuid, i32, String, Option<i32>, Option<i32>, Option<i32>, Option<i32>,
-            Option<i32>, Option<i32>,
-        )>(
+        let rows = sqlx::query_as::<
+            _,
+            (
+                Uuid,
+                Uuid,
+                i32,
+                String,
+                Option<i32>,
+                Option<i32>,
+                Option<i32>,
+                Option<i32>,
+                Option<i32>,
+                Option<i32>,
+            ),
+        >(
             "SELECT id, major_id, year, exam_type, min_score, max_score, min_rank, max_rank, \
                     plan_count, applied_count \
              FROM admission_records WHERE major_id = $1 \
@@ -295,7 +357,18 @@ impl InstitutionRepo for SqlxInstitutionRepo {
         Ok(rows
             .into_iter()
             .map(
-                |(id, major_id, year, exam_type, min_score, max_score, min_rank, max_rank, plan_count, applied_count)| {
+                |(
+                    id,
+                    major_id,
+                    year,
+                    exam_type,
+                    min_score,
+                    max_score,
+                    min_rank,
+                    max_rank,
+                    plan_count,
+                    applied_count,
+                )| {
                     AdmissionRecord {
                         id,
                         major_id,
@@ -399,11 +472,7 @@ impl InstitutionRepo for SqlxInstitutionRepo {
         Ok(())
     }
 
-    async fn toggle_favorite(
-        &self,
-        student_id: Uuid,
-        institution_id: Uuid,
-    ) -> RepoResult<bool> {
+    async fn toggle_favorite(&self, student_id: Uuid, institution_id: Uuid) -> RepoResult<bool> {
         let pool = pool_or_unavailable(&self.pool)?;
         let mut tx = pool.begin().await.map_err(map_db_error)?;
 
@@ -446,10 +515,20 @@ impl InstitutionRepo for SqlxInstitutionRepo {
 
     async fn list_favorites(&self, student_id: Uuid) -> RepoResult<Vec<InstitutionSummary>> {
         let pool = pool_or_unavailable(&self.pool)?;
-        let rows = sqlx::query_as::<_, (
-            Uuid, String, Option<String>, Option<String>, String, Option<String>, Option<String>,
-            Option<i32>, Option<i32>,
-        )>(
+        let rows = sqlx::query_as::<
+            _,
+            (
+                Uuid,
+                String,
+                Option<String>,
+                Option<String>,
+                String,
+                Option<String>,
+                Option<String>,
+                Option<i32>,
+                Option<i32>,
+            ),
+        >(
             "SELECT i.id, i.name, i.province, i.city, i.level, i.intro, i.website, \
                     best.min_rank, best.year \
              FROM study_targets st \

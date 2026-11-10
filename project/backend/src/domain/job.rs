@@ -104,13 +104,22 @@ impl JobFilter {
             .keyword
             .map(|k| k.trim().to_string())
             .filter(|k| !k.is_empty());
-        self.tag = self.tag.map(|t| t.trim().to_string()).filter(|t| !t.is_empty() && t != "all");
-        self.status = self.status.map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+        self.tag = self
+            .tag
+            .map(|t| t.trim().to_string())
+            .filter(|t| !t.is_empty() && t != "all");
+        self.status = self
+            .status
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty());
         self.sort = self
             .sort
             .map(|s| s.trim().to_string())
             .filter(|s| matches!(s.as_str(), "newest" | "salary" | "hot"));
-        self.city = self.city.map(|c| c.trim().to_string()).filter(|c| !c.is_empty());
+        self.city = self
+            .city
+            .map(|c| c.trim().to_string())
+            .filter(|c| !c.is_empty());
         self.employment_type = self
             .employment_type
             .map(|t| t.trim().to_string())

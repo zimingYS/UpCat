@@ -10,9 +10,9 @@
 //!
 //! 说明：返回体直接复用领域结构（`ConsultationSummary` 等），字段改名即等于破坏线上契约。
 
+use axum::Json;
 use axum::extract::{Extension, Path, Query, State};
 use axum::http::StatusCode;
-use axum::Json;
 use serde::Deserialize;
 use uuid::Uuid;
 

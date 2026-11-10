@@ -253,7 +253,7 @@ import { computed, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { ArrowLeft, Promotion, Star, StarFilled } from "@element-plus/icons-vue";
 import { useI18n } from "vue-i18n";
-import { ElMessage, ElNotification } from "element-plus";
+import { ElNotification } from "element-plus";
 import { jobApi, type Job } from "@/api/job.ts";
 import { buildSeqMap, getJobIdBySeq, companyLogo, calcMatch, matchColor, type MatchResult } from "./utils.ts";
 

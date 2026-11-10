@@ -93,7 +93,7 @@ export const sendChatMessageApi = (data: SendChatMessageParams): AsyncIterable<C
       let buffer = "";
       let done = false;
       let reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
-      let pending: ChatStreamEvent[] = [];
+      const pending: ChatStreamEvent[] = [];
 
       const pull: () => Promise<IteratorResult<ChatStreamEvent>> = async () => {
         if (pending.length > 0) {

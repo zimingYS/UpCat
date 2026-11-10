@@ -142,8 +142,7 @@ pub trait InstitutionRepo: Send + Sync {
     async fn delete_major(&self, id: Uuid) -> RepoResult<()>;
 
     /// 学生：收藏/取消收藏院校（toggle），返回操作后的收藏状态。
-    async fn toggle_favorite(&self, student_id: Uuid, institution_id: Uuid)
-        -> RepoResult<bool>;
+    async fn toggle_favorite(&self, student_id: Uuid, institution_id: Uuid) -> RepoResult<bool>;
 
     /// 学生：收藏列表（升序按收藏时间）。
     async fn list_favorites(&self, student_id: Uuid) -> RepoResult<Vec<InstitutionSummary>>;

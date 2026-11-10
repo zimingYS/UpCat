@@ -135,7 +135,12 @@ fn event_from_object(value: &Value) -> Option<NodeEvent> {
         .or_else(|| obj.get("summary"))
         .and_then(Value::as_str)
         .map(|s| s.to_string());
-    Some(NodeEvent { node, status, cost_ms, detail })
+    Some(NodeEvent {
+        node,
+        status,
+        cost_ms,
+        detail,
+    })
 }
 
 #[cfg(test)]
@@ -164,7 +169,11 @@ mod tests {
         });
         let events = parse_node_stats(&value);
         assert_eq!(events.len(), 3);
-        assert!(events.iter().any(|e| e.node == "tools" && e.status == "failed"));
+        assert!(
+            events
+                .iter()
+                .any(|e| e.node == "tools" && e.status == "failed")
+        );
     }
 
     #[test]

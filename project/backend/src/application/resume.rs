@@ -10,8 +10,8 @@ use uuid::Uuid;
 
 use crate::domain::ports::RepoError;
 use crate::domain::resume::{
-    ResumeFilter, ResumeRecord, ResumeRepo, ResumeStats, ReviewEntry, ReviewVerdict,
-    RESUME_STATUSES,
+    RESUME_STATUSES, ResumeFilter, ResumeRecord, ResumeRepo, ResumeStats, ReviewEntry,
+    ReviewVerdict,
 };
 use crate::domain::user::CurrentUser;
 use crate::error::AppError;
@@ -107,11 +107,7 @@ impl ResumeService {
             .map_err(map_repo_error)
     }
 
-    pub async fn get_mine(
-        &self,
-        actor: &CurrentUser,
-        id: Uuid,
-    ) -> Result<ResumeRecord, AppError> {
+    pub async fn get_mine(&self, actor: &CurrentUser, id: Uuid) -> Result<ResumeRecord, AppError> {
         require_student(actor)?;
         self.repo
             .find_owned(id, actor.user_id)
@@ -132,7 +128,11 @@ impl ResumeService {
     ) -> Result<ResumeRecord, AppError> {
         require_student(actor)?;
 
-        let ext = file_name.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
+        let ext = file_name
+            .rsplit('.')
+            .next()
+            .unwrap_or("")
+            .to_ascii_lowercase();
         if !matches!(ext.as_str(), "pdf" | "doc" | "docx") {
             return Err(AppError::validation("仅支持 PDF / Word 文件"));
         }
@@ -253,7 +253,9 @@ fn map_repo_error(err: RepoError) -> AppError {
     match err {
         RepoError::Unavailable => AppError::service_unavailable("数据库不可用"),
         // 仓储用 Conflict 表达「状态不是 pending」，这里给出可读提示。
-        RepoError::Conflict => AppError::business_rule_violation("该简历当前状态不可审核，请刷新列表"),
+        RepoError::Conflict => {
+            AppError::business_rule_violation("该简历当前状态不可审核，请刷新列表")
+        }
         RepoError::NotFound => AppError::not_found("简历不存在"),
         RepoError::Database(detail) => {
             tracing::error!(error = %detail, "resume database query failed");

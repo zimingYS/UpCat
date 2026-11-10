@@ -252,17 +252,17 @@ impl KnowledgeRepo for SqlxKnowledgeRepo {
             document_where!(),
             " ORDER BY d.created_at DESC LIMIT $7 OFFSET $8"
         ))
-            .bind(scope.school_ids.as_deref())
-            .bind(filter.school_id)
-            .bind(category)
-            .bind(keyword)
-            .bind(filter.effective_date)
-            .bind(status)
-            .bind(i64::from(page.page_size))
-            .bind(page.offset())
-            .fetch_all(pool)
-            .await
-            .map_err(map_db_error)?;
+        .bind(scope.school_ids.as_deref())
+        .bind(filter.school_id)
+        .bind(category)
+        .bind(keyword)
+        .bind(filter.effective_date)
+        .bind(status)
+        .bind(i64::from(page.page_size))
+        .bind(page.offset())
+        .fetch_all(pool)
+        .await
+        .map_err(map_db_error)?;
 
         let total: i64 = sqlx::query_scalar(concat!(
             "SELECT COUNT(*) FROM documents d WHERE ",
@@ -282,12 +282,14 @@ impl KnowledgeRepo for SqlxKnowledgeRepo {
             items: rows
                 .into_iter()
                 .filter_map(|row| {
-                    row.document.into_record().map(|document| DocumentWithStats {
-                        document,
-                        chunk_count: row.chunk_count,
-                        char_count: row.char_count,
-                        embedded_count: row.embedded_count,
-                    })
+                    row.document
+                        .into_record()
+                        .map(|document| DocumentWithStats {
+                            document,
+                            chunk_count: row.chunk_count,
+                            char_count: row.char_count,
+                            embedded_count: row.embedded_count,
+                        })
                 })
                 .collect(),
             total,
@@ -517,11 +519,13 @@ impl KnowledgeRepo for SqlxKnowledgeRepo {
             .execute(&mut *tx)
             .await
             .map_err(map_db_error)?;
-        sqlx::query("DELETE FROM tasks WHERE type = 'knowledge_ingest' AND payload->>'document_id' = $1")
-            .bind(document_id.to_string())
-            .execute(&mut *tx)
-            .await
-            .map_err(map_db_error)?;
+        sqlx::query(
+            "DELETE FROM tasks WHERE type = 'knowledge_ingest' AND payload->>'document_id' = $1",
+        )
+        .bind(document_id.to_string())
+        .execute(&mut *tx)
+        .await
+        .map_err(map_db_error)?;
         let done = sqlx::query("DELETE FROM documents WHERE id = $1")
             .bind(document_id)
             .execute(&mut *tx)

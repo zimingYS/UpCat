@@ -10,9 +10,9 @@
 //! 生成接口是同步的：当前 `rule` 引擎只做聚合 + 模板渲染，毫秒级返回。
 //! 接入大模型后同一接口改为「创建任务 + 轮询」，返回结构与状态枚举已预留。
 
+use axum::Json;
 use axum::extract::{Extension, Path, Query, State};
 use axum::http::StatusCode;
-use axum::Json;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -167,7 +167,11 @@ pub async fn get_report(
         .get(&context.user, id)
         .await
         .map_err(|e| e.into_api(request_id.clone()))?;
-    Ok(Json(ApiResponse::ok(to_dto(record), &request_id, "请求成功")))
+    Ok(Json(ApiResponse::ok(
+        to_dto(record),
+        &request_id,
+        "请求成功",
+    )))
 }
 
 /// 生成报告。生成后**主动失效大盘缓存**：报告数字与大盘同源，避免两处显示不一致。
@@ -191,7 +195,11 @@ pub async fn generate_report(
     state.cache.del(&[KEY_ADMIN_OVERVIEW]).await;
     Ok((
         StatusCode::CREATED,
-        Json(ApiResponse::created(to_dto(record), &request_id, "报告已生成")),
+        Json(ApiResponse::created(
+            to_dto(record),
+            &request_id,
+            "报告已生成",
+        )),
     ))
 }
 
