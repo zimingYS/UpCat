@@ -2,6 +2,7 @@
 
 pub mod agent_run_repo;
 pub mod ai_client;
+pub mod api_key_repo;
 pub mod ai_service;
 pub mod article_repo;
 pub mod audit_repo;

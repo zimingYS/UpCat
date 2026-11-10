@@ -146,6 +146,49 @@ const FIND_SQL: &str = "SELECT r.id, r.student_id, \
  LEFT JOIN users ru ON ru.id = rv.reviewer_id \
  WHERE r.id = $1";
 
+/// 学生端列表 SQL（按 student_id 过滤，更新时间倒序）。
+const LIST_BY_STUDENT_SQL: &str = "SELECT r.id, r.student_id, \
+        COALESCE(NULLIF(u.display_name, ''), u.username) AS student_name, \
+        sp.student_no, sp.major, sp.grade, \
+        r.title, r.status, r.is_primary, r.source, r.template, r.version, r.content, \
+        r.created_at, r.updated_at, \
+        rv.round AS review_round, rv.verdict AS review_verdict, \
+        rv.comment AS review_comment, \
+        COALESCE(NULLIF(ru.display_name, ''), ru.username) AS reviewer_name, \
+        rv.created_at AS reviewed_at \
+ FROM resumes r \
+ JOIN users u ON u.id = r.student_id \
+ LEFT JOIN student_profiles sp ON sp.user_id = r.student_id \
+ LEFT JOIN LATERAL ( \
+     SELECT rr.round, rr.verdict, rr.comment, rr.reviewer_id, rr.created_at \
+     FROM resume_reviews rr WHERE rr.resume_id = r.id \
+     ORDER BY rr.round DESC LIMIT 1 \
+ ) rv ON true \
+ LEFT JOIN users ru ON ru.id = rv.reviewer_id \
+ WHERE r.student_id = $1 \
+ ORDER BY r.updated_at DESC";
+
+/// 学生端详情 SQL（同时校验 student_id 归属，防越权）。
+const FIND_OWNED_SQL: &str = "SELECT r.id, r.student_id, \
+        COALESCE(NULLIF(u.display_name, ''), u.username) AS student_name, \
+        sp.student_no, sp.major, sp.grade, \
+        r.title, r.status, r.is_primary, r.source, r.template, r.version, r.content, \
+        r.created_at, r.updated_at, \
+        rv.round AS review_round, rv.verdict AS review_verdict, \
+        rv.comment AS review_comment, \
+        COALESCE(NULLIF(ru.display_name, ''), ru.username) AS reviewer_name, \
+        rv.created_at AS reviewed_at \
+ FROM resumes r \
+ JOIN users u ON u.id = r.student_id \
+ LEFT JOIN student_profiles sp ON sp.user_id = r.student_id \
+ LEFT JOIN LATERAL ( \
+     SELECT rr.round, rr.verdict, rr.comment, rr.reviewer_id, rr.created_at \
+     FROM resume_reviews rr WHERE rr.resume_id = r.id \
+     ORDER BY rr.round DESC LIMIT 1 \
+ ) rv ON true \
+ LEFT JOIN users ru ON ru.id = rv.reviewer_id \
+ WHERE r.id = $1 AND r.student_id = $2";
+
 #[async_trait::async_trait]
 impl ResumeRepo for SqlxResumeRepo {
     async fn list(&self, filter: &ResumeFilter) -> RepoResult<Vec<ResumeRecord>> {
@@ -283,5 +326,172 @@ impl ResumeRepo for SqlxResumeRepo {
                 created_at,
             })
             .collect())
+    }
+
+    async fn list_by_student(&self, student_id: Uuid) -> RepoResult<Vec<ResumeRecord>> {
+        let pool = pool_or_unavailable(&self.pool)?;
+        let rows = sqlx::query_as::<_, ResumeRow>(LIST_BY_STUDENT_SQL)
+            .bind(student_id)
+            .fetch_all(pool)
+            .await
+            .map_err(map_db_error)?;
+        Ok(rows.into_iter().map(ResumeRecord::from).collect())
+    }
+
+    async fn find_owned(
+        &self,
+        id: Uuid,
+        student_id: Uuid,
+    ) -> RepoResult<Option<ResumeRecord>> {
+        let pool = pool_or_unavailable(&self.pool)?;
+        let row = sqlx::query_as::<_, ResumeRow>(FIND_OWNED_SQL)
+            .bind(id)
+            .bind(student_id)
+            .fetch_optional(pool)
+            .await
+            .map_err(map_db_error)?;
+        Ok(row.map(ResumeRecord::from))
+    }
+
+    async fn create_uploaded(
+        &self,
+        student_id: Uuid,
+        title: &str,
+        file_id: Option<Uuid>,
+        content: Value,
+    ) -> RepoResult<ResumeRecord> {
+        let pool = pool_or_unavailable(&self.pool)?;
+        let id: Uuid = sqlx::query_scalar(
+            "INSERT INTO resumes \
+             (student_id, title, is_primary, status, source, template, content, version, file_id) \
+             VALUES ($1, $2, false, 'pending', 'upload', 'zh-default', $3, 1, $4) \
+             RETURNING id",
+        )
+        .bind(student_id)
+        .bind(title)
+        .bind(&content)
+        .bind(file_id)
+        .fetch_one(pool)
+        .await
+        .map_err(map_db_error)?;
+
+        let row = sqlx::query_as::<_, ResumeRow>(FIND_SQL)
+            .bind(id)
+            .fetch_optional(pool)
+            .await
+            .map_err(map_db_error)?;
+        row.map(ResumeRecord::from)
+            .ok_or_else(|| RepoError::Database("创建简历后查询失败".to_string()))
+    }
+
+    async fn create_online(
+        &self,
+        student_id: Uuid,
+        title: &str,
+        content: Value,
+    ) -> RepoResult<ResumeRecord> {
+        let pool = pool_or_unavailable(&self.pool)?;
+        let id: Uuid = sqlx::query_scalar(
+            "INSERT INTO resumes \
+             (student_id, title, is_primary, status, source, template, content, version) \
+             VALUES ($1, $2, false, 'draft', 'online', 'zh-default', $3, 1) \
+             RETURNING id",
+        )
+        .bind(student_id)
+        .bind(title)
+        .bind(&content)
+        .fetch_one(pool)
+        .await
+        .map_err(map_db_error)?;
+
+        let row = sqlx::query_as::<_, ResumeRow>(FIND_SQL)
+            .bind(id)
+            .fetch_optional(pool)
+            .await
+            .map_err(map_db_error)?;
+        row.map(ResumeRecord::from)
+            .ok_or_else(|| RepoError::Database("创建简历后查询失败".to_string()))
+    }
+
+    async fn update_content(
+        &self,
+        id: Uuid,
+        student_id: Uuid,
+        title: &str,
+        content: Value,
+    ) -> RepoResult<ResumeRecord> {
+        let pool = pool_or_unavailable(&self.pool)?;
+        let updated_id: Option<Uuid> = sqlx::query_scalar(
+            "UPDATE resumes SET title = $3, content = $4, updated_at = now() \
+             WHERE id = $1 AND student_id = $2 RETURNING id",
+        )
+        .bind(id)
+        .bind(student_id)
+        .bind(title)
+        .bind(&content)
+        .fetch_optional(pool)
+        .await
+        .map_err(map_db_error)?;
+        let Some(updated_id) = updated_id else {
+            return Err(RepoError::NotFound);
+        };
+        let row = sqlx::query_as::<_, ResumeRow>(FIND_SQL)
+            .bind(updated_id)
+            .fetch_optional(pool)
+            .await
+            .map_err(map_db_error)?;
+        row.map(ResumeRecord::from)
+            .ok_or_else(|| RepoError::Database("更新简历后查询失败".to_string()))
+    }
+
+    async fn set_primary(&self, id: Uuid, student_id: Uuid) -> RepoResult<()> {
+        let pool = pool_or_unavailable(&self.pool)?;
+        sqlx::query(
+            "UPDATE resumes SET is_primary = (id = $1), updated_at = now() \
+             WHERE student_id = $2 AND (id = $1 OR is_primary = true)",
+        )
+        .bind(id)
+        .bind(student_id)
+        .execute(pool)
+        .await
+        .map_err(map_db_error)?;
+        Ok(())
+    }
+
+    async fn delete_owned(&self, id: Uuid, student_id: Uuid) -> RepoResult<()> {
+        let pool = pool_or_unavailable(&self.pool)?;
+        let affected = sqlx::query("DELETE FROM resumes WHERE id = $1 AND student_id = $2")
+            .bind(id)
+            .bind(student_id)
+            .execute(pool)
+            .await
+            .map_err(map_db_error)?;
+        if affected.rows_affected() == 0 {
+            return Err(RepoError::NotFound);
+        }
+        Ok(())
+    }
+
+    async fn submit(&self, id: Uuid, student_id: Uuid) -> RepoResult<ResumeRecord> {
+        let pool = pool_or_unavailable(&self.pool)?;
+        let updated_id: Option<Uuid> = sqlx::query_scalar(
+            "UPDATE resumes SET status = 'pending', updated_at = now() \
+             WHERE id = $1 AND student_id = $2 AND status = 'draft' RETURNING id",
+        )
+        .bind(id)
+        .bind(student_id)
+        .fetch_optional(pool)
+        .await
+        .map_err(map_db_error)?;
+        let Some(updated_id) = updated_id else {
+            return Err(RepoError::Conflict);
+        };
+        let row = sqlx::query_as::<_, ResumeRow>(FIND_SQL)
+            .bind(updated_id)
+            .fetch_optional(pool)
+            .await
+            .map_err(map_db_error)?;
+        row.map(ResumeRecord::from)
+            .ok_or_else(|| RepoError::Database("提交简历后查询失败".to_string()))
     }
 }

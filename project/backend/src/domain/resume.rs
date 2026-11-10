@@ -109,6 +109,48 @@ pub trait ResumeRepo: Send + Sync {
     async fn stats(&self) -> RepoResult<ResumeStats>;
     /// 某简历的全部审核记录（按 round 升序），供详情页展示审核链。
     async fn reviews_of(&self, id: Uuid) -> RepoResult<Vec<ReviewEntry>>;
+
+    // ---- 学生端：按 student_id 隔离，防越权 ----
+
+    /// 学生查看自己的简历列表（按更新时间倒序）。
+    async fn list_by_student(&self, student_id: Uuid) -> RepoResult<Vec<ResumeRecord>>;
+    /// 学生查看自己的简历详情（同时校验归属，非本人返回 None）。
+    async fn find_owned(&self, id: Uuid, student_id: Uuid) -> RepoResult<Option<ResumeRecord>>;
+
+    /// 学生上传简历文件，创建 source='upload' 的简历记录。
+    async fn create_uploaded(
+        &self,
+        student_id: Uuid,
+        title: &str,
+        file_id: Option<Uuid>,
+        content: Value,
+    ) -> RepoResult<ResumeRecord>;
+
+    /// 学生创建在线简历（draft 状态）。
+    async fn create_online(
+        &self,
+        student_id: Uuid,
+        title: &str,
+        content: Value,
+    ) -> RepoResult<ResumeRecord>;
+
+    /// 学生更新简历标题和正文。
+    async fn update_content(
+        &self,
+        id: Uuid,
+        student_id: Uuid,
+        title: &str,
+        content: Value,
+    ) -> RepoResult<ResumeRecord>;
+
+    /// 学生设默认简历（同学生其他简历自动取消默认）。
+    async fn set_primary(&self, id: Uuid, student_id: Uuid) -> RepoResult<()>;
+
+    /// 学生删除自己的简历（级联删除审核记录）。
+    async fn delete_owned(&self, id: Uuid, student_id: Uuid) -> RepoResult<()>;
+
+    /// 学生提交审核（draft → pending）。
+    async fn submit(&self, id: Uuid, student_id: Uuid) -> RepoResult<ResumeRecord>;
 }
 
 /// 审核记录条目。

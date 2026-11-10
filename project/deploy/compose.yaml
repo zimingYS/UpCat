@@ -44,6 +44,9 @@ services:
       AI_API_KEY: "${AI_API_KEY:-}"
       AI_EMBEDDING_MODEL: "${AI_EMBEDDING_MODEL:-}"
       AI_EMBEDDING_DIMENSIONS: "${AI_EMBEDDING_DIMENSIONS:-1024}"
+      # 对话侧密钥（透传给 backend 用于 API Key 管理自动导入；对话请求仍由 Python 服务发起）
+      LLM_BASE_URL: "${LLM_BASE_URL:-}"
+      LLM_API_KEY: "${LLM_API_KEY:-}"
       # ---- Python AI 服务（对话 / SSE）----
       # 留空则 /api/v1/ai/chat/stream 直接回一条"引擎未配置"的提示，不报 5xx。
       AI_SERVICE_URL: "http://ai:8000"

@@ -46,6 +46,10 @@ pub struct AppConfig {
     pub ai_base_url: String,
     /// 模型服务密钥（仅内存；`Debug` 输出 `<redacted>`）。
     pub ai_api_key: String,
+    /// 对话模型服务基础地址（Python AI 服务侧；空表示未配置）。
+    pub llm_base_url: String,
+    /// 对话模型服务密钥（Python AI 服务侧；`Debug` 输出 `<redacted>`）。
+    pub llm_api_key: String,
     /// Chat 模型名（本轮能力预留）。
     pub ai_chat_model: String,
     /// Embedding 模型名（入库必填）。
@@ -109,6 +113,8 @@ impl fmt::Debug for AppConfig {
             .field("ai_provider", &self.ai_provider)
             .field("ai_base_url", &self.ai_base_url)
             .field("ai_api_key", &"<redacted>")
+            .field("llm_base_url", &self.llm_base_url)
+            .field("llm_api_key", &"<redacted>")
             .field("ai_chat_model", &self.ai_chat_model)
             .field("ai_embedding_model", &self.ai_embedding_model)
             .field("ai_embedding_dimensions", &self.ai_embedding_dimensions)
@@ -343,6 +349,8 @@ impl AppConfig {
             ai_provider: optional(&get, "AI_PROVIDER", "openai_compatible"),
             ai_base_url: optional(&get, "AI_BASE_URL", ""),
             ai_api_key: optional(&get, "AI_API_KEY", ""),
+            llm_base_url: optional(&get, "LLM_BASE_URL", ""),
+            llm_api_key: optional(&get, "LLM_API_KEY", ""),
             ai_chat_model: optional(&get, "AI_CHAT_MODEL", ""),
             ai_embedding_model: optional(&get, "AI_EMBEDDING_MODEL", ""),
             ai_embedding_dimensions: parse_ranged(

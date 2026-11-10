@@ -71,6 +71,9 @@
         </router-view>
       </el-main>
     </el-container>
+
+    <!-- 浮动 AI 对话窗口：三端共存，可拖拽可收起 -->
+    <FloatingAiChat />
   </el-container>
 </template>
 
@@ -92,6 +95,7 @@ import avatar from "@/assets/images/logo/UpCat.jpg";
 import Dark from "@/layouts/components/Header/components/Dark.vue";
 import Language from "@/layouts/components/Header/components/Language.vue";
 import ThemeColor from "@/views/login/components/ThemeColor.vue";
+import FloatingAiChat from "@/components/FloatingAiChat.vue";
 
 const PROFILE_URL = "/profile";
 

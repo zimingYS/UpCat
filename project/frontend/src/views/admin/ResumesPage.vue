@@ -105,7 +105,7 @@
               <section v-for="(section, idx) in sections" :key="idx" class="section-block">
                 <h4 class="section-title">{{ section.title }}</h4>
                 <ul class="section-items">
-                  <li v-for="(line, i) in section.items" :key="i">{{ line }}</li>
+                  <li v-for="(line, i) in section.items" :key="i" style="white-space: pre-wrap;">{{ formatItem(line) }}</li>
                 </ul>
               </section>
             </div>
@@ -197,6 +197,21 @@ const comment = ref("");
 let searchTimer: ReturnType<typeof setTimeout> | null = null;
 
 const sections = computed<ResumeSection[]>(() => current.value?.content?.sections ?? []);
+
+const formatItem = (item: unknown): string => {
+  if (typeof item === "string") return item;
+  if (item && typeof item === "object") {
+    const o = item as Record<string, unknown>;
+    if (o.school) return `${o.school ?? ""} ${o.major ?? ""} · ${o.degree ?? ""}（${o.range ?? ""}）· GPA ${o.gpa ?? ""}`;
+    if (o.org) return `${o.org ?? ""} · ${o.role ?? ""}（${o.range ?? ""}）\n${o.desc ?? ""}`;
+    if (o.name) {
+      const stack = Array.isArray(o.stack) ? o.stack.join(" / ") : "";
+      return `${o.name ?? ""} · ${o.role ?? ""}（${o.range ?? ""}）\n${o.desc ?? ""}${stack ? "\n技术栈：" + stack : ""}`;
+    }
+    try { return JSON.stringify(o); } catch { return String(o); }
+  }
+  return String(item);
+};
 
 const statusText = (status: string): string =>
   ({ draft: "草稿", pending: "待审核", approved: "已通过", needs_revision: "需修改" })[status] ?? status;

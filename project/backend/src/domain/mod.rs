@@ -3,6 +3,7 @@
 //! 约束：`domain` 不依赖 `axum`/`sqlx`/`argon2`，仅依赖 `uuid`/`chrono`/`async-trait` 等基础类型。
 
 pub mod agent_run;
+pub mod api_key;
 pub mod article;
 pub mod auth;
 pub mod captcha;
