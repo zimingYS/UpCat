@@ -34,9 +34,11 @@ fn map_db_error(err: sqlx::Error) -> RepoError {
 }
 
 /// 列表 SQL（静态字符串：sqlx 不接受运行时拼接的 SQL，避免注入面）。
+/// 署名优先级：笔名 > 账号显示名 > 账号名（发布老师展示口径三端一致）。
 const LIST_SQL: &str = "SELECT a.id, a.title, a.summary, a.content, a.cover_url, a.status, \
         cat.slug, cat.name, a.author_id, \
-        COALESCE(NULLIF(a.author_name, ''), u.username) AS author_name, \
+        COALESCE(NULLIF(a.author_name, ''), NULLIF(u.display_name, ''), u.username) AS author_name, \
+        a.views_count, \
         a.published_at, a.created_at, a.updated_at \
  FROM articles a \
  JOIN users u ON u.id = a.author_id \
@@ -68,7 +70,8 @@ const COUNT_SQL: &str = "SELECT COUNT(*)::bigint FROM articles a \
 /// 详情 SQL。
 const FIND_SQL: &str = "SELECT a.id, a.title, a.summary, a.content, a.cover_url, a.status, \
         cat.slug, cat.name, a.author_id, \
-        COALESCE(NULLIF(a.author_name, ''), u.username) AS author_name, \
+        COALESCE(NULLIF(a.author_name, ''), NULLIF(u.display_name, ''), u.username) AS author_name, \
+        a.views_count, \
         a.published_at, a.created_at, a.updated_at \
  FROM articles a \
  JOIN users u ON u.id = a.author_id \
@@ -91,6 +94,7 @@ type ArticleRow = (
     Option<String>,
     Uuid,
     String,
+    i64,
     Option<chrono::DateTime<chrono::Utc>>,
     chrono::DateTime<chrono::Utc>,
     chrono::DateTime<chrono::Utc>,
@@ -108,6 +112,7 @@ fn to_record(row: ArticleRow) -> ArticleRecord {
         category_name,
         author_id,
         author_name,
+        views_count,
         published_at,
         created_at,
         updated_at,
@@ -123,6 +128,7 @@ fn to_record(row: ArticleRow) -> ArticleRecord {
         category_name,
         author_id,
         author_name,
+        views_count,
         published_at,
         created_at,
         updated_at,
@@ -261,11 +267,12 @@ impl ArticleRepo for SqlxArticleRepo {
 
     async fn stats(&self) -> RepoResult<ArticleStats> {
         let pool = pool_or_unavailable(&self.pool)?;
-        let row = sqlx::query_as::<_, (i64, i64, i64, i64)>(
+        let row = sqlx::query_as::<_, (i64, i64, i64, i64, i64)>(
             "SELECT COUNT(*)::bigint, \
                     COUNT(*) FILTER (WHERE status = 'published')::bigint, \
                     COUNT(*) FILTER (WHERE status = 'draft')::bigint, \
-                    COUNT(*) FILTER (WHERE status = 'offline')::bigint \
+                    COUNT(*) FILTER (WHERE status = 'offline')::bigint, \
+                    COALESCE(SUM(views_count), 0)::bigint \
              FROM articles",
         )
         .fetch_one(pool)
@@ -276,7 +283,22 @@ impl ArticleRepo for SqlxArticleRepo {
             published: row.1,
             draft: row.2,
             offline: row.3,
+            total_views: row.4,
         })
+    }
+
+    async fn increment_views(&self, id: Uuid) -> RepoResult<i64> {
+        let pool = pool_or_unavailable(&self.pool)?;
+        let views: i64 = sqlx::query_scalar(
+            "UPDATE articles SET views_count = views_count + 1 \
+             WHERE id = $1 RETURNING views_count",
+        )
+        .bind(id)
+        .fetch_optional(pool)
+        .await
+        .map_err(map_db_error)?
+        .ok_or(RepoError::NotFound)?;
+        Ok(views)
     }
 
     async fn set_category(&self, id: Uuid, slug: Option<&str>) -> RepoResult<()> {

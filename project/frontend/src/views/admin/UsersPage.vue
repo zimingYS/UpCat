@@ -1,91 +1,133 @@
 <template>
-  <div class="admin-page">
-    <header class="page-head">
-      <div>
-        <h1>用户管理</h1>
-        <p class="page-sub">管理平台所有账号，包括管理员、教师和学生</p>
-      </div>
-      <el-button type="primary" :icon="Plus" @click="openCreate">新建账号</el-button>
-    </header>
+  <div class="admin-shell">
+    <AdminHero
+      title="用户管理"
+      subtitle="平台账号与三角色权限的统一管理，支持角色调整、密码重置与教师账号开通"
+    >
+      <template #actions>
+        <el-button type="primary" :icon="Plus" @click="openCreate('teacher')">新增教师账号</el-button>
+        <el-button :icon="Plus" @click="openCreate('student')">新增学生账号</el-button>
+      </template>
 
-    <div class="stat-cards">
-      <div class="stat-card">
-        <span class="stat-num">{{ counts.total }}</span><span class="stat-label">总账号数</span>
-      </div>
-      <div class="stat-card">
-        <span class="stat-num">{{ counts.admin }}</span><span class="stat-label">管理员</span>
-      </div>
-      <div class="stat-card">
-        <span class="stat-num">{{ counts.teacher }}</span><span class="stat-label">教师</span>
-      </div>
-      <div class="stat-card">
-        <span class="stat-num">{{ counts.student }}</span><span class="stat-label">学生</span>
-      </div>
-    </div>
+      <template #stats>
+        <AdminStat :value="counts.student" label="学生" />
+        <AdminStat :value="counts.teacher" label="教师" />
+        <AdminStat :value="counts.admin" label="管理员" />
+      </template>
 
-    <div class="filter-bar">
-      <el-input
-        v-model="keyword"
-        placeholder="搜索用户名 / 昵称"
-        :prefix-icon="Search"
-        clearable
-        class="filter-search"
-        @input="onSearchInput"
-        @clear="onSearchClear"
-        @keyup.enter="onSearchEnter"
-      />
-      <el-select v-model="roleFilter" clearable placeholder="角色筛选" @change="onRoleChange">
-        <el-option label="管理员" value="admin" />
-        <el-option label="教师" value="teacher" />
-        <el-option label="学生" value="student" />
-      </el-select>
-      <el-button :loading="loading" @click="fetchList">刷新</el-button>
-    </div>
+      <template #toolbar>
+        <div class="admin-hero__toolbar-left">
+          <div class="admin-tabs">
+            <button
+              v-for="tab in roleTabs"
+              :key="tab.value"
+              type="button"
+              class="admin-tab"
+              :class="{ 'is-active': roleFilter === tab.value }"
+              @click="setRoleFilter(tab.value)"
+            >
+              {{ tab.label }}
+              <span class="tab-count">{{ tab.value === "" ? counts.total : counts[tab.value as Role] }}</span>
+            </button>
+          </div>
+        </div>
+        <div class="admin-hero__toolbar-right">
+          <el-select v-model="statusFilter" class="admin-field" style="width: 126px" @change="onFilterChanged">
+            <el-option label="全部状态" value="" />
+            <el-option label="正常" value="active" />
+            <el-option label="已禁用" value="disabled" />
+          </el-select>
+          <el-input
+            v-model="keyword"
+            placeholder="搜索用户名 / 姓名 / 邮箱"
+            :prefix-icon="Search"
+            clearable
+            class="admin-field"
+            style="width: 232px"
+            @clear="onFilterChanged"
+            @keyup.enter="onFilterChanged"
+          />
+          <el-button type="primary" plain @click="onFilterChanged">查询</el-button>
+        </div>
+      </template>
+    </AdminHero>
 
-    <div class="table-card">
-      <el-table v-loading="loading" :data="users" stripe>
-        <el-table-column prop="username" label="用户名" min-width="120" />
-        <el-table-column label="姓名" min-width="110">
-          <template #default="{ row }">{{ row.display_name || "—" }}</template>
-        </el-table-column>
-        <el-table-column label="角色" width="100">
+    <div class="admin-surface table-card">
+      <div class="table-head">
+        <div class="table-title">
+          <span class="title-main">账号列表</span>
+          <span class="title-total">共 {{ total }} 条</span>
+        </div>
+        <el-button
+          type="danger"
+          plain
+          size="small"
+          :disabled="!selectedIds.length"
+          @click="batchRemove"
+        >
+          批量注销{{ selectedIds.length ? `（${selectedIds.length}）` : "" }}
+        </el-button>
+      </div>
+
+      <el-table
+        v-loading="loading"
+        :data="users"
+        stripe
+        @selection-change="onSelectionChange"
+      >
+        <el-table-column type="selection" width="44" :selectable="(row: UserItem) => row.id !== userStore.userId" />
+        <el-table-column label="用户" min-width="200">
           <template #default="{ row }">
-            <el-tag :type="roleTagType(row)" size="small" effect="light">{{ roleText(row) }}</el-tag>
+            <div class="user-cell">
+              <UserAvatar :name="avatarText(row)" :avatar-url="row.avatar_url || ''" :size="34" />
+              <div class="user-meta">
+                <span class="user-name">{{ row.display_name || row.username }}</span>
+                <span class="user-sub">{{ row.username }}</span>
+              </div>
+            </div>
           </template>
         </el-table-column>
-        <el-table-column label="学号" min-width="120">
-          <template #default="{ row }">{{ row.student_no || "—" }}</template>
+        <el-table-column label="角色" width="150">
+          <template #default="{ row }">
+            <el-tag v-if="row.id === userStore.userId" size="small" effect="plain" class="self-tag">当前账号</el-tag>
+            <el-select
+              v-else
+              :model-value="roleOf(row)"
+              size="small"
+              class="role-select"
+              @change="(role: Role) => changeRole(row, role)"
+            >
+              <el-option label="学生" value="student" />
+              <el-option label="教师" value="teacher" />
+              <el-option label="管理员" value="admin" />
+            </el-select>
+          </template>
         </el-table-column>
-        <el-table-column label="院校" min-width="150">
-          <template #default="{ row }">{{ row.school_name || "—" }}</template>
+        <el-table-column label="联系方式" min-width="190">
+          <template #default="{ row }">
+            <div class="contact-cell">
+              <span class="contact-line">{{ row.email || "—" }}</span>
+              <span class="contact-line">{{ row.phone || "—" }}</span>
+            </div>
+          </template>
         </el-table-column>
         <el-table-column label="状态" width="90">
           <template #default="{ row }">
-            <el-tag :type="row.status === 'active' ? 'success' : 'danger'" size="small">
-              {{ row.status === "active" ? "正常" : "已禁用" }}
-            </el-tag>
+            <el-switch
+              :model-value="row.status === 'active'"
+              :disabled="row.id === userStore.userId"
+              @change="() => toggleStatus(row)"
+            />
           </template>
         </el-table-column>
-        <el-table-column label="创建时间" width="140">
-          <template #default="{ row }">{{ formatTime(row.created_at) }}</template>
+        <el-table-column label="注册时间" width="120">
+          <template #default="{ row }">{{ formatDate(row.created_at) }}</template>
         </el-table-column>
-        <el-table-column label="操作" width="180" fixed="right">
+        <el-table-column label="操作" width="190" fixed="right">
           <template #default="{ row }">
             <el-button link type="primary" size="small" @click="openEdit(row)">编辑</el-button>
-            <el-tooltip :disabled="row.id !== userStore.userId" content="不能禁用当前登录账号" placement="top">
-              <span>
-                <el-button
-                  link
-                  :type="row.status === 'active' ? 'warning' : 'success'"
-                  size="small"
-                  :disabled="row.id === userStore.userId"
-                  @click="toggleStatus(row)"
-                >
-                  {{ row.status === "active" ? "禁用" : "启用" }}
-                </el-button>
-              </span>
-            </el-tooltip>
-            <el-tooltip :disabled="row.id !== userStore.userId" content="不能删除当前登录账号" placement="top">
+            <el-button link type="primary" size="small" @click="resetPassword(row)">重置密码</el-button>
+            <el-tooltip :disabled="row.id !== userStore.userId" content="不能注销当前登录账号" placement="top">
               <span>
                 <el-button
                   link
@@ -94,7 +136,7 @@
                   :disabled="row.id === userStore.userId"
                   @click="removeUser(row)"
                 >
-                  删除
+                  注销
                 </el-button>
               </span>
             </el-tooltip>
@@ -116,45 +158,56 @@
       </div>
     </div>
 
-    <!-- 新建 / 编辑共用弹窗 -->
-    <el-dialog v-model="dialogVisible" :title="editingId ? '编辑账号' : '新建账号'" width="460px" destroy-on-close>
-      <el-form ref="formRef" :model="form" :rules="rules" label-width="86px">
+    <!-- 新增账号弹窗（教师 / 学生按入口预置角色） -->
+    <el-dialog v-model="createVisible" :title="createForm.role === 'teacher' ? '新增教师账号' : '新增学生账号'" width="460px" destroy-on-close>
+      <el-form ref="createFormRef" :model="createForm" :rules="createRules" label-width="86px">
         <el-form-item label="用户名" prop="username">
-          <el-input v-model="form.username" :disabled="!!editingId" placeholder="仅字母和数字" maxlength="32" />
+          <el-input v-model="createForm.username" placeholder="仅字母和数字" maxlength="32" />
         </el-form-item>
         <el-form-item label="姓名" prop="display_name">
-          <el-input v-model="form.display_name" placeholder="展示姓名" maxlength="32" />
+          <el-input v-model="createForm.display_name" placeholder="展示姓名" maxlength="32" />
         </el-form-item>
-        <el-form-item :label="editingId ? '重置密码' : '密码'" prop="password">
-          <el-input
-            v-model="form.password"
-            type="password"
-            show-password
-            :placeholder="editingId ? '留空表示不修改' : '至少 8 位'"
-            maxlength="64"
-          />
+        <el-form-item label="初始密码" prop="password">
+          <el-input v-model="createForm.password" type="password" show-password placeholder="至少 8 位" maxlength="64" />
         </el-form-item>
-        <el-form-item label="角色" prop="role">
-          <el-radio-group v-model="form.role">
-            <el-radio-button label="student">学生</el-radio-button>
-            <el-radio-button label="teacher">教师</el-radio-button>
-            <el-radio-button label="admin">管理员</el-radio-button>
-          </el-radio-group>
+        <el-form-item label="邮箱">
+          <el-input v-model="createForm.email" placeholder="选填" maxlength="100" />
         </el-form-item>
-        <template v-if="form.role === 'student'">
-          <el-form-item label="学号">
-            <el-input v-model="form.student_no" placeholder="选填，如 2024001" maxlength="32" />
-          </el-form-item>
-          <el-form-item label="院校">
-            <el-select v-model="form.school_id" clearable filterable placeholder="选填" style="width: 100%">
-              <el-option v-for="s in schools" :key="s.id" :label="s.name" :value="s.id" />
-            </el-select>
-          </el-form-item>
-        </template>
+        <el-form-item label="手机号">
+          <el-input v-model="createForm.phone" placeholder="选填" maxlength="20" />
+        </el-form-item>
+        <el-form-item v-if="createForm.role === 'student'" label="学号">
+          <el-input v-model="createForm.student_no" placeholder="选填，如 2024001" maxlength="32" />
+        </el-form-item>
       </el-form>
       <template #footer>
-        <el-button @click="dialogVisible = false">取消</el-button>
-        <el-button type="primary" :loading="saving" @click="handleSave">保存</el-button>
+        <el-button @click="createVisible = false">取消</el-button>
+        <el-button type="primary" :loading="saving" @click="handleCreate">创建</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 编辑账号弹窗 -->
+    <el-dialog v-model="editVisible" title="编辑账号" width="460px" destroy-on-close>
+      <el-form ref="editFormRef" :model="editForm" label-width="86px">
+        <el-form-item label="用户名">
+          <el-input :model-value="editForm.username" disabled />
+        </el-form-item>
+        <el-form-item label="姓名">
+          <el-input v-model="editForm.display_name" placeholder="展示姓名" maxlength="32" />
+        </el-form-item>
+        <el-form-item label="邮箱">
+          <el-input v-model="editForm.email" placeholder="选填" maxlength="100" />
+        </el-form-item>
+        <el-form-item label="手机号">
+          <el-input v-model="editForm.phone" placeholder="选填" maxlength="20" />
+        </el-form-item>
+        <el-form-item v-if="editForm.role === 'student'" label="学号">
+          <el-input v-model="editForm.student_no" placeholder="学号" maxlength="32" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="editVisible = false">取消</el-button>
+        <el-button type="primary" :loading="saving" @click="handleEdit">保存</el-button>
       </template>
     </el-dialog>
   </div>
@@ -165,7 +218,9 @@ import { computed, onMounted, reactive, ref } from "vue";
 import { Plus, Search } from "@element-plus/icons-vue";
 import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from "element-plus";
 import { userManageApi, type UserItem } from "@/api/admin/users.ts";
-import { listSchools } from "@/api/knowledge.ts";
+import AdminHero from "@/components/admin/AdminHero.vue";
+import AdminStat from "@/components/admin/AdminStat.vue";
+import UserAvatar from "@/components/user/UserAvatar.vue";
 import useUserStore from "@/stores/modules/user.ts";
 
 const userStore = useUserStore();
@@ -180,19 +235,29 @@ const loading = ref(false);
 
 const keyword = ref("");
 const roleFilter = ref<Role | "">("");
+const statusFilter = ref<"active" | "disabled" | "">("");
 
-/** 角色统计单独查询：列表分页只反映当前筛选，卡片要的是全站口径 */
+/** 角色统计单独查询：列表分页只反映当前筛选，页头要的是全站口径 */
 const counts = reactive({ total: 0, admin: 0, teacher: 0, student: 0 });
 
-const roleOf = (row: UserItem): Role => (row.roles[0] as Role) || "student";
-const roleText = (row: UserItem) => ({ admin: "管理员", teacher: "教师", student: "学生" })[roleOf(row)];
-const roleTagType = (row: UserItem) => (roleOf(row) === "admin" ? "danger" : roleOf(row) === "teacher" ? "warning" : "info");
+const roleTabs = computed(() => [
+  { value: "", label: "全部" },
+  { value: "student", label: "学生" },
+  { value: "teacher", label: "教师" },
+  { value: "admin", label: "管理员" }
+]);
 
-const formatTime = (iso: string) => {
+const selectedIds = ref<string[]>([]);
+
+const roleOf = (row: UserItem): Role => (row.roles[0] as Role) || "student";
+
+const avatarText = (row: UserItem) => (row.display_name || row.username).slice(0, 1).toUpperCase();
+
+const formatDate = (iso: string) => {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "—";
   const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 };
 
 const fetchList = async () => {
@@ -201,6 +266,7 @@ const fetchList = async () => {
     const res = await userManageApi.list({
       search: keyword.value.trim() || undefined,
       role: roleFilter.value || undefined,
+      status: statusFilter.value || undefined,
       page: page.value,
       page_size: pageSize.value
     });
@@ -231,127 +297,155 @@ const fetchCounts = async () => {
   }
 };
 
-let searchTimer: ReturnType<typeof setTimeout> | undefined;
-const onSearchInput = () => {
-  clearTimeout(searchTimer);
-  searchTimer = setTimeout(() => {
-    page.value = 1;
-    fetchList();
-  }, 300);
+const setRoleFilter = (value: string) => {
+  roleFilter.value = value as Role | "";
+  onFilterChanged();
 };
-const onSearchClear = () => {
-  clearTimeout(searchTimer);
+
+const onFilterChanged = () => {
   page.value = 1;
   fetchList();
 };
-const onSearchEnter = () => {
-  clearTimeout(searchTimer);
-  page.value = 1;
-  fetchList();
-};
-const onRoleChange = () => {
-  page.value = 1;
-  fetchList();
-};
+
 const onSizeChange = () => {
   page.value = 1;
   fetchList();
 };
 
-// ---- 新建 / 编辑 ----
-const dialogVisible = ref(false);
-const saving = ref(false);
-const editingId = ref<string | null>(null);
-const formRef = ref<FormInstance>();
+const onSelectionChange = (rows: UserItem[]) => {
+  selectedIds.value = rows.filter((row) => row.id !== userStore.userId).map((row) => row.id);
+};
 
-const form = reactive({
+// ---- 角色快速变更 ----
+const changeRole = async (row: UserItem, role: Role) => {
+  if (role === roleOf(row)) return;
+  const roleText = { admin: "管理员", teacher: "教师", student: "学生" }[role];
+  try {
+    await ElMessageBox.confirm(
+      `确定将「${row.display_name || row.username}」的角色调整为${roleText}吗？`,
+      "角色调整确认",
+      { type: "warning", confirmButtonText: "确定", cancelButtonText: "取消" }
+    );
+  } catch {
+    return;
+  }
+  try {
+    const updated = await userManageApi.update(row.id, { roles: [role] });
+    const idx = users.value.findIndex((u) => u.id === row.id);
+    if (idx >= 0) users.value[idx] = updated;
+    ElMessage.success(`角色已调整为${roleText}`);
+    fetchCounts();
+  } catch (e) {
+    console.error("角色调整失败", e);
+  }
+};
+
+// ---- 新增 ----
+const createVisible = ref(false);
+const saving = ref(false);
+const createFormRef = ref<FormInstance>();
+
+const createForm = reactive({
+  role: "student" as Role,
   username: "",
   display_name: "",
   password: "",
-  role: "student" as Role,
-  student_no: "",
-  school_id: ""
+  email: "",
+  phone: "",
+  student_no: ""
 });
 
-const rules = computed<FormRules>(() => ({
+const createRules: FormRules = {
   username: [
     { required: true, message: "请填写用户名", trigger: "blur" },
     { pattern: /^[A-Za-z0-9]+$/, message: "用户名只允许字母和数字", trigger: "blur" }
   ],
-  password: editingId.value
-    ? [{ min: 8, max: 64, message: "密码长度 8-64 位", trigger: "blur" }]
-    : [
-        { required: true, message: "请填写密码", trigger: "blur" },
-        { min: 8, max: 64, message: "密码长度 8-64 位", trigger: "blur" }
-      ]
-}));
-
-const schools = ref<{ id: string; name: string }[]>([]);
-const fetchSchools = async () => {
-  try {
-    const res = await listSchools();
-    schools.value = res.items;
-  } catch (e) {
-    console.error("院校列表加载失败", e);
-  }
+  password: [
+    { required: true, message: "请填写初始密码", trigger: "blur" },
+    { min: 8, max: 64, message: "密码长度 8-64 位", trigger: "blur" }
+  ]
 };
 
-const openCreate = () => {
-  editingId.value = null;
-  Object.assign(form, {
+const openCreate = (role: Role) => {
+  Object.assign(createForm, {
+    role,
     username: "",
     display_name: "",
     password: "",
-    role: "student" as Role,
-    student_no: "",
-    school_id: ""
+    email: "",
+    phone: "",
+    student_no: ""
   });
-  dialogVisible.value = true;
+  createVisible.value = true;
 };
 
-const openEdit = (row: UserItem) => {
-  editingId.value = row.id;
-  Object.assign(form, {
-    username: row.username,
-    display_name: row.display_name ?? "",
-    password: "",
-    role: roleOf(row),
-    student_no: row.student_no ?? "",
-    school_id: row.school_id ?? ""
-  });
-  dialogVisible.value = true;
-};
-
-const handleSave = async () => {
-  if (!formRef.value) return;
-  const ok = await formRef.value.validate().catch(() => false);
+const handleCreate = async () => {
+  if (!createFormRef.value) return;
+  const ok = await createFormRef.value.validate().catch(() => false);
   if (!ok) return;
 
   saving.value = true;
   try {
-    if (editingId.value) {
-      await userManageApi.update(editingId.value, {
-        display_name: form.display_name.trim() || undefined,
-        password: form.password || undefined,
-        roles: [form.role],
-        student_no: form.role === "student" ? form.student_no.trim() || undefined : undefined,
-        school_id: form.role === "student" ? form.school_id || undefined : undefined
-      });
-      ElMessage.success("已保存");
-    } else {
-      await userManageApi.create({
-        username: form.username.trim(),
-        display_name: form.display_name.trim() || undefined,
-        password: form.password,
-        roles: [form.role],
-        student_no: form.role === "student" ? form.student_no.trim() || undefined : undefined,
-        school_id: form.role === "student" ? form.school_id || undefined : undefined
-      });
-      ElMessage.success("创建成功");
-      page.value = 1;
-    }
-    dialogVisible.value = false;
+    await userManageApi.create({
+      username: createForm.username.trim(),
+      display_name: createForm.display_name.trim() || undefined,
+      password: createForm.password,
+      roles: [createForm.role],
+      student_no: createForm.role === "student" ? createForm.student_no.trim() || undefined : undefined,
+      email: createForm.email.trim() || undefined,
+      phone: createForm.phone.trim() || undefined
+    });
+    ElMessage.success("创建成功");
+    createVisible.value = false;
+    page.value = 1;
     await Promise.all([fetchList(), fetchCounts()]);
+  } catch (e) {
+    console.error("创建用户失败", e);
+  } finally {
+    saving.value = false;
+  }
+};
+
+// ---- 编辑 ----
+const editVisible = ref(false);
+const editFormRef = ref<FormInstance>();
+const editingId = ref<string | null>(null);
+
+const editForm = reactive({
+  username: "",
+  display_name: "",
+  email: "",
+  phone: "",
+  student_no: "",
+  role: "student" as Role
+});
+
+const openEdit = (row: UserItem) => {
+  editingId.value = row.id;
+  Object.assign(editForm, {
+    username: row.username,
+    display_name: row.display_name ?? "",
+    email: row.email ?? "",
+    phone: row.phone ?? "",
+    student_no: row.student_no ?? "",
+    role: roleOf(row)
+  });
+  editVisible.value = true;
+};
+
+const handleEdit = async () => {
+  if (!editFormRef.value || !editingId.value) return;
+  saving.value = true;
+  try {
+    await userManageApi.update(editingId.value, {
+      display_name: editForm.display_name.trim() || undefined,
+      email: editForm.email.trim() || undefined,
+      phone: editForm.phone.trim() || undefined,
+      student_no: editForm.role === "student" ? editForm.student_no.trim() || undefined : undefined
+    });
+    ElMessage.success("已保存");
+    editVisible.value = false;
+    await fetchList();
   } catch (e) {
     console.error("保存用户失败", e);
   } finally {
@@ -359,11 +453,38 @@ const handleSave = async () => {
   }
 };
 
-// ---- 启停 / 删除 ----
+// ---- 重置密码 ----
+const resetPassword = async (row: UserItem) => {
+  let password = "";
+  try {
+    const result = await ElMessageBox.prompt(
+      `为「${row.display_name || row.username}」设置新密码（至少 8 位）`,
+      "重置密码",
+      {
+        confirmButtonText: "重置",
+        cancelButtonText: "取消",
+        inputPlaceholder: "新密码，至少 8 位",
+        inputPattern: /^.{8,64}$/,
+        inputErrorMessage: "密码长度 8-64 位"
+      }
+    );
+    password = result.value;
+  } catch {
+    return;
+  }
+  try {
+    await userManageApi.update(row.id, { password });
+    ElMessage.success("密码已重置");
+  } catch (e) {
+    console.error("重置密码失败", e);
+  }
+};
+
+// ---- 启停 / 注销 ----
 const toggleStatus = async (row: UserItem) => {
   const next = row.status === "active" ? "禁用" : "启用";
   try {
-    await ElMessageBox.confirm(`确定要${next}账号「${row.username}」吗？`, `${next}确认`, {
+    await ElMessageBox.confirm(`确定要${next}账号「${row.display_name || row.username}」吗？`, `${next}确认`, {
       type: "warning",
       confirmButtonText: "确定",
       cancelButtonText: "取消"
@@ -385,36 +506,77 @@ const toggleStatus = async (row: UserItem) => {
 const removeUser = async (row: UserItem) => {
   try {
     await ElMessageBox.confirm(
-      `删除后该账号将无法登录，且不可恢复。确定删除「${row.username}」吗？`,
-      "删除确认",
-      { type: "warning", confirmButtonText: "删除", cancelButtonText: "取消", confirmButtonClass: "el-button--danger" }
+      `注销后该账号将无法登录，且不可恢复。确定注销「${row.display_name || row.username}」吗？`,
+      "注销确认",
+      { type: "warning", confirmButtonText: "注销", cancelButtonText: "取消", confirmButtonClass: "el-button--danger" }
     );
   } catch {
     return;
   }
   try {
     await userManageApi.delete(row.id);
-    ElMessage.success("已删除");
+    ElMessage.success("已注销");
     if (users.value.length === 1 && page.value > 1) page.value -= 1;
     await Promise.all([fetchList(), fetchCounts()]);
   } catch (e) {
-    console.error("删除用户失败", e);
+    console.error("注销用户失败", e);
   }
+};
+
+const batchRemove = async () => {
+  if (!selectedIds.value.length) return;
+  try {
+    await ElMessageBox.confirm(
+      `将注销选中的 ${selectedIds.value.length} 个账号，注销后无法恢复。确定继续吗？`,
+      "批量注销确认",
+      { type: "warning", confirmButtonText: "注销", cancelButtonText: "取消", confirmButtonClass: "el-button--danger" }
+    );
+  } catch {
+    return;
+  }
+  let success = 0;
+  for (const id of selectedIds.value) {
+    try {
+      await userManageApi.delete(id);
+      success += 1;
+    } catch (e) {
+      console.error("批量注销失败", id, e);
+    }
+  }
+  ElMessage.success(`已注销 ${success} 个账号`);
+  if (users.value.length === selectedIds.value.length && page.value > 1) page.value -= 1;
+  await Promise.all([fetchList(), fetchCounts()]);
 };
 
 onMounted(() => {
   fetchList();
   fetchCounts();
-  fetchSchools();
 });
 </script>
 
 <style lang="scss" scoped>
-.admin-page { display: flex; flex-direction: column; gap: 12px; }
-.page-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; h1 { margin: 0; font-size: 22px; font-weight: 700; color: var(--el-text-color-primary); } .page-sub { margin: 4px 0 0; font-size: 13px; color: var(--el-text-color-secondary); } }
-.stat-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
-.stat-card { padding: 16px; background: var(--el-bg-color); border: 1px solid var(--el-border-color-light); border-radius: 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.03); .stat-num { display: block; font-size: 28px; font-weight: 700; color: var(--el-text-color-primary); } .stat-label { display: block; margin-top: 4px; font-size: 13px; color: var(--el-text-color-secondary); } }
-.filter-bar { display: flex; align-items: center; gap: 12px; padding: 12px 16px; background: var(--el-bg-color); border: 1px solid var(--el-border-color-light); border-radius: 14px; .filter-search { width: 260px; } }
-.table-card { padding: 16px; background: var(--el-bg-color); border: 1px solid var(--el-border-color-light); border-radius: 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.03); }
-.pager { display: flex; justify-content: flex-end; margin-top: 12px; }
+.table-card { padding: 0;
+  .table-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px;
+    .table-title { display: flex; align-items: baseline; gap: 8px;
+      .title-main { font-size: 15px; font-weight: 600; letter-spacing: -0.01em; color: var(--el-text-color-primary); }
+      .title-total { font-size: 12px; color: var(--el-text-color-secondary); }
+    }
+  }
+  :deep(.el-table) { flex: 1; min-height: 0; background: transparent; }
+  :deep(.el-table tr) { background: transparent; }
+  :deep(.el-table th.el-table__cell) { background: transparent; }
+}
+.user-cell { display: flex; align-items: center; gap: 10px;
+  .avatar { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; font-size: 14px; font-weight: 600; color: var(--el-color-white); background: var(--el-color-primary); border-radius: 50%; flex-shrink: 0; }
+  .user-meta { display: flex; flex-direction: column; min-width: 0;
+    .user-name { font-size: 14px; font-weight: 600; color: var(--el-text-color-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .user-sub { font-size: 12px; color: var(--el-text-color-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  }
+}
+.self-tag { color: var(--el-text-color-secondary); }
+.role-select { width: 104px; }
+.contact-cell { display: flex; flex-direction: column;
+  .contact-line { font-size: 13px; color: var(--el-text-color-regular); line-height: 1.6; }
+}
+.pager { flex: 0 0 auto; display: flex; justify-content: flex-end; margin-top: 10px; }
 </style>

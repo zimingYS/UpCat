@@ -29,9 +29,8 @@ pub struct UserSummary {
     pub id: Uuid,
     pub username: String,
     pub display_name: Option<String>,
+    pub avatar_url: Option<String>,
     pub roles: Vec<&'static str>,
-    pub school_id: Option<Uuid>,
-    pub campus_id: Option<Uuid>,
 }
 
 #[derive(Debug, Serialize)]
@@ -81,9 +80,9 @@ pub struct MeData {
     pub id: Uuid,
     pub username: String,
     pub display_name: Option<String>,
+    /// 头像相对路径（内置头像库或上传头像），NULL = 未设置。
+    pub avatar_url: Option<String>,
     pub student_no: Option<String>,
-    pub school_id: Option<Uuid>,
-    pub campus_id: Option<Uuid>,
     pub college: Option<String>,
     pub major: Option<String>,
     pub grade: Option<String>,
@@ -95,6 +94,8 @@ pub struct MeData {
     pub goal_direction: Option<String>,
     /// 已选技能标签 slug 列表。
     pub skill_tags: Vec<String>,
+    /// 指导老师显示名（管理端分配，学生只读）；未分配 null。
+    pub advisor_name: Option<String>,
     pub email: Option<String>,
     pub phone: Option<String>,
     pub gender: Option<String>,
@@ -173,6 +174,13 @@ pub async fn login(
         Err(err) => return Err(err.into_api(request_id)),
     };
 
+    let avatar_url = state
+        .auth
+        .profile_extras_of(result.user.user_id)
+        .await
+        .ok()
+        .and_then(|extras| extras.avatar_url);
+
     let user = UserSummary {
         id: result.user.user_id,
         username: result.user.username.clone(),
@@ -180,9 +188,8 @@ pub async fn login(
             .profile
             .as_ref()
             .and_then(|profile| profile.display_name.clone()),
+        avatar_url,
         roles: result.user.role_names(),
-        school_id: result.user.school_id,
-        campus_id: result.user.campus_id,
     };
 
     Ok(Json(ApiResponse::ok(
@@ -303,11 +310,10 @@ pub async fn me(
             .as_ref()
             .and_then(|profile| profile.display_name.clone())
             .or_else(|| Some(user.username.clone())),
+        avatar_url: extras.avatar_url.clone(),
         student_no: profile
             .as_ref()
             .and_then(|profile| profile.student_no.clone()),
-        school_id: user.school_id,
-        campus_id: user.campus_id,
         college: profile.as_ref().and_then(|profile| profile.college.clone()),
         major: profile.as_ref().and_then(|profile| profile.major.clone()),
         grade: profile.as_ref().and_then(|profile| profile.grade.clone()),
@@ -320,6 +326,9 @@ pub async fn me(
             .as_ref()
             .map(|profile| profile.skill_tags.clone())
             .unwrap_or_default(),
+        advisor_name: profile
+            .as_ref()
+            .and_then(|profile| profile.advisor_name.clone()),
         email: extras.email,
         phone: extras.phone,
         gender: extras.gender,

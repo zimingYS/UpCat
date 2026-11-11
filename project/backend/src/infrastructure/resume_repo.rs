@@ -42,9 +42,15 @@ struct ResumeRow {
     id: Uuid,
     student_id: Uuid,
     student_name: String,
+    student_avatar_url: Option<String>,
     student_no: Option<String>,
     major: Option<String>,
     grade: Option<String>,
+    class_name: Option<String>,
+    gpa: Option<f64>,
+    goal_direction: Option<String>,
+    skill_tags: Option<Vec<String>>,
+    holland_code: Option<String>,
     title: String,
     status: String,
     is_primary: bool,
@@ -67,9 +73,15 @@ impl From<ResumeRow> for ResumeRecord {
             id: row.id,
             student_id: row.student_id,
             student_name: row.student_name,
+            student_avatar_url: row.student_avatar_url,
             student_no: row.student_no,
             major: row.major,
             grade: row.grade,
+            class_name: row.class_name,
+            gpa: row.gpa,
+            goal_direction: row.goal_direction,
+            skill_tags: row.skill_tags.unwrap_or_default(),
+            holland_code: row.holland_code,
             title: row.title,
             status: row.status,
             is_primary: row.is_primary,
@@ -91,7 +103,10 @@ impl From<ResumeRow> for ResumeRecord {
 /// 列表 SQL（待审优先，其余按更新时间倒序）。
 const LIST_SQL: &str = "SELECT r.id, r.student_id, \
         COALESCE(NULLIF(u.display_name, ''), u.username) AS student_name, \
+        u.avatar_url AS student_avatar_url, \
         sp.student_no, sp.major, sp.grade, \
+        sp.class_name, sp.gpa::float8 AS gpa, sp.goal_direction, sp.skill_tags, \
+        hd.code AS holland_code, \
         r.title, r.status, r.is_primary, r.source, r.template, r.version, r.content, \
         r.created_at, r.updated_at, \
         rv.round AS review_round, rv.verdict AS review_verdict, \
@@ -107,6 +122,11 @@ const LIST_SQL: &str = "SELECT r.id, r.student_id, \
      ORDER BY rr.round DESC LIMIT 1 \
  ) rv ON true \
  LEFT JOIN users ru ON ru.id = rv.reviewer_id \
+ LEFT JOIN LATERAL ( \
+     SELECT h.code FROM holland_results h \
+     WHERE h.student_id = r.student_id \
+     ORDER BY h.created_at DESC LIMIT 1 \
+ ) hd ON true \
  WHERE ($1::text IS NULL \
         OR u.username ILIKE '%' || $1 || '%' \
         OR u.display_name ILIKE '%' || $1 || '%' \
@@ -130,7 +150,10 @@ const COUNT_SQL: &str = "SELECT COUNT(*)::bigint FROM resumes r \
 /// 详情 SQL。
 const FIND_SQL: &str = "SELECT r.id, r.student_id, \
         COALESCE(NULLIF(u.display_name, ''), u.username) AS student_name, \
+        u.avatar_url AS student_avatar_url, \
         sp.student_no, sp.major, sp.grade, \
+        sp.class_name, sp.gpa::float8 AS gpa, sp.goal_direction, sp.skill_tags, \
+        hd.code AS holland_code, \
         r.title, r.status, r.is_primary, r.source, r.template, r.version, r.content, \
         r.created_at, r.updated_at, \
         rv.round AS review_round, rv.verdict AS review_verdict, \
@@ -146,12 +169,20 @@ const FIND_SQL: &str = "SELECT r.id, r.student_id, \
      ORDER BY rr.round DESC LIMIT 1 \
  ) rv ON true \
  LEFT JOIN users ru ON ru.id = rv.reviewer_id \
+ LEFT JOIN LATERAL ( \
+     SELECT h.code FROM holland_results h \
+     WHERE h.student_id = r.student_id \
+     ORDER BY h.created_at DESC LIMIT 1 \
+ ) hd ON true \
  WHERE r.id = $1";
 
 /// 学生端列表 SQL（按 student_id 过滤，更新时间倒序）。
 const LIST_BY_STUDENT_SQL: &str = "SELECT r.id, r.student_id, \
         COALESCE(NULLIF(u.display_name, ''), u.username) AS student_name, \
+        u.avatar_url AS student_avatar_url, \
         sp.student_no, sp.major, sp.grade, \
+        sp.class_name, sp.gpa::float8 AS gpa, sp.goal_direction, sp.skill_tags, \
+        hd.code AS holland_code, \
         r.title, r.status, r.is_primary, r.source, r.template, r.version, r.content, \
         r.created_at, r.updated_at, \
         rv.round AS review_round, rv.verdict AS review_verdict, \
@@ -167,13 +198,21 @@ const LIST_BY_STUDENT_SQL: &str = "SELECT r.id, r.student_id, \
      ORDER BY rr.round DESC LIMIT 1 \
  ) rv ON true \
  LEFT JOIN users ru ON ru.id = rv.reviewer_id \
+ LEFT JOIN LATERAL ( \
+     SELECT h.code FROM holland_results h \
+     WHERE h.student_id = r.student_id \
+     ORDER BY h.created_at DESC LIMIT 1 \
+ ) hd ON true \
  WHERE r.student_id = $1 \
  ORDER BY r.updated_at DESC";
 
 /// 学生端详情 SQL（同时校验 student_id 归属，防越权）。
 const FIND_OWNED_SQL: &str = "SELECT r.id, r.student_id, \
         COALESCE(NULLIF(u.display_name, ''), u.username) AS student_name, \
+        u.avatar_url AS student_avatar_url, \
         sp.student_no, sp.major, sp.grade, \
+        sp.class_name, sp.gpa::float8 AS gpa, sp.goal_direction, sp.skill_tags, \
+        hd.code AS holland_code, \
         r.title, r.status, r.is_primary, r.source, r.template, r.version, r.content, \
         r.created_at, r.updated_at, \
         rv.round AS review_round, rv.verdict AS review_verdict, \
@@ -189,6 +228,11 @@ const FIND_OWNED_SQL: &str = "SELECT r.id, r.student_id, \
      ORDER BY rr.round DESC LIMIT 1 \
  ) rv ON true \
  LEFT JOIN users ru ON ru.id = rv.reviewer_id \
+ LEFT JOIN LATERAL ( \
+     SELECT h.code FROM holland_results h \
+     WHERE h.student_id = r.student_id \
+     ORDER BY h.created_at DESC LIMIT 1 \
+ ) hd ON true \
  WHERE r.id = $1 AND r.student_id = $2";
 
 #[async_trait::async_trait]

@@ -179,19 +179,13 @@ async fn purge(pool: &sqlx::PgPool) {
         "DELETE FROM audit_logs WHERE actor_id IN \
          (SELECT id FROM users WHERE username LIKE 'knowledge_test_%')",
         "DELETE FROM document_chunks WHERE document_id IN \
-         (SELECT id FROM documents WHERE school_id IN \
-          (SELECT id FROM schools WHERE code LIKE 'knowledge-test-%'))",
+         (SELECT id FROM documents WHERE storage_key LIKE 'knowledge-test-%')",
         "DELETE FROM ingestion_jobs WHERE document_id IN \
-         (SELECT id FROM documents WHERE school_id IN \
-          (SELECT id FROM schools WHERE code LIKE 'knowledge-test-%'))",
-        "DELETE FROM documents WHERE school_id IN \
-         (SELECT id FROM schools WHERE code LIKE 'knowledge-test-%')",
-        "DELETE FROM user_roles WHERE user_id IN \
-         (SELECT id FROM users WHERE username LIKE 'knowledge_test_%')",
+         (SELECT id FROM documents WHERE storage_key LIKE 'knowledge-test-%')",
+        "DELETE FROM documents WHERE storage_key LIKE 'knowledge-test-%'",
         "DELETE FROM student_profiles WHERE user_id IN \
          (SELECT id FROM users WHERE username LIKE 'knowledge_test_%')",
         "DELETE FROM users WHERE username LIKE 'knowledge_test_%'",
-        "DELETE FROM schools WHERE code LIKE 'knowledge-test-%'",
     ];
     for statement in statements {
         let _ = sqlx::query(statement).execute(pool).await;
@@ -200,9 +194,6 @@ async fn purge(pool: &sqlx::PgPool) {
 
 struct Fixture {
     global_admin: String,
-    other_school_admin: String,
-    school1: Uuid,
-    school2: Uuid,
 }
 
 async fn seed(pool: &sqlx::PgPool, config: &AppConfig) -> Fixture {
@@ -211,39 +202,17 @@ async fn seed(pool: &sqlx::PgPool, config: &AppConfig) -> Fixture {
         .hash(password)
         .expect("hash password");
 
-    let school1 = Uuid::new_v4();
-    let school2 = Uuid::new_v4();
-    for school in [school1, school2] {
-        sqlx::query("INSERT INTO schools (id, name, code) VALUES ($1, $2, $3)")
-            .bind(school)
-            .bind("knowledge test school")
-            .bind(format!("knowledge-test-{}", Uuid::new_v4().simple()))
-            .execute(pool)
-            .await
-            .expect("insert school");
-    }
+    let global_admin = seed_admin(pool, &hash).await;
 
-    let global_admin = seed_admin(pool, &hash, "global", None).await;
-    let other_school_admin = seed_admin(pool, &hash, "school", Some(school2)).await;
-
-    Fixture {
-        global_admin,
-        other_school_admin,
-        school1,
-        school2,
-    }
+    Fixture { global_admin }
 }
 
-async fn seed_admin(
-    pool: &sqlx::PgPool,
-    hash: &str,
-    scope_type: &str,
-    scope_id: Option<Uuid>,
-) -> String {
+async fn seed_admin(pool: &sqlx::PgPool, hash: &str) -> String {
     let user_id = Uuid::new_v4();
     let username = format!("knowledge_test_admin_{}", Uuid::new_v4().simple());
     sqlx::query(
-        "INSERT INTO users (id, username, password_hash, status) VALUES ($1, $2, $3, 'active')",
+        "INSERT INTO users (id, username, password_hash, status, role) \
+         VALUES ($1, $2, $3, 'active', 'admin')",
     )
     .bind(user_id)
     .bind(&username)
@@ -251,17 +220,6 @@ async fn seed_admin(
     .execute(pool)
     .await
     .expect("insert user");
-    sqlx::query(
-        "INSERT INTO user_roles (id, user_id, role, scope_type, scope_id) \
-         VALUES ($1, $2, 'admin', $3, $4)",
-    )
-    .bind(Uuid::new_v4())
-    .bind(user_id)
-    .bind(scope_type)
-    .bind(scope_id)
-    .execute(pool)
-    .await
-    .expect("insert knowledge role");
     username
 }
 
@@ -334,7 +292,6 @@ async fn knowledge_flow_with_real_database() {
         &[
             ("title", "学生手册（2026 版）".to_string()),
             ("issuing_authority", "教务处".to_string()),
-            ("school_id", fixture.school1.to_string()),
             ("version_label", "2026".to_string()),
         ],
         "handbook.md",
@@ -439,20 +396,6 @@ async fn knowledge_flow_with_real_database() {
     assert_eq!(reprocess_status, 202);
     assert_eq!(reprocess["data"]["status"], "queued");
 
-    // 他校（school scope）管理员不可见该文档 → 404。
-    let other_token = login(&client, &base, &fixture.other_school_admin).await;
-    let (cross_status, cross) = request_json(
-        &client,
-        &base,
-        "GET",
-        &format!("/admin/documents/{document_id}"),
-        Some(&other_token),
-    )
-    .await;
-    assert_eq!(cross_status, 404);
-    assert_eq!(cross["error_code"], "NOT_FOUND");
-
     purge(&pool).await;
     let _ = tokio::fs::remove_dir_all(&config.storage_root).await;
-    let _ = fixture.school2;
 }

@@ -1,22 +1,14 @@
 <template>
-  <div class="plan-page">
-    <header class="board-head">
-      <div>
-        <h1>{{ $t("views.portal.plan.title") }}</h1>
-        <p class="board-sub">{{ $t("views.portal.plan.subtitle") }}</p>
-      </div>
-      <div class="head-actions">
-        <button type="button" class="ghost-btn" @click="openCheckin">
-          <el-icon><Calendar /></el-icon>{{ $t("views.portal.plan.checkinToday") }}
-        </button>
-        <button type="button" class="ghost-btn" :disabled="generating" @click="generate()">
-          <el-icon><MagicStick /></el-icon>{{ plan ? $t("views.portal.plan.regen") : $t("views.portal.plan.genNow") }}
-        </button>
-        <button type="button" class="primary-btn" @click="openTarget()">
-          <el-icon><Plus /></el-icon>{{ $t("views.portal.plan.addTarget") }}
-        </button>
-      </div>
-    </header>
+  <div class="admin-shell is-flow">
+    <AdminHero :title="$t('views.portal.plan.title')" :subtitle="$t('views.portal.plan.subtitle')">
+      <template #actions>
+        <el-button :icon="Calendar" @click="openCheckin">{{ $t("views.portal.plan.checkinToday") }}</el-button>
+        <el-button :icon="MagicStick" :loading="generating" @click="generate()">
+          {{ plan ? $t("views.portal.plan.regen") : $t("views.portal.plan.genNow") }}
+        </el-button>
+        <el-button type="primary" :icon="Plus" @click="openTarget()">{{ $t("views.portal.plan.addTarget") }}</el-button>
+      </template>
+    </AdminHero>
 
     <!-- 目标卡片 -->
     <div v-loading="loading" class="target-grid">
@@ -208,6 +200,7 @@ import { computed, onMounted, reactive, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { Calendar, Delete, EditPen, Lock, MagicStick, Plus } from "@element-plus/icons-vue";
 import { ElMessage, ElMessageBox } from "element-plus";
+import AdminHero from "@/components/admin/AdminHero.vue";
 import * as echarts from "echarts";
 import ChartCard from "@/components/ChartCard.vue";
 import {
@@ -524,13 +517,6 @@ onMounted(async () => {
 </script>
 
 <style lang="scss" scoped>
-.plan-page { display: flex; flex-direction: column; gap: 14px; }
-
-.board-head {
-  display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap;
-  h1 { font-size: 22px; font-weight: 700; margin: 0; letter-spacing: -0.3px; color: var(--el-text-color-primary); }
-  .board-sub { margin: 5px 0 0; font-size: 13px; color: var(--el-text-color-secondary); }
-}
 .head-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 
 .primary-btn, .ghost-btn {
@@ -548,12 +534,15 @@ onMounted(async () => {
   &.wide { width: 100%; justify-content: center; margin-top: 12px; }
 }
 
-.target-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; min-height: 60px; }
+.target-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; min-height: 60px; }
 .target-card {
-  display: flex; flex-direction: column; padding: 16px; border-radius: 16px; background: var(--el-bg-color);
-  border: 1px solid var(--el-border-color-lighter); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
+  display: flex; flex-direction: column; padding: 18px; border-radius: 20px;
+  background: color-mix(in srgb, var(--el-bg-color) 76%, transparent);
+  border: 1px solid color-mix(in srgb, var(--el-border-color) 45%, transparent);
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.03), 0 18px 40px -28px rgba(16, 24, 40, 0.22);
+  backdrop-filter: saturate(180%) blur(18px);
   transition: box-shadow 0.2s ease, transform 0.2s ease;
-  &:hover { box-shadow: 0 6px 22px rgba(0, 0, 0, 0.07); transform: translateY(-2px); }
+  &:hover { transform: translateY(-2px); box-shadow: 0 1px 2px rgba(16, 24, 40, 0.05), 0 22px 46px -26px rgba(16, 24, 40, 0.32); }
   &.locked { border-color: color-mix(in srgb, var(--el-color-success) 40%, var(--el-border-color-lighter)); }
   .target-head { display: flex; align-items: center; gap: 8px; }
   .target-school { font-size: 15px; font-weight: 600; color: var(--el-text-color-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -582,10 +571,14 @@ onMounted(async () => {
   border: 1px dashed var(--el-border-color); border-radius: 16px; background: var(--el-fill-color-blank);
 }
 
-.plan-layout { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 14px; align-items: start; }
+.plan-layout { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 12px; align-items: start; }
 .plan-section {
-  padding: 16px 18px; background: var(--el-bg-color); border: 1px solid var(--el-border-color-lighter);
-  border-radius: 16px; margin-bottom: 14px; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
+  padding: 16px 18px; border-radius: 20px;
+  background: color-mix(in srgb, var(--el-bg-color) 76%, transparent);
+  border: 1px solid color-mix(in srgb, var(--el-border-color) 45%, transparent);
+  margin-bottom: 12px;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.03), 0 18px 40px -28px rgba(16, 24, 40, 0.22);
+  backdrop-filter: saturate(180%) blur(18px);
   header { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 12px;
     h3 { margin: 0; font-size: 15px; font-weight: 600; color: var(--el-text-color-primary); }
     .plan-tip { font-size: 12px; color: var(--el-text-color-secondary); }

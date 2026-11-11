@@ -35,6 +35,28 @@ pub struct BalanceRefresh {
     pub warning: Option<String>,
 }
 
+/// 运行时密钥槽位：三个功能链路（对话 / 向量化 / 联网搜索）各对应一个**恒定显示**的槽。
+///
+/// 管理端列表只展示数据库里已有的记录——env 未配置时一台新机器上一条都不剩，
+/// 容易误读成「功能丢了」。槽位从运行配置推导，无论是否已配 Key 都恒定出现，
+/// 管理员对着槽位填 Key 即可，保存立即生效（与运行时取密钥同一套别名解析）。
+#[derive(Debug, Clone)]
+pub struct KeySlot {
+    /// 运行时密钥类别：`llm` / `embedding` / `search`。
+    pub kind: &'static str,
+    /// 用途标签：对话 / 向量化 / 联网搜索。
+    pub usage: &'static str,
+    /// 期望的供应商名（运行配置推导）；填 Key 时建议直接用这个名字，别名才对得上。
+    pub provider_hint: String,
+    /// 该链路当前配置的服务地址（联网搜索无）。
+    pub base_url: Option<String>,
+    pub has_key: bool,
+    /// 命中的记录供应商名。
+    pub provider: Option<String>,
+    /// 命中记录的脱敏密钥。
+    pub masked_key: Option<String>,
+}
+
 pub struct ApiKeyService {
     repo: Arc<dyn ApiKeyRepo>,
     probe: Arc<dyn BalanceProbe>,
@@ -346,6 +368,49 @@ impl ApiKeyService {
             .map_err(map_repo_error)
     }
 
+    /// 三个功能槽位的当前状态（对话 / 向量化 / 联网搜索恒定返回三条）。
+    ///
+    /// 从运行配置（`LLM_BASE_URL` / `AI_BASE_URL` / 豆包别名表）推导期望的供应商名，
+    /// 再按运行时同一套别名解析查库，得出该槽位「已配置 / 待填写」。
+    pub async fn slots(&self, config: &AppConfig) -> Result<Vec<KeySlot>, AppError> {
+        let mut slots = Vec::with_capacity(3);
+        for (kind, usage, hint, base_url) in [
+            (
+                "llm",
+                "对话",
+                crate::config::provider_label(&config.llm_base_url),
+                Some(config.llm_base_url.clone()),
+            ),
+            (
+                "embedding",
+                "向量化",
+                crate::config::provider_label(&config.ai_base_url),
+                Some(config.ai_base_url.clone()),
+            ),
+            ("search", "联网搜索", SEARCH_PROVIDER_LABEL.to_string(), None),
+        ] {
+            let found = self
+                .repo
+                .find_active_by_aliases(&aliases_for(kind, config))
+                .await
+                .map_err(map_repo_error)?;
+            let (provider, masked_key) = match found {
+                Some((name, full_key)) => (Some(name), Some(crate::domain::api_key::mask_key(&full_key))),
+                None => (None, None),
+            };
+            slots.push(KeySlot {
+                kind,
+                usage,
+                provider_hint: hint,
+                base_url: base_url.filter(|url| !url.trim().is_empty()),
+                has_key: provider.is_some(),
+                provider,
+                masked_key,
+            });
+        }
+        Ok(slots)
+    }
+
     /// 启动时把环境变量里的密钥**按供应商幂等**补进管理端（已有记录则不动）。
     ///
     /// 与旧版「仅当表为空才导入」不同：这里逐个供应商判断，缺哪个补哪个，
@@ -400,6 +465,44 @@ impl ApiKeyService {
     }
 }
 
+/// 用途标签：标注每个 Key 在运行时实际参与的链路（对话 / 向量化 / 联网搜索）。
+///
+/// 判定规则与 `key_for_kind` 的运行时解析**完全一致**（供应商别名精确匹配），
+/// 保证「界面上标注的用途」就真的会拿它干什么；别名都对不上时退回扫描备注
+/// （env 自动导入的备注自带用途说明）；仍未命中则返回空，前端显示「未参与调用」。
+pub fn usage_labels(provider: &str, remark: Option<&str>, config: &AppConfig) -> Vec<&'static str> {
+    let provider = provider.trim();
+    let mut labels: Vec<&'static str> = Vec::new();
+    // 别名命中（与运行时同一套规则）
+    if crate::config::provider_aliases(&config.llm_base_url)
+        .iter()
+        .any(|alias| alias == provider)
+    {
+        labels.push("对话");
+    }
+    if crate::config::provider_aliases(&config.ai_base_url)
+        .iter()
+        .any(|alias| alias == provider)
+    {
+        labels.push("向量化");
+    }
+    if SEARCH_PROVIDER_ALIASES.iter().any(|alias| *alias == provider) {
+        labels.push("联网搜索");
+    }
+    // 备注兜底（env 自动导入与手填备注里的用途关键词）
+    if labels.is_empty()
+        && let Some(text) = remark
+    {
+        let text = text.trim();
+        for (keyword, label) in [("对话", "对话"), ("向量化", "向量化"), ("联网搜索", "联网搜索")] {
+            if text.contains(keyword) {
+                labels.push(label);
+            }
+        }
+    }
+    labels
+}
+
 /// 运行时密钥类别 → 管理端可能使用的供应商名。
 ///
 /// 对话/向量化按当前 `base_url` 推导（`DeepSeek` / `硅基流动` 等 + 小写 + 域名），
@@ -442,5 +545,60 @@ fn map_repo_error(err: RepoError) -> AppError {
             tracing::error!(error = %detail, "api key database query failed");
             AppError::internal("服务内部错误")
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn config_with(llm: &str, embedding: &str) -> AppConfig {
+        let pairs = [
+            ("DATABASE_URL", "postgres://demo:demo@localhost:5432/demo"),
+            ("LLM_BASE_URL", llm),
+            ("AI_BASE_URL", embedding),
+        ]
+        .map(|(k, v)| (k.to_string(), v.to_string()));
+        AppConfig::from_vars(|key| {
+            pairs
+                .iter()
+                .find(|(name, _)| name == key)
+                .map(|(_, value)| value.clone())
+        })
+        .unwrap()
+    }
+
+    #[test]
+    fn usage_labels_match_runtime_aliases() {
+        let config = config_with("https://api.deepseek.com/v1", "https://api.siliconflow.cn/v1");
+        assert_eq!(usage_labels("DeepSeek", None, &config), vec!["对话"]);
+        // 小写写法同样命中（别名集合里包含小写形式）
+        assert_eq!(usage_labels("deepseek", None, &config), vec!["对话"]);
+        assert_eq!(usage_labels("硅基流动", None, &config), vec!["向量化"]);
+        assert_eq!(usage_labels("火山豆包", None, &config), vec!["联网搜索"]);
+    }
+
+    #[test]
+    fn usage_labels_one_key_can_serve_multiple_kinds() {
+        let config = config_with("https://api.siliconflow.cn/v1", "https://api.siliconflow.cn/v1");
+        assert_eq!(usage_labels("硅基流动", None, &config), vec!["对话", "向量化"]);
+    }
+
+    #[test]
+    fn usage_labels_fall_back_to_remark_keywords() {
+        let config = config_with("https://api.deepseek.com/v1", "https://api.siliconflow.cn/v1");
+        // 用户手填的供应商名与运行配置对不上，但备注写明了用途
+        assert_eq!(
+            usage_labels("我的DeepSeek中转", Some("启动时从 LLM_API_KEY 自动导入（对话）"), &config),
+            vec!["对话"]
+        );
+        assert_eq!(usage_labels("随便写的名字", Some("联网搜索专用"), &config), vec!["联网搜索"]);
+    }
+
+    #[test]
+    fn usage_labels_empty_when_nothing_matches() {
+        let config = config_with("https://api.deepseek.com/v1", "https://api.siliconflow.cn/v1");
+        assert!(usage_labels("智谱", None, &config).is_empty());
+        assert!(usage_labels("智谱", Some("个人申请的备用 key"), &config).is_empty());
     }
 }

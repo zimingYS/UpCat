@@ -40,6 +40,10 @@ export interface Job {
   /** 发布人账号名（管理端/教师端区分是否本人发布） */
   publisher_name: string | null;
   tags: JobTag[];
+  /** 详情页浏览计数 */
+  view_count: number;
+  /** 有效投递数（不含已撤回） */
+  application_count: number;
 }
 
 export interface JobListQuery {
@@ -89,6 +93,12 @@ export interface JobStats {
   published: number;
   draft: number;
   closed: number;
+  /** 已发布但截止日期已过（「已截止」） */
+  expired: number;
+  /** 有效投递总数（不含已撤回） */
+  total_applications: number;
+  /** 浏览总数 */
+  total_views: number;
 }
 
 /** 新建 / 编辑职位入参 */

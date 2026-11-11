@@ -1,17 +1,14 @@
 <template>
-  <div class="dashboard" v-loading="loading">
-    <header class="board-head">
-      <div>
-        <h1>平台大盘</h1>
-        <p class="board-sub">账号 / 职位 / 知识库 / 投递的实时聚合（热点缓存 60 秒，写操作即时失效）</p>
-      </div>
-      <div class="flex flex-items-center gap-12px">
+  <div class="admin-shell is-flow" v-loading="loading">
+    <AdminHero
+      title="平台大盘"
+      subtitle="账号 / 职位 / 知识库 / 投递的实时聚合（热点缓存 60 秒，写操作即时失效）"
+    >
+      <template #actions>
         <span class="update-time">{{ updatedAt ? `更新于 ${updatedAt}` : "尚未加载" }}</span>
-        <el-button size="small" :loading="loading" @click="fetchOverview">
-          <el-icon><Refresh /></el-icon>刷新
-        </el-button>
-      </div>
-    </header>
+        <el-button :icon="Refresh" :loading="loading" @click="fetchOverview">刷新</el-button>
+      </template>
+    </AdminHero>
 
     <!-- 概览统计 4 区 -->
     <div class="stats-grid">
@@ -156,6 +153,7 @@ import { useRouter } from "vue-router";
 import * as echarts from "echarts";
 import { Refresh } from "@element-plus/icons-vue";
 import ChartCard from "@/components/ChartCard.vue";
+import AdminHero from "@/components/admin/AdminHero.vue";
 import { adminOverviewApi, type AdminOverview } from "@/api/admin/dashboard.ts";
 
 const router = useRouter();
@@ -285,42 +283,34 @@ onMounted(fetchOverview);
 </script>
 
 <style lang="scss" scoped>
-.dashboard { color: var(--el-text-color-primary); }
-
-.board-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 16px;
-}
-.board-head h1 { margin: 0; font-size: 22px; font-weight: 600; letter-spacing: -0.02em; }
-.board-sub { margin: 6px 0 0; font-size: 13px; color: var(--el-text-color-secondary); }
 .update-time { font-size: 12px; color: var(--el-text-color-secondary); }
 
-/* 概览统计 4 区 */
+/* 概览统计 4 区：与页头卡同材质 */
 .stats-grid {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 12px;
-  margin-bottom: 16px;
 }
 .stat-block {
   padding: 16px 18px;
-  background: color-mix(in srgb, var(--el-bg-color) 88%, transparent);
-  border: 1px solid color-mix(in srgb, var(--el-border-color) 80%, transparent);
-  border-radius: 14px;
+  background: color-mix(in srgb, var(--el-bg-color) 76%, transparent);
+  border: 1px solid color-mix(in srgb, var(--el-border-color) 45%, transparent);
+  border-radius: 20px;
+  box-shadow:
+    0 1px 2px rgba(16, 24, 40, 0.03),
+    0 18px 40px -28px rgba(16, 24, 40, 0.24);
+  backdrop-filter: saturate(180%) blur(18px);
 }
-.stat-block h3 { margin: 0 0 10px; font-size: 13px; font-weight: 600; color: var(--el-text-color-secondary); }
+.stat-block h3 { margin: 0 0 12px; font-size: 12.5px; font-weight: 600; letter-spacing: 0.02em; color: var(--el-text-color-secondary); }
 .stat-rows { display: flex; flex-wrap: wrap; gap: 16px; }
 .stat-row { display: flex; flex-direction: column; }
-.stat-num { font-size: 22px; font-weight: 700; color: var(--el-color-primary); }
-.stat-label { margin-top: 2px; font-size: 12px; color: var(--el-text-color-secondary); }
+.stat-num { font-size: 22px; font-weight: 600; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; color: var(--el-color-primary); }
+.stat-label { margin-top: 2px; font-size: 11.5px; color: var(--el-text-color-secondary); }
 .stat-foot {
-  margin: 10px 0 0;
+  margin: 12px 0 0;
   padding-top: 8px;
-  border-top: 1px dashed color-mix(in srgb, var(--el-border-color) 70%, transparent);
-  font-size: 12px;
+  border-top: 1px solid color-mix(in srgb, var(--el-border-color) 32%, transparent);
+  font-size: 11.5px;
   color: var(--el-text-color-placeholder);
 }
 
@@ -328,19 +318,22 @@ onMounted(fetchOverview);
 .chart-row {
   display: grid;
   grid-template-columns: 3fr 2fr;
-  gap: 16px;
-  margin-bottom: 16px;
+  gap: 12px;
 }
-.chart-row:last-child { grid-template-columns: 1fr 1fr; margin-bottom: 0; }
+.chart-row:last-child { grid-template-columns: 1fr 1fr; }
 .chart-card-wrap {
   padding: 18px 20px;
-  background: color-mix(in srgb, var(--el-bg-color) 88%, transparent);
-  border: 1px solid color-mix(in srgb, var(--el-border-color) 80%, transparent);
-  border-radius: 16px;
+  background: color-mix(in srgb, var(--el-bg-color) 76%, transparent);
+  border: 1px solid color-mix(in srgb, var(--el-border-color) 45%, transparent);
+  border-radius: 20px;
+  box-shadow:
+    0 1px 2px rgba(16, 24, 40, 0.03),
+    0 18px 40px -28px rgba(16, 24, 40, 0.24);
+  backdrop-filter: saturate(180%) blur(18px);
 }
 .chart-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.chart-head h2 { margin: 0; font-size: 16px; font-weight: 600; letter-spacing: -0.01em; }
-.chart-tip { margin: 4px 0 12px; font-size: 12px; color: var(--el-text-color-secondary); }
+.chart-head h2 { margin: 0; font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
+.chart-tip { margin: 5px 0 12px; font-size: 11.5px; color: var(--el-text-color-secondary); }
 
 /* 最近文档 */
 .doc-list { display: flex; flex-direction: column; }

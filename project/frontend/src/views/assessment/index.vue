@@ -1,12 +1,13 @@
 <template>
-  <div class="as-page">
-    <header class="board-head">
-      <div>
-        <h1>{{ $t("views.portal.assessment.title") }}</h1>
-        <p class="board-sub">{{ $t("views.portal.assessment.subtitle") }}</p>
-      </div>
-      <el-button type="primary" size="small" @click="retake">{{ $t("views.portal.assessment.retake") }}</el-button>
-    </header>
+  <div class="admin-shell is-flow">
+    <AdminHero :title="$t('views.portal.assessment.title')" :subtitle="$t('views.portal.assessment.subtitle')">
+      <template #actions>
+        <el-button type="primary" @click="retake">{{ $t("views.portal.assessment.retake") }}</el-button>
+      </template>
+      <template #stats>
+        <AdminStat v-for="p in profile.slice(0, 4)" :key="p.key" :value="p.value" :label="p.name" :tone="p.value >= 43 ? 'primary' : 'muted'" />
+      </template>
+    </AdminHero>
 
     <div class="as-layout">
       <!-- 左侧：雷达图 + 兴趣画像 -->
@@ -58,6 +59,8 @@ import { useI18n } from "vue-i18n";
 import { ElMessage } from "element-plus";
 import * as echarts from "echarts";
 import ChartCard from "@/components/ChartCard.vue";
+import AdminHero from "@/components/admin/AdminHero.vue";
+import AdminStat from "@/components/admin/AdminStat.vue";
 
 const { t } = useI18n();
 
@@ -94,17 +97,26 @@ const retake = () => ElMessage.info(t("views.portal.assessment.retakeTip"));
 </script>
 
 <style lang="scss" scoped>
-.as-page { display: flex; flex-direction: column; gap: 14px; }
-.board-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; h1 { font-size: 22px; font-weight: 700; margin: 0; color: var(--el-text-color-primary); } .board-sub { margin: 4px 0 0; font-size: 13px; color: var(--el-text-color-secondary); } }
-
-.as-layout { display: grid; grid-template-columns: 1fr 300px; gap: 14px; align-items: start; }
-.as-section { padding: 14px 18px; background: var(--el-bg-color); border: 1px solid var(--el-border-color-light); border-radius: 12px; margin-bottom: 14px; header { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 10px; h3 { margin: 0; font-size: 15px; font-weight: 600; } .as-tip { font-size: 12px; color: var(--el-text-color-secondary); } } }
+.as-layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 12px; flex: 1; min-height: 0; }
+.as-main, .as-side { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+.as-section {
+  flex: 1 1 auto;
+  padding: 16px 18px;
+  background: color-mix(in srgb, var(--el-bg-color) 76%, transparent);
+  border: 1px solid color-mix(in srgb, var(--el-border-color) 45%, transparent);
+  border-radius: 20px;
+  margin-bottom: 12px;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.03), 0 18px 40px -28px rgba(16, 24, 40, 0.22);
+  backdrop-filter: saturate(180%) blur(18px);
+  header { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 12px; h3 { margin: 0; font-size: 15px; font-weight: 600; letter-spacing: -0.01em; } .as-tip { font-size: 12px; color: var(--el-text-color-secondary); } }
+}
+.as-main > .as-section:last-child, .as-side > .as-section:last-child { margin-bottom: 0; }
 
 .profile-list { display: flex; flex-direction: column; gap: 12px; }
 .profile-item { display: flex; align-items: center; gap: 10px; .profile-name { width: 80px; font-size: 13px; color: var(--el-text-color-primary); } .el-progress { flex: 1; } .profile-val { width: 28px; text-align: right; font-size: 13px; font-weight: 600; color: var(--el-color-primary); } }
 
 .rec-list { display: flex; flex-wrap: wrap; gap: 8px; }
-.rec-chip { padding: 6px 14px; border: 1px solid var(--el-border-color-light); border-radius: 20px; background: var(--el-bg-color); color: var(--el-text-color-primary); font: inherit; font-size: 13px; cursor: pointer; &:hover { border-color: var(--el-color-primary); color: var(--el-color-primary); background: color-mix(in srgb, var(--el-color-primary) 8%, transparent); } }
+.rec-chip { padding: 6px 14px; border: 1px solid color-mix(in srgb, var(--el-border-color) 55%, transparent); border-radius: 999px; background: color-mix(in srgb, var(--el-fill-color-light) 55%, transparent); color: var(--el-text-color-primary); font: inherit; font-size: 13px; cursor: pointer; &:hover { border-color: var(--el-color-primary); color: var(--el-color-primary); background: color-mix(in srgb, var(--el-color-primary) 8%, transparent); } }
 
-@media (max-width: 900px) { .as-layout { grid-template-columns: 1fr; } }
+@media (max-width: 1100px) { .as-layout { grid-template-columns: 1fr; } }
 </style>

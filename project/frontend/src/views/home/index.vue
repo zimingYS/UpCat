@@ -1,15 +1,10 @@
 <template>
-  <div class="board-page">
-    <!-- 页头 -->
-    <header class="board-head">
-      <div>
-        <h2>{{ $t("views.portal.board.title") }}</h2>
-        <p>{{ $t("views.portal.board.subtitle") }}</p>
-      </div>
-      <span class="head-meta">
-        {{ $t("views.portal.board.dataUpdated", { time: updatedAt }) }}
-      </span>
-    </header>
+  <div class="admin-shell is-flow">
+    <AdminHero :title="$t('views.portal.board.title')" :subtitle="$t('views.portal.board.subtitle')">
+      <template #actions>
+        <span class="head-meta">{{ $t("views.portal.board.dataUpdated", { time: updatedAt }) }}</span>
+      </template>
+    </AdminHero>
 
     <!-- 指标条 -->
     <section class="metric-strip">
@@ -196,6 +191,7 @@ import { computed, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import * as echarts from "echarts";
 import ChartCard from "@/components/ChartCard.vue";
+import AdminHero from "@/components/admin/AdminHero.vue";
 import { getDashboardApi } from "@/api/home";
 import type { OfferTodo, StudentBoard } from "@/api/home";
 import { useRouter } from "vue-router";
@@ -368,19 +364,16 @@ const todoItems = computed<TodoItemView[]>(() => {
 </script>
 
 <style lang="scss" scoped>
-.board-page { display: flex; flex-direction: column; gap: 14px; }
-
-.board-head {
-  display: flex; align-items: flex-end; justify-content: space-between;
-  h2 { margin: 0; font-size: 22px; font-weight: 700; }
-  p { margin: 6px 0 0; font-size: 13px; color: var(--el-text-color-secondary); }
-  .head-meta { font-size: 12px; color: var(--el-text-color-secondary); .realtime { color: var(--el-color-primary); font-weight: 600; } }
-}
+.head-meta { font-size: 12px; color: var(--el-text-color-secondary); .realtime { color: var(--el-color-primary); font-weight: 600; } }
 
 /* 指标条：单卡 6 格 */
 .metric-strip {
   display: grid; grid-template-columns: repeat(6, 1fr);
-  background: var(--el-bg-color); border: 1px solid var(--el-border-color-light); border-radius: 12px;
+  background: color-mix(in srgb, var(--el-bg-color) 76%, transparent);
+  border: 1px solid color-mix(in srgb, var(--el-border-color) 45%, transparent);
+  border-radius: 20px;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.03), 0 18px 40px -28px rgba(16, 24, 40, 0.22);
+  backdrop-filter: saturate(180%) blur(18px);
   padding: 16px 6px;
   .metric {
     display: flex; flex-direction: column; gap: 3px; padding: 2px 18px;
@@ -394,11 +387,17 @@ const todoItems = computed<TodoItemView[]>(() => {
   .code.none { font-size: 16px; color: var(--el-text-color-secondary); }
 }
 
-.board-grid { display: grid; grid-template-columns: 1.55fr 1fr; gap: 14px; align-items: start; }
-.col-left, .col-right { display: flex; flex-direction: column; gap: 14px; }
+.board-grid { display: grid; grid-template-columns: 1.55fr minmax(0, 1fr); gap: 12px; flex: 1; min-height: 0; }
+.col-left, .col-right { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+.board-grid .panel { flex: 1 1 auto; }
 
 .panel {
-  padding: 16px 18px; background: var(--el-bg-color); border: 1px solid var(--el-border-color-light); border-radius: 12px;
+  padding: 16px 18px;
+  background: color-mix(in srgb, var(--el-bg-color) 76%, transparent);
+  border: 1px solid color-mix(in srgb, var(--el-border-color) 45%, transparent);
+  border-radius: 20px;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.03), 0 18px 40px -28px rgba(16, 24, 40, 0.22);
+  backdrop-filter: saturate(180%) blur(18px);
 }
 
 .p-head {

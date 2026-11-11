@@ -8,6 +8,8 @@
 @use "./element.scss";
 // 动画配置
 @use "./transition.scss";
+// 管理端页头卡（Apple 风统一页头 / 统计 / tab / 内容卡）
+@use "./admin-hero.scss";
 
 /* 为webkit浏览器设置纵向和横向滚动条宽度和高度 */
 ::-webkit-scrollbar {

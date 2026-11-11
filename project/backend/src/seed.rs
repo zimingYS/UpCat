@@ -1,4 +1,5 @@
-//! 演示初始数据种子：演示学校、三角色账号、院校专业库演示数据。
+//! 演示初始数据种子：内置账号（1 管理员 + 4 教师 + 23 学生）、学生档案、
+//! 院校专业库演示数据、知识库语料与职位。
 //!
 //! 两种触发方式（逻辑同一份，不复制）：
 //! 1. **启动时自动装载**：`SEED_DEMO_ON_START` 开关（默认 `APP_ENV != "production"` 即开启）；
@@ -9,9 +10,8 @@
 //! - 全部写入幂等（可重复执行），单事务提交（失败整体回滚）；
 //! - 并发启动经咨询锁串行化。
 //!
-//! 2026-11-08：适配 0010/0011 迁移后的新表结构——role 存 users.role 单列；
-//! campuses / user_roles / dict_* 已删除；新增院校专业库演示数据（institutions/
-//! majors/admission_records/study_targets）。
+//! 2026-11-11：平台仅服务科文学院，移除 schools 绑定；
+//! 内置 23 学生 + 4 教师账号并完善学生档案（学院/专业/年级/班级/GPA/目标方向/技能）。
 
 use anyhow::{Context, Result};
 use sqlx::PgPool;
@@ -23,17 +23,119 @@ use crate::infrastructure::password::Argon2PasswordHasher;
 /// 种子事务咨询锁键（`pg_advisory_xact_lock`，随事务释放）。
 const SEED_LOCK_KEY: &str = "campuslife_seed_demo";
 
-const DEMO_SCHOOL_NAME: &str = "科文学院";
-const DEMO_SCHOOL_CODE: &str = "KWXY";
-const DEMO_STUDENT_NO: &str = "2023041199";
 const DEMO_PASSWORD: &str = "abc123456";
 
 /// 装载结果摘要（由调用方决定打印还是记日志）。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SeedSummary {
-    pub school_name: String,
-    pub school_code: String,
+    pub student_total: usize,
+    pub teacher_total: usize,
 }
+
+/// 演示教师：(username, 姓名, 邮箱, 手机号)
+const DEMO_TEACHERS: &[(&str, &str, &str, &str)] = &[
+    ("teacher", "李文静", "liwenjing@campuspilot.cn", "13901010001"),
+    ("wangzhiyuan", "王志远", "wangzhiyuan@campuspilot.cn", "13901010002"),
+    ("chenxiaomei", "陈晓梅", "chenxiaomei@campuspilot.cn", "13901010003"),
+    ("zhaojianguo", "赵建国", "zhaojianguo@campuspilot.cn", "13901010004"),
+];
+
+/// 演示学生：(username, 姓名, 学号, 邮箱, 手机号, 学院, 专业, 年级, 班级, GPA, 目标方向, 技能标签)
+///
+/// 目标方向取值：employ / kaoyan / baoyan / abroad / undecided；
+/// 技能标签 slug 与 tags(kind='skill') 字典一致（0029 迁移播种）。
+const DEMO_STUDENTS: &[(
+    &str,
+    &str,
+    &str,
+    &str,
+    &str,
+    &str,
+    &str,
+    &str,
+    &str,
+    f64,
+    &str,
+    &[&str],
+)] = &[
+    // 信息工程学院 · 软件工程
+    ("student", "许星河", "2023041199", "xuxinghe@stu.edu.cn", "15912340011",
+     "信息工程学院", "软件工程", "2023级", "软工2303班", 3.41, "employ",
+     &["java", "spring-boot", "mysql", "redis", "rabbitmq", "junit", "docker", "git", "linux"]),
+    ("zhangwei", "张伟", "2023010101", "zhangwei@stu.edu.cn", "15912340001",
+     "信息工程学院", "软件工程", "2023级", "软工2301班", 3.62, "employ",
+     &["java", "spring-boot", "mysql", "redis", "git", "linux"]),
+    ("linyang", "林阳", "2023010102", "linyang@stu.edu.cn", "15912340002",
+     "信息工程学院", "软件工程", "2023级", "软工2301班", 3.28, "employ",
+     &["vue", "javascript", "typescript", "html-css", "nodejs", "git"]),
+    ("chenjia", "陈佳", "2023010103", "chenjia@stu.edu.cn", "15912340003",
+     "信息工程学院", "软件工程", "2023级", "软工2302班", 3.55, "kaoyan",
+     &["python", "sql", "data-structure", "operation-system", "computer-network"]),
+    ("huanglei", "黄磊", "2022010104", "huanglei@stu.edu.cn", "15912340004",
+     "信息工程学院", "软件工程", "2022级", "软工2201班", 3.15, "employ",
+     &["spring-boot", "mybatis", "mysql", "rabbitmq", "docker"]),
+    // 信息工程学院 · 计算机科学与技术
+    ("wangfang", "王芳", "2022010105", "wangfang@stu.edu.cn", "15912340005",
+     "信息工程学院", "计算机科学与技术", "2022级", "计科2201班", 3.78, "baoyan",
+     &["cpp", "data-structure", "operation-system", "computer-network", "linux", "git"]),
+    ("liuyang", "刘洋", "2022010106", "liuyang@stu.edu.cn", "15912340006",
+     "信息工程学院", "计算机科学与技术", "2022级", "计科2202班", 3.44, "kaoyan",
+     &["python", "machine-learning", "data-analysis", "sql"]),
+    ("zhouxin", "周欣", "2024010107", "zhouxin@stu.edu.cn", "15912340007",
+     "信息工程学院", "计算机科学与技术", "2024级", "计科2401班", 3.05, "undecided",
+     &["c", "data-structure", "html-css"]),
+    ("sunlei", "孙磊", "2024010108", "sunlei@stu.edu.cn", "15912340008",
+     "信息工程学院", "计算机科学与技术", "2024级", "计科2401班", 3.36, "employ",
+     &["go", "docker", "kubernetes", "linux", "git"]),
+    // 信息工程学院 · 数据科学与大数据技术
+    ("wuqian", "吴倩", "2023010109", "wuqian@stu.edu.cn", "15912340009",
+     "信息工程学院", "数据科学与大数据技术", "2023级", "大数据2301班", 3.52, "kaoyan",
+     &["python", "sql", "data-analysis", "machine-learning", "postgresql"]),
+    ("xuting", "徐婷", "2023010110", "xuting@stu.edu.cn", "15912340010",
+     "信息工程学院", "数据科学与大数据技术", "2023级", "大数据2301班", 3.21, "employ",
+     &["sql", "python", "data-analysis", "office"]),
+    ("zhumin", "朱敏", "2024010111", "zhumin@stu.edu.cn", "15912340012",
+     "信息工程学院", "数据科学与大数据技术", "2024级", "大数据2401班", 3.49, "abroad",
+     &["python", "data-analysis", "machine-learning"]),
+    // 信息工程学院 · 网络工程
+    ("huhao", "胡浩", "2023010112", "huhao@stu.edu.cn", "15912340013",
+     "信息工程学院", "网络工程", "2023级", "网工2301班", 2.96, "employ",
+     &["linux", "computer-network", "python", "docker"]),
+    ("guojing", "郭静", "2022010113", "guojing@stu.edu.cn", "15912340014",
+     "信息工程学院", "网络工程", "2022级", "网工2201班", 3.33, "employ",
+     &["computer-network", "linux", "python", "git"]),
+    // 信息工程学院 · 物联网工程
+    ("heping", "何平", "2024010114", "heping@stu.edu.cn", "15912340015",
+     "信息工程学院", "物联网工程", "2024级", "物联网2401班", 3.10, "undecided",
+     &["cpp", "computer-network", "python"]),
+    ("gaofei", "高飞", "2022010115", "gaofei@stu.edu.cn", "15912340016",
+     "信息工程学院", "物联网工程", "2022级", "物联网2201班", 3.58, "kaoyan",
+     &["cpp", "linux", "data-structure", "operation-system"]),
+    // 商学院 · 电子商务 / 信息管理
+    ("linyue", "林悦", "2023010116", "linyue@stu.edu.cn", "15912340017",
+     "商学院", "电子商务", "2023级", "电商2301班", 3.27, "employ",
+     &["office", "data-analysis", "html-css"]),
+    ("luoqi", "罗琪", "2023010117", "luoqi@stu.edu.cn", "15912340018",
+     "商学院", "信息管理与信息系统", "2023级", "信管2301班", 3.40, "employ",
+     &["sql", "python", "office", "data-analysis"]),
+    ("songnan", "宋楠", "2022010118", "songnan@stu.edu.cn", "15912340019",
+     "商学院", "信息管理与信息系统", "2022级", "信管2201班", 3.66, "baoyan",
+     &["sql", "python", "machine-learning", "data-analysis"]),
+    // 人文学院 · 网络与新媒体
+    ("tangyu", "唐宇", "2024010119", "tangyu@stu.edu.cn", "15912340020",
+     "人文学院", "网络与新媒体", "2024级", "新媒体2401班", 2.88, "undecided",
+     &["office", "html-css"]),
+    ("fengxue", "冯雪", "2023010120", "fengxue@stu.edu.cn", "15912340021",
+     "人文学院", "网络与新媒体", "2023级", "新媒体2301班", 3.19, "abroad",
+     &["office", "html-css", "javascript"]),
+    // 外国语学院 · 英语
+    ("dengkai", "邓凯", "2023010121", "dengkai@stu.edu.cn", "15912340022",
+     "外国语学院", "英语", "2023级", "英语2301班", 3.02, "employ",
+     &["office"]),
+    ("caoying", "蔡颖", "2022010122", "caoying@stu.edu.cn", "15912340023",
+     "外国语学院", "英语", "2022级", "英语2201班", 3.71, "kaoyan",
+     &["office", "data-analysis"]),
+];
 
 /// 装载演示初始数据（幂等；单事务；并发时经咨询锁串行化）。
 pub async fn seed_demo(pool: &PgPool, hasher: &Argon2PasswordHasher) -> Result<SeedSummary> {
@@ -45,85 +147,113 @@ pub async fn seed_demo(pool: &PgPool, hasher: &Argon2PasswordHasher) -> Result<S
         .await
         .context("获取种子咨询锁失败")?;
 
-    let school_id: Uuid = sqlx::query_scalar(
-        "INSERT INTO schools (name, code) VALUES ($1, $2)
-         ON CONFLICT (code) DO UPDATE SET name = EXCLUDED.name, updated_at = now()
-         RETURNING id",
+    let admin_id = upsert_account(
+        &mut tx,
+        hasher,
+        "admin",
+        "admin",
+        "陈立衡",
+        "就业中心老师",
+        "admin@campuspilot.cn",
+        "13800138000",
     )
-    .bind(DEMO_SCHOOL_NAME)
-    .bind(DEMO_SCHOOL_CODE)
-    .fetch_one(&mut *tx)
-    .await
-    .context("写入演示学校失败")?;
+    .await?;
 
-    let student_id = upsert_account(&mut tx, hasher, "student", "student", "许星河").await?;
-    let teacher_id = upsert_account(&mut tx, hasher, "teacher", "teacher", "李文静").await?;
-    let _admin_id = upsert_account(&mut tx, hasher, "admin", "admin", "系统管理员").await?;
+    let mut teacher_id = Uuid::nil();
+    for (username, name, email, phone) in DEMO_TEACHERS {
+        let id = upsert_account(&mut tx, hasher, username, "teacher", name, name, email, phone)
+            .await
+            .with_context(|| format!("写入演示教师 {username} 失败"))?;
+        if *username == "teacher" {
+            teacher_id = id;
+        }
+    }
 
-    // 学籍档案预置对齐个人中心设计稿（软件工程 · 2023级 · 软工2303班 · GPA 3.41 · 就业），
-    // 技能标签 slug 与 tags(kind='skill') 字典一致（0029 迁移播种）。
-    // student_no/school_id 每次启动对齐；画像列用 COALESCE 保留用户已改值。
-    sqlx::query(
-        "INSERT INTO student_profiles
-             (user_id, student_no, school_id, college, major, grade, class_name, gpa,
-              goal_direction, skill_tags)
-         VALUES ($1, $2, $3, '信息工程学院', '软件工程', '2023级', '软工2303班', 3.41,
-              'employ', $4::text[])
-         ON CONFLICT (user_id) DO UPDATE
-         SET student_no = EXCLUDED.student_no,
-             school_id = EXCLUDED.school_id,
-             college = COALESCE(student_profiles.college, EXCLUDED.college),
-             major = COALESCE(student_profiles.major, EXCLUDED.major),
-             grade = COALESCE(student_profiles.grade, EXCLUDED.grade),
-             class_name = COALESCE(student_profiles.class_name, EXCLUDED.class_name),
-             gpa = COALESCE(student_profiles.gpa, EXCLUDED.gpa),
-             goal_direction = COALESCE(student_profiles.goal_direction, EXCLUDED.goal_direction),
-             skill_tags = CASE WHEN student_profiles.skill_tags = '{}' \
-                                THEN EXCLUDED.skill_tags ELSE student_profiles.skill_tags END,
-             updated_at = now()",
-    )
-    .bind(student_id)
-    .bind(DEMO_STUDENT_NO)
-    .bind(school_id)
-    .bind(&[
-        "java", "spring-boot", "mysql", "redis", "rabbitmq", "junit", "docker", "git", "linux",
-        "python", "postgresql", "pgvector",
-    ])
-    .execute(&mut *tx)
-    .await
-    .context("写入演示学生资料失败")?;
+    // 学生账号 + 学籍档案；姓名/邮箱/手机号/学号/画像每次启动对齐演示数据（幂等）。
+    for (username, name, student_no, email, phone, college, major, grade, class, gpa, goal, skills) in
+        DEMO_STUDENTS
+    {
+        let user_id = upsert_account(&mut tx, hasher, username, "student", name, name, email, phone)
+            .await
+            .with_context(|| format!("写入演示学生 {username} 失败"))?;
+
+        sqlx::query(
+            "INSERT INTO student_profiles
+                 (user_id, student_no, college, major, grade, class_name, gpa,
+                  goal_direction, skill_tags)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::text[])
+             ON CONFLICT (user_id) DO UPDATE
+             SET student_no = EXCLUDED.student_no,
+                 college = EXCLUDED.college,
+                 major = EXCLUDED.major,
+                 grade = EXCLUDED.grade,
+                 class_name = EXCLUDED.class_name,
+                 gpa = EXCLUDED.gpa,
+                 goal_direction = EXCLUDED.goal_direction,
+                 skill_tags = EXCLUDED.skill_tags,
+                 updated_at = now()",
+        )
+        .bind(user_id)
+        .bind(student_no)
+        .bind(college)
+        .bind(major)
+        .bind(grade)
+        .bind(class)
+        .bind(*gpa)
+        .bind(goal)
+        .bind(*skills)
+        .execute(&mut *tx)
+        .await
+        .with_context(|| format!("写入演示学生档案 {username} 失败"))?;
+    }
 
     let tag_ids = seed_tags(&mut tx).await?;
+    let student_id = demo_student_id(&mut tx, "student").await?;
     seed_institutions(&mut tx, student_id, &tag_ids).await?;
-    seed_knowledge_docs(&mut tx, school_id, _admin_id).await?;
+    seed_knowledge_docs(&mut tx, admin_id).await?;
     seed_jobs(&mut tx, teacher_id).await?;
+    seed_applications(&mut tx, admin_id).await?;
 
     tx.commit().await.context("提交数据库事务失败")?;
 
     Ok(SeedSummary {
-        school_name: DEMO_SCHOOL_NAME.to_string(),
-        school_code: DEMO_SCHOOL_CODE.to_string(),
+        student_total: DEMO_STUDENTS.len(),
+        teacher_total: DEMO_TEACHERS.len(),
     })
 }
 
+async fn demo_student_id(tx: &mut sqlx::Transaction<'_, sqlx::Postgres>, username: &str) -> Result<Uuid> {
+    let id: Uuid = sqlx::query_scalar("SELECT id FROM users WHERE username = $1")
+        .bind(username)
+        .fetch_one(&mut **tx)
+        .await
+        .with_context(|| format!("查询演示学生 {username} 失败"))?;
+    Ok(id)
+}
+
+/// 写入演示账号（幂等）：演示名/邮箱/手机号/角色每次启动对齐，
+/// 密码哈希同步刷新（演示口令 abc123456）。
 async fn upsert_account(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     hasher: &Argon2PasswordHasher,
     username: &str,
     role: &str,
     display_name: &str,
+    bio: &str,
+    email: &str,
+    phone: &str,
 ) -> Result<Uuid> {
     let password_hash = hasher
         .hash(DEMO_PASSWORD)
         .map_err(|err| anyhow::anyhow!("生成演示口令哈希失败：{err:?}"))?;
 
     let id: Uuid = sqlx::query_scalar(
-        // display_name 只在为空时补：管理员改过的名字不被每次启动覆盖
-        "INSERT INTO users (username, password_hash, status, role, display_name) \
-         VALUES ($1, $2, 'active', $3, $4) \
+        "INSERT INTO users (username, password_hash, status, role, display_name, email, phone, bio) \
+         VALUES ($1, $2, 'active', $3, $4, $5, $6, $7) \
          ON CONFLICT (username) DO UPDATE \
          SET password_hash = EXCLUDED.password_hash, status = 'active', role = EXCLUDED.role, \
-             display_name = COALESCE(users.display_name, EXCLUDED.display_name), \
+             display_name = EXCLUDED.display_name, email = EXCLUDED.email, \
+             phone = EXCLUDED.phone, bio = EXCLUDED.bio, \
              updated_at = now() \
          RETURNING id",
     )
@@ -131,6 +261,9 @@ async fn upsert_account(
     .bind(password_hash)
     .bind(role)
     .bind(display_name)
+    .bind(email)
+    .bind(phone)
+    .bind(bio)
     .fetch_one(&mut **tx)
     .await
     .with_context(|| format!("写入演示账号 {username} 失败"))?;
@@ -697,8 +830,8 @@ async fn seed_jobs(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     publisher_id: Uuid,
 ) -> Result<()> {
-    for (title, company, emp_type, location, smin, smax, degree, skills, desc, cat_slug) in
-        DEMO_JOBS
+    for (idx, (title, company, emp_type, location, smin, smax, degree, skills, desc, cat_slug)) in
+        DEMO_JOBS.iter().enumerate()
     {
         // 查分类标签 id
         let tag_id: Option<Uuid> =
@@ -751,7 +884,646 @@ async fn seed_jobs(
             .execute(&mut **tx)
             .await?;
         }
+
+        // 演示浏览量：仅首次播种时写入（view_count 仍为 0），不覆盖真实访问累计
+        let base_views = 6 + (idx * 7) % 29;
+        sqlx::query("UPDATE jobs SET view_count = $2 WHERE id = $1 AND view_count = 0")
+            .bind(job_id)
+            .bind(base_views as i64)
+            .execute(&mut **tx)
+            .await?;
     }
+    Ok(())
+}
+
+/// 演示投递：(学生用户名, 职位标题, 公司, 投递状态, 简历标题, 自荐信, 最近处理备注)
+///
+/// 覆盖 `applications.status` 全部业务状态，使管理端「投递处理 / 面试与 Offer」
+/// 两个页签在首次启动即有真实数据；同一学生对同一职位只建一条活跃投递。
+const DEMO_APPLICATIONS: &[(&str, &str, &str, &str, &str, &str, &str)] = &[
+    (
+        "zhangwei",
+        "Java后端开发工程师",
+        "字节跳动",
+        "interview",
+        "后端开发求职简历",
+        "熟悉 Spring Boot 与 MySQL 调优，希望在字节的高并发场景继续深入。",
+        "技术一面已通过，二面安排在周三下午",
+    ),
+    (
+        "linyang",
+        "前端开发工程师",
+        "腾讯",
+        "screening",
+        "前端开发求职简历",
+        "做过三个 Vue 中后台项目，关注交互细节与首屏性能。",
+        "简历初筛通过，等待业务部门确认",
+    ),
+    (
+        "wuqian",
+        "数据分析师",
+        "美团",
+        "submitted",
+        "数据分析求职简历",
+        "熟练使用 Python 与 SQL 做业务归因分析，做过校园消费行为研究。",
+        "学生提交投递",
+    ),
+    (
+        "sunlei",
+        "Go后端开发工程师",
+        "字节跳动",
+        "offer",
+        "后端开发求职简历",
+        "有 Kubernetes 集群运维与 Go 微服务开发经验，能快速上手。",
+        "Offer 已发出，等待学生确认",
+    ),
+    (
+        "wangfang",
+        "算法工程师",
+        "阿里巴巴",
+        "accepted",
+        "算法方向求职简历",
+        "推免方向为机器学习，复现过多篇推荐系统论文。",
+        "学生已接受 Offer，进入入职准备",
+    ),
+    (
+        "chenjia",
+        "测试开发工程师",
+        "网易",
+        "rejected",
+        "测试开发求职简历",
+        "熟悉接口自动化与性能压测，参与过学院系统测试。",
+        "岗位已招满，本轮不再推进",
+    ),
+    (
+        "huanglei",
+        "运维工程师",
+        "百度",
+        "interview",
+        "运维开发求职简历",
+        "做过 Docker 容器化改造与监控告警体系搭建。",
+        "初面已安排，线上面试",
+    ),
+    (
+        "xuting",
+        "数据分析师",
+        "美团",
+        "submitted",
+        "数据分析求职简历",
+        "擅长用 SQL 做多表关联与指标口径梳理。",
+        "学生提交投递",
+    ),
+];
+
+/// 投递状态对应的完整流转路径（按顺序生成 `application_events` 时间线）。
+fn application_status_path(status: &str) -> &'static [&'static str] {
+    match status {
+        "screening" => &["submitted", "screening"],
+        "interview" => &["submitted", "screening", "interview"],
+        "offer" => &["submitted", "screening", "interview", "offer"],
+        "accepted" => &["submitted", "screening", "interview", "offer", "accepted"],
+        "rejected" => &["submitted", "rejected"],
+        "withdrawn" => &["submitted", "withdrawn"],
+        _ => &["submitted"],
+    }
+}
+
+/// 演示投递及其时间线 / 面试 / Offer：一次性把管理端招聘流转页签填满。
+async fn seed_applications(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    operator_id: Uuid,
+) -> Result<()> {
+    for (username, job_title, company, status, resume_title, cover, remark) in DEMO_APPLICATIONS {
+        let student_id: Option<Uuid> = sqlx::query_scalar("SELECT id FROM users WHERE username = $1")
+            .bind(username)
+            .fetch_optional(&mut **tx)
+            .await
+            .with_context(|| format!("查询演示学生 {username} 失败"))?;
+        let Some(student_id) = student_id else {
+            continue;
+        };
+
+        let job_id: Option<Uuid> = sqlx::query_scalar(
+            "SELECT id FROM jobs WHERE title = $1 AND company = $2 ORDER BY created_at LIMIT 1",
+        )
+        .bind(job_title)
+        .bind(company)
+        .fetch_optional(&mut **tx)
+        .await
+        .with_context(|| format!("查询演示职位 {job_title} 失败"))?;
+        let Some(job_id) = job_id else {
+            continue;
+        };
+
+        // 确保演示简历存在并刷新为最新模板（需在投递幂等跳过之前执行，
+        // 否则已有投递的学生其简历内容不会再被更新）
+        let resume_id = ensure_demo_resume(tx, student_id, username, resume_title, job_title).await?;
+
+        // 幂等：同一学生对同一职位的活跃投递（status <> 'withdrawn'）只建一次
+        let existing: Option<Uuid> = sqlx::query_scalar(
+            "SELECT id FROM applications WHERE job_id = $1 AND student_id = $2 \
+             AND status <> 'withdrawn' LIMIT 1",
+        )
+        .bind(job_id)
+        .bind(student_id)
+        .fetch_optional(&mut **tx)
+        .await?;
+        if existing.is_some() {
+            continue;
+        }
+
+        let application_id: Uuid = sqlx::query_scalar(
+            "INSERT INTO applications (job_id, student_id, resume_id, status, cover_letter) \
+             VALUES ($1, $2, $3, $4, $5) RETURNING id",
+        )
+        .bind(job_id)
+        .bind(student_id)
+        .bind(resume_id)
+        .bind(*status)
+        .bind(cover)
+        .fetch_one(&mut **tx)
+        .await
+        .with_context(|| format!("写入演示投递 {username} → {job_title} 失败"))?;
+
+        seed_application_timeline(tx, application_id, status, operator_id, remark).await?;
+
+        match *status {
+            "interview" => {
+                seed_demo_interview(tx, application_id, 1, 3, "online", "scheduled", operator_id)
+                    .await?;
+            }
+            "offer" | "accepted" => {
+                seed_demo_interview(tx, application_id, 1, -6, "onsite", "completed", operator_id)
+                    .await?;
+                seed_demo_interview(tx, application_id, 2, -3, "online", "completed", operator_id)
+                    .await?;
+                let offer_status = if *status == "accepted" {
+                    "accepted"
+                } else {
+                    "issued"
+                };
+                seed_demo_offer(tx, application_id, job_title, offer_status).await?;
+            }
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+/// 演示简历：按 (学生, 标题) 幂等，缺失时补一份已通过审核的在线简历；
+/// 已存在时用最新模板覆盖 content（标题为演示专用「××求职简历」，不会碰学生自建数据）。
+///
+/// 已通过状态不影响「简历审核」队列（队列只取 pending），但让投递有据可依；
+/// `is_primary` 仅在该学生尚无主简历时置真，避免撞部分唯一索引。
+async fn ensure_demo_resume(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    student_id: Uuid,
+    username: &str,
+    title: &str,
+    job_title: &str,
+) -> Result<Uuid> {
+    let content = demo_resume_content(tx, username, job_title).await?;
+
+    let existing: Option<Uuid> =
+        sqlx::query_scalar("SELECT id FROM resumes WHERE student_id = $1 AND title = $2 LIMIT 1")
+            .bind(student_id)
+            .bind(title)
+            .fetch_optional(&mut **tx)
+            .await?;
+    if let Some(id) = existing {
+        sqlx::query("UPDATE resumes SET content = $2, updated_at = now() WHERE id = $1")
+            .bind(id)
+            .bind(&content)
+            .execute(&mut **tx)
+            .await
+            .with_context(|| format!("更新演示简历 {title} 失败"))?;
+        return Ok(id);
+    }
+
+    let id: Uuid = sqlx::query_scalar(
+        "INSERT INTO resumes (student_id, title, is_primary, status, template, source, content) \
+         VALUES ($1, $2, \
+                 NOT EXISTS (SELECT 1 FROM resumes WHERE student_id = $1 AND is_primary), \
+                 'approved', 'zh-default', 'online', $3) \
+         RETURNING id",
+    )
+    .bind(student_id)
+    .bind(title)
+    .bind(content)
+    .fetch_one(&mut **tx)
+    .await
+    .with_context(|| format!("写入演示简历 {title} 失败"))?;
+
+    Ok(id)
+}
+
+/// 按职位关键词返回定制的（实践与实习经历条目, 项目经历条目）。
+///
+/// 条目结构与学生端在线编辑器一致（org/role/range/desc、name/role/range/desc/stack），
+/// 保证两端预览渲染出的都是结构化条目而非降级文本。
+fn demo_resume_experiences(job_title: &str) -> (Vec<serde_json::Value>, Vec<serde_json::Value>) {
+    let jt = |keywords: &[&str]| keywords.iter().any(|k| job_title.contains(k));
+
+    let practice;
+    let projects;
+
+    if jt(&["算法", "机器学习", "深度学习", "强化学习", "NLP", "推荐"]) {
+        practice = vec![
+            serde_json::json!({
+                "org": "学院智能计算实验室",
+                "role": "科研助理",
+                "range": "2025.03-至今",
+                "desc": "参与横向课题「校园舆情情感分析」，负责数据清洗与基线模型对比实验，整理实验报告 4 篇。"
+            }),
+            serde_json::json!({
+                "org": "数学建模协会",
+                "role": "副队长",
+                "range": "2024.09-至今",
+                "desc": "带队参加全国大学生数学建模竞赛（省级二等奖），负责特征工程与模型求解。"
+            }),
+        ];
+        projects = vec![
+            serde_json::json!({
+                "name": "校园资讯个性化推荐 Demo",
+                "role": "独立完成",
+                "range": "2025.04-2025.07",
+                "desc": "复现协同过滤 + 内容特征双路召回方案，在自建数据集上 Recall@10 达 0.62，完成答辩汇报。",
+                "stack": ["Python", "PyTorch", "Pandas", "scikit-learn"]
+            }),
+            serde_json::json!({
+                "name": "中文短文本分类比赛（Kaggle inClass）",
+                "role": "模型负责人",
+                "range": "2025.01-2025.03",
+                "desc": "微调预训练模型做课程评价情感分类，F1 0.89 进入榜单前 5%，沉淀完整实验记录。",
+                "stack": ["Transformers", "Python", "Jupyter"]
+            }),
+        ];
+    } else if jt(&["数据", "商业分析", "用户增长", "BI", "风控"]) {
+        practice = vec![
+            serde_json::json!({
+                "org": "校学生会·生活权益部",
+                "role": "数据组负责人",
+                "range": "2024.09-2025.06",
+                "desc": "基于食堂与超市匿名消费数据做满意度归因分析，输出 3 份数据简报，推动 2 项窗口整改。"
+            }),
+            serde_json::json!({
+                "org": "某互联网公司·数据分析岗（暑期实习）",
+                "role": "实习分析师",
+                "range": "2025.07-2025.09",
+                "desc": "负责活动复盘看板的口径梳理与 SQL 取数，参与 A/B 实验评估，独立产出周报模板被小组沿用。"
+            }),
+        ];
+        projects = vec![
+            serde_json::json!({
+                "name": "校园消费行为分析",
+                "role": "组长",
+                "range": "2025.03-2025.06",
+                "desc": "对 2.1 万条脱敏流水做 RFM 分层与时段热力分析，识别 4 类典型消费画像并给出运营建议。",
+                "stack": ["Python", "Pandas", "SQL", "Matplotlib"]
+            }),
+            serde_json::json!({
+                "name": "电商用户复购预测",
+                "role": "独立完成",
+                "range": "2024.11-2025.02",
+                "desc": "天池新人赛方案复现，特征重要性筛选 + LightGBM 调参，线下 AUC 0.83。",
+                "stack": ["Python", "LightGBM", "SQL"]
+            }),
+        ];
+    } else if jt(&["测试", "QA"]) {
+        practice = vec![
+            serde_json::json!({
+                "org": "学院教务系统运维组",
+                "role": "测试志愿者",
+                "range": "2024.10-2025.05",
+                "desc": "承担选课高峰期回归测试，累计提交有效缺陷单 47 个，编写选课模块测试用例 120+ 条。"
+            }),
+            serde_json::json!({
+                "org": "某外包测试团队（暑期实习）",
+                "role": "测试实习生",
+                "range": "2025.07-2025.09",
+                "desc": "参与政务类 App 兼容性测试与接口验证，学习缺陷生命周期管理与测试左移实践。"
+            }),
+        ];
+        projects = vec![
+            serde_json::json!({
+                "name": "接口自动化测试框架",
+                "role": "独立开发",
+                "range": "2025.02-2025.05",
+                "desc": "基于 pytest + requests 的数据驱动测试框架，支持 YAML 用例与 Allure 报告，覆盖 30+ 接口。",
+                "stack": ["Python", "pytest", "requests", "Allure", "Jenkins"]
+            }),
+            serde_json::json!({
+                "name": "校园服务平台性能压测",
+                "role": "核心成员",
+                "range": "2024.12-2025.01",
+                "desc": "用 JMeter 对选课接口做梯度压测，定位数据库慢查询 3 处并给出索引优化建议。",
+                "stack": ["JMeter", "PostgreSQL", "Linux"]
+            }),
+        ];
+    } else if jt(&["运维", "SRE", "DevOps", "云原生", "容器"]) {
+        practice = vec![
+            serde_json::json!({
+                "org": "校IT服务中心",
+                "role": "运维助理",
+                "range": "2024.11-至今",
+                "desc": "维护 6 台实验课服务器，负责巡检脚本与备份策略，参与 2 次故障复盘并沉淀 SOP 文档。"
+            }),
+            serde_json::json!({
+                "org": "学院开源社团",
+                "role": "基础设施组组长",
+                "range": "2024.09-至今",
+                "desc": "为社团 5 个项目搭建统一 CI/CD 流水线，部署耗时从手动 30 分钟降至 5 分钟。"
+            }),
+        ];
+        projects = vec![
+            serde_json::json!({
+                "name": "校园服务容器化改造",
+                "role": "主力",
+                "range": "2025.03-2025.06",
+                "desc": "将 3 个单体服务迁移至 Docker Compose + Nginx 反代，配置健康检查与日志轮转，可用性提升至 99.9%。",
+                "stack": ["Docker", "Nginx", "Shell", "Prometheus"]
+            }),
+            serde_json::json!({
+                "name": "个人监控告警平台",
+                "role": "独立开发",
+                "range": "2024.12-2025.02",
+                "desc": "Prometheus + Grafana 监控实验室服务器，配置 CPU/磁盘/证书过期三类告警，接入企业微信机器人。",
+                "stack": ["Prometheus", "Grafana", "Docker", "Linux"]
+            }),
+        ];
+    } else if jt(&["前端", "React", "Vue", "Web", "H5", "移动端", "全栈", "Node"]) {
+        practice = vec![
+            serde_json::json!({
+                "org": "校团委新媒体中心",
+                "role": "前端开发",
+                "range": "2024.09-2025.06",
+                "desc": "负责「青春科文」系列 H5 活动页开发，累计上线 6 个页面，最高 PV 1.2w，首屏加载优化至 1s 内。"
+            }),
+            serde_json::json!({
+                "org": "学院迎新志愿组",
+                "role": "信息采集工具开发者",
+                "range": "2024.09",
+                "desc": "两周内上线迎新信息登记页（表单校验 + 导出 Excel），服务 2024 级新生 800 余人。"
+            }),
+        ];
+        projects = vec![
+            serde_json::json!({
+                "name": "教务助手 Web 应用",
+                "role": "前端负责人",
+                "range": "2025.02-2025.06",
+                "desc": "课表查询、成绩计算与空教室检索三合一工具，Vue3 + Vite 实现，全院 2000+ 学生在用。",
+                "stack": ["Vue3", "TypeScript", "Vite", "Element Plus"]
+            }),
+            serde_json::json!({
+                "name": "个人组件库及文档站",
+                "role": "独立开发",
+                "range": "2024.10-2025.01",
+                "desc": "沉淀 12 个高频业务组件（级联选择、虚拟列表等），配套 VitePress 文档与在线 playground。",
+                "stack": ["Vue3", "pnpm", "VitePress"]
+            }),
+        ];
+    } else if jt(&["产品", "运营", "增长"]) {
+        practice = vec![
+            serde_json::json!({
+                "org": "校学生会宣传部",
+                "role": "副部长",
+                "range": "2023.09-2024.09",
+                "desc": "策划 3 场校级活动，累计参与 2000+ 人次，公众号粉丝增长 40%。"
+            }),
+            serde_json::json!({
+                "org": "某教育科技公司·运营岗（暑期实习）",
+                "role": "运营实习生",
+                "range": "2025.07-2025.09",
+                "desc": "负责社群日常运营与活动数据周报，搭建选题库并沉淀 20+ 条可复用文案模板。"
+            }),
+        ];
+        projects = vec![
+            serde_json::json!({
+                "name": "校园二手交易平台产品设计",
+                "role": "产品负责人",
+                "range": "2025.03-2025.06",
+                "desc": "完成竞品分析、用户访谈 12 人与全套 PRD，推动技术组按优先级分两期上线。",
+                "stack": ["Axure", "墨刀", "Excel"]
+            }),
+            serde_json::json!({
+                "name": "迎新服务需求调研",
+                "role": "发起人",
+                "range": "2024.09-2024.10",
+                "desc": "设计问卷回收 560 份，聚类出 3 类新生痛点，推动学院上线 FAQ 专栏并接入自动答疑。",
+                "stack": ["问卷星", "SPSS"]
+            }),
+        ];
+    } else {
+        // 后端 / 其他技术岗默认素材
+        practice = vec![
+            serde_json::json!({
+                "org": "校IT服务中心·研发组",
+                "role": "后端开发实习生",
+                "range": "2025.03-2025.09",
+                "desc": "参与校园综合服务平台迭代，负责选课与报修模块接口开发，高峰期日请求 3w+，接口平均响应 < 80ms。"
+            }),
+            serde_json::json!({
+                "org": "学院科技创新协会",
+                "role": "技术部部长",
+                "range": "2024.09-至今",
+                "desc": "组织 2 期后端技术训练营（框架入门与数据库调优主题），累计培训 60 余人。"
+            }),
+        ];
+        projects = vec![
+            serde_json::json!({
+                "name": "校园二手交易平台",
+                "role": "后端负责人",
+                "range": "2024.10-2025.05",
+                "desc": "负责鉴权、订单与消息模块设计，支撑全院 3000+ 注册用户，订单接口 P99 < 120ms。",
+                "stack": ["Java", "Spring Boot", "PostgreSQL", "Redis", "RabbitMQ"]
+            }),
+            serde_json::json!({
+                "name": "分布式短链服务",
+                "role": "独立开发",
+                "range": "2025.06-2025.08",
+                "desc": "Go 实现的高并发短链服务，布隆过滤器防穿透 + 双 buffer 预生成号段，单机压测 QPS 8k+。",
+                "stack": ["Go", "Redis", "MySQL", "Docker"]
+            }),
+        ];
+    }
+
+    (practice, projects)
+}
+
+/// 生成一份内容完整的演示简历 content jsonb。
+///
+/// 结构与学生端在线编辑器完全一致（基本信息/教育经历/实践与实习经历/项目经历/技能），
+/// 学生档案（姓名/学号/电话/邮箱/专业/GPA）取自 `DEMO_STUDENTS`，技能中文标签查 tags 字典。
+async fn demo_resume_content(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    username: &str,
+    job_title: &str,
+) -> Result<serde_json::Value> {
+    let profile = DEMO_STUDENTS.iter().find(|s| s.0 == username);
+    let (name, email, phone, major, grade, gpa, skill_slugs) = match profile {
+        Some(p) => (p.1, p.3, p.4, p.6, p.7, p.9, p.11),
+        None => ("同学", "", "", "软件工程", "2023级", 3.3, &[] as &[&str]),
+    };
+
+    // 技能 slug → 中文标签（0029 迁移播种的 kind='skill' 字典）
+    let dict: Vec<(String, String)> =
+        sqlx::query_as("SELECT slug, name FROM tags WHERE kind = 'skill'")
+            .fetch_all(&mut **tx)
+            .await
+            .unwrap_or_default();
+    let skill_names: Vec<String> = skill_slugs
+        .iter()
+        .enumerate()
+        .map(|(i, slug)| {
+            let zh = dict
+                .iter()
+                .find(|(s, _)| s == *slug)
+                .map(|(_, n)| n.as_str())
+                .unwrap_or(slug);
+            let level = ["熟练", "掌握", "了解"][i % 3];
+            format!("{zh}（{level}）")
+        })
+        .collect();
+
+    // 年级 → 在校区间（2023级 → 2023-2027）
+    let start = grade.chars().filter(|c| c.is_ascii_digit()).collect::<String>();
+    let start_year: i32 = start.parse().unwrap_or(2023);
+    let range = format!("{start_year}-{}", start_year + 4);
+
+    let (practice, projects) = demo_resume_experiences(job_title);
+
+    Ok(serde_json::json!({
+        "sections": [
+            {
+                "title": "基本信息",
+                "items": [
+                    format!("姓名：{name}"),
+                    format!("电话：{phone}"),
+                    format!("邮箱：{email}"),
+                    format!("求职意向：{job_title}")
+                ]
+            },
+            {
+                "title": "教育经历",
+                "items": [{
+                    "school": "科文学院",
+                    "major": major,
+                    "degree": "本科",
+                    "range": range,
+                    "gpa": format!("{gpa:.2}")
+                }]
+            },
+            {
+                "title": "实践与实习经历",
+                "items": practice
+            },
+            {
+                "title": "项目经历",
+                "items": projects
+            },
+            {
+                "title": "技能",
+                "items": skill_names
+            }
+        ]
+    }))
+}
+
+/// 按状态路径生成投递时间线（只追加表 `application_events`）。
+async fn seed_application_timeline(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    application_id: Uuid,
+    status: &str,
+    operator_id: Uuid,
+    remark: &str,
+) -> Result<()> {
+    let path = application_status_path(status);
+    let step_hours = 18_i32;
+
+    for (i, to_status) in path.iter().enumerate() {
+        let from_status = if i == 0 { None } else { Some(path[i - 1]) };
+        let hours_ago = (path.len() as i32 - i as i32) * step_hours;
+        let payload = if i + 1 == path.len() {
+            serde_json::json!({ "remark": remark })
+        } else if i == 0 {
+            serde_json::json!({ "remark": "学生提交投递" })
+        } else {
+            serde_json::json!({ "remark": "" })
+        };
+
+        sqlx::query(
+            "INSERT INTO application_events \
+                 (application_id, from_status, to_status, operator_id, payload, created_at) \
+             VALUES ($1, $2, $3, $4, $5, now() - make_interval(hours => $6))",
+        )
+        .bind(application_id)
+        .bind(from_status)
+        .bind(*to_status)
+        .bind(Some(operator_id))
+        .bind(payload)
+        .bind(hours_ago)
+        .execute(&mut **tx)
+        .await?;
+    }
+    Ok(())
+}
+
+/// 演示面试安排：`day_offset` 为正表示未来、为负表示已结束。
+async fn seed_demo_interview(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    application_id: Uuid,
+    round: i32,
+    day_offset: i32,
+    mode: &str,
+    status: &str,
+    interviewer_id: Uuid,
+) -> Result<()> {
+    sqlx::query(
+        "INSERT INTO interviews \
+             (application_id, round, interviewer_id, scheduled_at, mode, location, meeting_url, status) \
+         VALUES ($1, $2, $3, now() + make_interval(days => $4), $5, $6, $7, $8) \
+         ON CONFLICT (application_id, round) DO NOTHING",
+    )
+    .bind(application_id)
+    .bind(round)
+    .bind(interviewer_id)
+    .bind(day_offset)
+    .bind(mode)
+    .bind(if mode == "onsite" {
+        Some("科技楼 A 座 3 层会议室")
+    } else {
+        None
+    })
+    .bind(if mode == "online" {
+        Some("https://meeting.tencent.com/dm/demo-interview")
+    } else {
+        None
+    })
+    .bind(status)
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
+}
+
+/// 演示 Offer：一条投递仅一份，`ON CONFLICT` 保证幂等。
+async fn seed_demo_offer(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    application_id: Uuid,
+    position: &str,
+    status: &str,
+) -> Result<()> {
+    sqlx::query(
+        "INSERT INTO offers (application_id, position, salary, expires_at, status, responded_at) \
+         VALUES ($1, $2, $3, now() + interval '7 days', $4, \
+                 CASE WHEN $4 = 'issued' THEN NULL ELSE now() END) \
+         ON CONFLICT (application_id) DO NOTHING",
+    )
+    .bind(application_id)
+    .bind(position)
+    .bind("20k-28k · 14 薪")
+    .bind(status)
+    .execute(&mut **tx)
+    .await?;
     Ok(())
 }
 
@@ -1413,7 +2185,6 @@ const DEMO_DOCS: &[(&str, &str, &str, &str, &[&str])] = &[
 /// 写入演示语料（文档 + 已切分片段）。幂等：按 `storage_key` 判重。
 async fn seed_knowledge_docs(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
-    school_id: Uuid,
     admin_id: Uuid,
 ) -> Result<()> {
     use sha2::{Digest, Sha256};
@@ -1426,19 +2197,18 @@ async fn seed_knowledge_docs(
         let document_id: Option<Uuid> = sqlx::query_scalar(
             "WITH ins AS ( \
                  INSERT INTO documents \
-                 (school_id, title, category, source_type, document_no, issuing_authority, \
+                 (title, category, source_type, document_no, issuing_authority, \
                   original_file_name, storage_key, file_hash, mime_type, file_ext, size_bytes, \
                   processing_status, publish_status, uploaded_by, published_at) \
-                 VALUES ($1, $2, $3, 'upload', $4, $5, $6, $7, $8, 'text/plain', 'txt', $9, \
-                         'succeeded', 'published', $10, now()) \
+                 VALUES ($1, $2, 'upload', $3, $4, $5, $6, $7, 'text/plain', 'txt', $8, \
+                         'succeeded', 'published', $9, now()) \
                  ON CONFLICT DO NOTHING \
                  RETURNING id \
              ) \
              SELECT id FROM ins \
-             UNION ALL SELECT id FROM documents WHERE storage_key = $7 \
+             UNION ALL SELECT id FROM documents WHERE storage_key = $6 \
              LIMIT 1",
         )
-        .bind(school_id)
         .bind(*title)
         .bind(*category)
         .bind(*doc_no)

@@ -29,6 +29,8 @@ pub struct ArticleRecord {
     pub author_id: Uuid,
     /// 署名（编辑笔名，可为空则回退账号名）。
     pub author_name: String,
+    /// 阅读量（学生端打开详情时 +1）。
+    pub views_count: i64,
     pub published_at: Option<DateTime<Utc>>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
@@ -64,6 +66,8 @@ pub struct ArticleStats {
     pub published: i64,
     pub draft: i64,
     pub offline: i64,
+    /// 全部文章阅读量合计（看板「累计阅读」）。
+    pub total_views: i64,
 }
 
 /// 文章仓储端口。
@@ -86,6 +90,8 @@ pub trait ArticleRepo: Send + Sync {
     async fn change_status(&self, id: Uuid, status: &str) -> RepoResult<()>;
     async fn delete(&self, id: Uuid) -> RepoResult<()>;
     async fn stats(&self) -> RepoResult<ArticleStats>;
+    /// 阅读计数 +1（学生端打开详情调用）；返回累计阅读量。
+    async fn increment_views(&self, id: Uuid) -> RepoResult<i64>;
     /// 覆盖式设置文章分类（tag slug），`None` 表示清空。
     async fn set_category(&self, id: Uuid, slug: Option<&str>) -> RepoResult<()>;
 }

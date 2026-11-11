@@ -1,30 +1,17 @@
 <template>
-  <div class="dest-page">
-    <header class="board-head">
-      <div>
-        <h1>{{ $t("views.portal.destination.title") }}</h1>
-        <p class="board-sub">{{ $t("views.portal.destination.subtitle") }}</p>
-      </div>
-      <button type="button" class="primary-btn" @click="openOutcome()">
-        <el-icon><Plus /></el-icon>{{ outcome ? $t("views.portal.destination.register") : $t("views.portal.destination.registerNow") }}
-      </button>
-    </header>
-
-    <!-- 统计 -->
-    <div v-loading="loading" class="stat-row">
-      <div class="stat">
-        <span class="stat-num">{{ stats.targets }}</span>
-        <span class="stat-label">{{ $t("views.portal.destination.statTargets", { n: stats.targets }) }}</span>
-      </div>
-      <div class="stat">
-        <span class="stat-num">{{ stats.locked }}</span>
-        <span class="stat-label">{{ $t("views.portal.destination.statLocked", { n: stats.locked }) }}</span>
-      </div>
-      <div class="stat">
-        <span class="stat-num accent">{{ stats.pending }}</span>
-        <span class="stat-label">{{ $t("views.portal.destination.statPending", { n: stats.pending }) }}</span>
-      </div>
-    </div>
+  <div class="admin-shell is-flow" v-loading="loading">
+    <AdminHero :title="$t('views.portal.destination.title')" :subtitle="$t('views.portal.destination.subtitle')">
+      <template #actions>
+        <el-button type="primary" :icon="Plus" @click="openOutcome()">
+          {{ outcome ? $t("views.portal.destination.register") : $t("views.portal.destination.registerNow") }}
+        </el-button>
+      </template>
+      <template #stats>
+        <AdminStat :value="stats.targets" :label="$t('views.portal.destination.statTargets', { n: '' })" />
+        <AdminStat :value="stats.locked" :label="$t('views.portal.destination.statLocked', { n: '' })" tone="ok" />
+        <AdminStat :value="stats.pending" :label="$t('views.portal.destination.statPending', { n: '' })" tone="warn" />
+      </template>
+    </AdminHero>
 
     <!-- 当前登记 -->
     <section class="section-card outcome-card" :class="outcome ? outcome.status : 'none'">
@@ -155,6 +142,8 @@
 import { computed, onMounted, reactive, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { Lock, Plus, WarnTriangleFilled } from "@element-plus/icons-vue";
+import AdminHero from "@/components/admin/AdminHero.vue";
+import AdminStat from "@/components/admin/AdminStat.vue";
 import { ElMessage } from "element-plus";
 import { getMyDestinationApi, upsertDestinationApi, type CareerOutcome, type MyDestination } from "@/api/destination.ts";
 import { getPlanTargetsApi, type StudyTarget } from "@/api/plan.ts";
@@ -289,13 +278,7 @@ onMounted(async () => {
 </script>
 
 <style lang="scss" scoped>
-.dest-page { display: flex; flex-direction: column; gap: 14px; }
 
-.board-head {
-  display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap;
-  h1 { font-size: 22px; font-weight: 700; margin: 0; letter-spacing: -0.3px; color: var(--el-text-color-primary); }
-  .board-sub { margin: 5px 0 0; font-size: 13px; color: var(--el-text-color-secondary); }
-}
 .primary-btn {
   display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 14px; border: none;
   border-radius: 10px; font-size: 13px; cursor: pointer; background: var(--el-color-primary); color: #fff;
@@ -309,18 +292,13 @@ onMounted(async () => {
   &:hover { color: var(--el-color-primary); border-color: color-mix(in srgb, var(--el-color-primary) 40%, transparent); }
 }
 
-.stat-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
-.stat {
-  display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; border-radius: 14px;
-  background: var(--el-bg-color); border: 1px solid var(--el-border-color-lighter);
-  .stat-num { font-size: 26px; font-weight: 700; letter-spacing: -0.5px; color: var(--el-text-color-primary); font-variant-numeric: tabular-nums; }
-  .stat-num.accent { color: var(--el-color-warning); }
-  .stat-label { font-size: 12px; color: var(--el-text-color-secondary); }
-}
-
 .section-card {
-  padding: 16px 18px; background: var(--el-bg-color); border: 1px solid var(--el-border-color-lighter);
-  border-radius: 16px; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
+  padding: 16px 18px;
+  background: color-mix(in srgb, var(--el-bg-color) 76%, transparent);
+  border: 1px solid color-mix(in srgb, var(--el-border-color) 45%, transparent);
+  border-radius: 20px;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.03), 0 18px 40px -28px rgba(16, 24, 40, 0.22);
+  backdrop-filter: saturate(180%) blur(18px);
   .card-head {
     display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px;
     h3 { margin: 0; font-size: 15px; font-weight: 600; color: var(--el-text-color-primary); }
@@ -362,7 +340,8 @@ onMounted(async () => {
   p { margin: 0 0 12px; font-size: 13px; color: var(--el-text-color-secondary); }
 }
 
-.two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: start; }
+.two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; flex: 1; min-height: 0; }
+.two-col .section-card { min-height: 0; }
 .target-list {
   list-style: none; margin: 0; padding: 0;
   li {

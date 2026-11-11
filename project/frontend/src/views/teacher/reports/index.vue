@@ -1,23 +1,26 @@
 <template>
-  <div class="admin-page">
-    <header class="page-head">
-      <div>
-        <h1>AI 分析报告</h1>
-        <p class="page-sub">查看学生的 AI 求职方向分析报告</p>
-      </div>
-      <el-button type="primary" :loading="generating" @click="generate">生成新报告</el-button>
-    </header>
+  <div class="admin-shell is-flow">
+    <AdminHero title="AI 分析报告" subtitle="查看学生的 AI 求职方向分析报告">
+      <template #actions>
+        <el-button type="primary" :loading="generating" @click="generate">生成新报告</el-button>
+      </template>
 
-    <div class="stat-cards">
-      <div class="stat-card"><span class="stat-num">{{ reports.length }}</span><span class="stat-label">总报告数</span></div>
-      <div class="stat-card"><span class="stat-num">{{ reports.filter(r => r.status === 'done').length }}</span><span class="stat-label">已完成</span></div>
-      <div class="stat-card"><span class="stat-num">{{ reports.filter(r => r.match >= 75).length }}</span><span class="stat-label">高匹配</span></div>
-      <div class="stat-card"><span class="stat-num">{{ reports.filter(r => r.status === 'running').length }}</span><span class="stat-label">分析中</span></div>
-    </div>
+      <template #stats>
+        <AdminStat :value="reports.length" label="总报告数" />
+        <AdminStat :value="reports.filter(r => r.status === 'done').length" label="已完成" tone="ok" />
+        <AdminStat :value="reports.filter(r => r.match >= 75).length" label="高匹配" tone="primary" />
+        <AdminStat :value="reports.filter(r => r.status === 'running').length" label="分析中" tone="warn" />
+      </template>
 
-    <div class="filter-bar">
-      <el-input v-model="keyword" placeholder="搜索学生 / 方向" :prefix-icon="Search" clearable class="filter-search" />
-    </div>
+      <template #toolbar>
+        <div class="admin-hero__toolbar-left">
+          <span class="hero-count">共 {{ filteredReports.length }} 份报告</span>
+        </div>
+        <div class="admin-hero__toolbar-right">
+          <el-input v-model="keyword" placeholder="搜索学生 / 方向" :prefix-icon="Search" clearable class="admin-field" style="width: 260px" />
+        </div>
+      </template>
+    </AdminHero>
 
     <div class="report-grid">
       <article
@@ -62,6 +65,8 @@
 import { ref, computed } from "vue";
 import { Search } from "@element-plus/icons-vue";
 import { ElMessage } from "element-plus";
+import AdminHero from "@/components/admin/AdminHero.vue";
+import AdminStat from "@/components/admin/AdminStat.vue";
 
 interface Report {
   id: string;
@@ -114,14 +119,17 @@ const generate = () => {
 </script>
 
 <style lang="scss" scoped>
-.admin-page { display: flex; flex-direction: column; gap: 12px; }
-.page-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; h1 { margin: 0; font-size: 22px; font-weight: 700; color: var(--el-text-color-primary); } .page-sub { margin: 4px 0 0; font-size: 13px; color: var(--el-text-color-secondary); } }
-.stat-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
-.stat-card { padding: 16px; background: var(--el-bg-color); border: 1px solid var(--el-border-color-light); border-radius: 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.03); .stat-num { display: block; font-size: 28px; font-weight: 700; color: var(--el-text-color-primary); } .stat-label { display: block; margin-top: 4px; font-size: 13px; color: var(--el-text-color-secondary); } }
-.filter-bar { display: flex; align-items: center; gap: 12px; padding: 12px 16px; background: var(--el-bg-color); border: 1px solid var(--el-border-color-light); border-radius: 14px; .filter-search { width: 260px; } }
+.hero-count { font-size: 12px; color: var(--el-text-color-secondary); }
 
-.report-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; }
-.report-card { padding: 16px; background: var(--el-bg-color); border: 1px solid var(--el-border-color-light); border-radius: 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.03); cursor: pointer; transition: box-shadow 0.25s ease, transform 0.25s ease; .rc-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; } .rc-type { margin: 6px 0 0; font-size: 13px; color: var(--el-text-color-secondary); } .rc-direction { margin: 4px 0 0; font-size: 14px; color: var(--el-text-color-regular); .rc-dir-val { font-weight: 600; color: var(--el-color-primary); } } .rc-match { display: flex; align-items: center; gap: 8px; margin-top: 10px; .match-label { font-size: 12px; color: var(--el-text-color-secondary); flex-shrink: 0; } .match-num { font-size: 13px; font-weight: 700; flex-shrink: 0; } } .rc-time { margin: 8px 0 0; font-size: 12px; color: var(--el-text-color-placeholder); } &:hover { box-shadow: 0 8px 24px rgba(0,0,0,0.08); transform: translateY(-2px); } }
+.report-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; flex: 1; min-height: 0; align-content: stretch; }
+.report-card {
+  padding: 18px;
+  background: color-mix(in srgb, var(--el-bg-color) 76%, transparent);
+  border: 1px solid color-mix(in srgb, var(--el-border-color) 45%, transparent);
+  border-radius: 20px;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.03), 0 18px 40px -28px rgba(16, 24, 40, 0.24);
+  backdrop-filter: saturate(180%) blur(18px);
+  cursor: pointer; transition: box-shadow 0.25s ease, transform 0.25s ease; .rc-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; } .rc-type { margin: 6px 0 0; font-size: 13px; color: var(--el-text-color-secondary); } .rc-direction { margin: 4px 0 0; font-size: 14px; color: var(--el-text-color-regular); .rc-dir-val { font-weight: 600; color: var(--el-color-primary); } } .rc-match { display: flex; align-items: center; gap: 8px; margin-top: 10px; .match-label { font-size: 12px; color: var(--el-text-color-secondary); flex-shrink: 0; } .match-num { font-size: 13px; font-weight: 700; flex-shrink: 0; } } .rc-time { margin: 8px 0 0; font-size: 12px; color: var(--el-text-color-placeholder); } &:hover { box-shadow: 0 1px 2px rgba(16, 24, 40, 0.05), 0 22px 48px -26px rgba(16, 24, 40, 0.35); transform: translateY(-2px); } }
 
 .detail-section { margin: 16px 0 8px; font-size: 15px; font-weight: 600; color: var(--el-text-color-primary); }
 .detail-text { margin: 0; font-size: 14px; line-height: 1.7; color: var(--el-text-color-regular); }

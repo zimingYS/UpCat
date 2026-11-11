@@ -5,7 +5,7 @@ use axum::extract::{Extension, Request};
 use axum::http::{HeaderValue, Method, StatusCode, header};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
-use axum::routing::{delete, get, patch, post};
+use axum::routing::{delete, get, patch, post, put};
 use tower_http::cors::{AllowOrigin, CorsLayer};
 use tower_http::limit::RequestBodyLimitLayer;
 use tower_http::trace::TraceLayer;
@@ -13,9 +13,9 @@ use tower_http::trace::TraceLayer;
 use crate::api::auth_middleware::auth_guard;
 use crate::api::middleware::request_id;
 use crate::api::{
-    api_key, article, assistant, auth, consultation, dashboard, destination, health, institution,
-    internal, job, knowledge, monitor, notification, ops, plan, prompt, realtime, report, resume,
-    school, stats, tag, user_manage,
+    api_key, article, assistant, auth, avatar, consultation, dashboard, destination, health,
+    institution, internal, job, job_flow, knowledge, monitor, notification, ops, plan, prompt,
+    realtime, report, resume, stats, tag, user_manage,
 };
 use crate::error::{ApiError, AppError, ErrorCode, RequestId};
 use crate::state::AppState;
@@ -28,7 +28,13 @@ pub fn build_router(state: AppState) -> Router {
     let protected = Router::new()
         .route("/me", get(auth::me).patch(auth::me_patch))
         .route("/me/password", post(auth::me_password))
+        // 头像：选用内置 / 上传 / 恢复默认（权限：登录即可改自己）
+        .route(
+            "/me/avatar",
+            put(avatar::set_preset).post(avatar::upload).delete(avatar::remove),
+        )
         .route("/me/feedbacks", get(assistant::my_feedbacks))
+        .route("/me/applications", post(job_flow::apply_job))
         .route(
             "/me/resumes",
             get(resume::list_my_resumes).post(resume::create_my_resume),
@@ -73,10 +79,15 @@ pub fn build_router(state: AppState) -> Router {
             "/teacher/destinations/{student_id}/review",
             post(destination::teacher_review),
         )
+        // 教师名下学生名单（只看 advisor_id = 本人 的学生）
+        .route("/teacher/students", get(user_manage::teacher_students))
+        .route(
+            "/teacher/students/{user_id}",
+            get(user_manage::teacher_student_detail),
+        )
         .route("/auth/logout", post(auth::logout))
         // WebSocket 连接票据：Bearer 换一次性 ticket，避免令牌进 URL
         .route("/ws/ticket", post(realtime::issue_ws_ticket))
-        .route("/schools", get(school::list_schools))
         .route_layer(axum::middleware::from_fn_with_state(
             state.clone(),
             auth_guard,
@@ -84,6 +95,10 @@ pub fn build_router(state: AppState) -> Router {
 
     let public = Router::new()
         .route("/health", get(health::health))
+        // 头像静态资源（公开）：`<img>` 标签无法携带 Bearer，头像本身非敏感内容
+        .route("/avatars/presets", get(avatar::presets))
+        .route("/avatars/presets/{key}", get(avatar::preset_file))
+        .route("/avatars/uploads/{file}", get(avatar::upload_file))
         .route("/health/database", get(health::health_database))
         .route("/health/cache", get(health::health_cache))
         // WebSocket 自查鉴权（票据由 `POST /ws/ticket` 签发，建连即作废）
@@ -262,6 +277,9 @@ fn content_routes(state: AppState) -> Router<AppState> {
             "/teacher/articles/{id}/offline",
             post(article::offline_article),
         )
+        // 学生端资讯中心：登录即可读（服务层强制只出 published）
+        .route("/articles", get(article::list_published_articles))
+        .route("/articles/{id}/read", post(article::record_article_view))
         .route("/teacher/resumes", get(resume::list_resumes))
         .route("/teacher/resumes/stats", get(resume::resume_stats))
         .route("/teacher/resumes/{id}", get(resume::get_resume))
@@ -345,6 +363,10 @@ fn api_key_routes(state: AppState) -> Router<AppState> {
         .route(
             "/admin/api-keys",
             get(api_key::list_api_keys).post(api_key::create_api_key),
+        )
+        .route(
+            "/admin/api-keys/slots",
+            get(api_key::list_key_slots),
         )
         .route(
             "/admin/api-keys/balance-logs",
@@ -473,6 +495,21 @@ fn job_routes(state: AppState) -> Router<AppState> {
             "/teacher/jobs/{id}/tags",
             axum::routing::put(job::set_job_tags),
         )
+        // 招聘流转：投递列表 / 状态推进 / 面试与 Offer（仅管理员，权限在 application 层校验）
+        .route(
+            "/admin/applications",
+            get(job_flow::list_applications),
+        )
+        .route(
+            "/admin/applications/summary",
+            get(job_flow::flow_summary),
+        )
+        .route(
+            "/admin/applications/{id}/status",
+            patch(job_flow::update_application_status),
+        )
+        .route("/admin/interviews", get(job_flow::list_interviews))
+        .route("/admin/offers", get(job_flow::list_offers))
         .route_layer(axum::middleware::from_fn_with_state(
             state.clone(),
             auth_guard,
@@ -554,6 +591,19 @@ fn user_manage_routes(state: AppState) -> Router<AppState> {
         )
         // 学生名单：账号 + 学生档案的只读视图（学生页）
         .route("/admin/students", get(user_manage::list_students))
+        .route("/admin/teachers", get(user_manage::list_teachers))
+        .route(
+            "/admin/students/{user_id}",
+            get(user_manage::student_detail),
+        )
+        .route(
+            "/admin/students/{user_id}/advisor",
+            axum::routing::put(user_manage::assign_advisor),
+        )
+        .route(
+            "/admin/students/{user_id}/notify",
+            post(user_manage::notify_student),
+        )
         .route_layer(axum::middleware::from_fn_with_state(state, auth_guard))
 }
 

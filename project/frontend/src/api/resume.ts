@@ -16,6 +16,8 @@ export interface Resume {
   id: string;
   student_id: string;
   student_name: string;
+  /** 学生头像相对路径，null = 未设置 */
+  student_avatar_url: string | null;
   student_no: string | null;
   major: string | null;
   grade: string | null;

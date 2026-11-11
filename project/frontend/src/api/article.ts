@@ -23,6 +23,8 @@ export interface Article {
   category_name: string | null;
   author_id: string;
   author_name: string;
+  /** 阅读量（学生端打开详情 +1） */
+  views_count: number;
   published_at: string | null;
   created_at: string;
   updated_at: string;
@@ -40,6 +42,8 @@ export interface ArticleStats {
   published: number;
   draft: number;
   offline: number;
+  /** 全部文章累计阅读 */
+  total_views: number;
 }
 
 export interface ArticleListQuery {
@@ -99,5 +103,14 @@ export const articleApi = {
 
   /** 下架 */
   offline: (scope: ArticleScope, id: string) =>
-    request<null>({ url: `${base(scope)}/${id}/offline`, method: "post" })
+    request<null>({ url: `${base(scope)}/${id}/offline`, method: "post" }),
+
+  // ---- 学生端资讯中心（登录即可读，只出已发布） ----
+  /** 已发布文章列表（分类 / 关键词 / 分页） */
+  publishedList: (params: ArticleListQuery = {}) =>
+    request<ArticleList>({ url: "/articles", method: "get", params }),
+
+  /** 阅读计数 +1，返回累计阅读量 */
+  recordRead: (id: string) =>
+    request<number>({ url: `/articles/${id}/read`, method: "post" })
 };

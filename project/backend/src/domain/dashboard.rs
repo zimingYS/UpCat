@@ -8,7 +8,6 @@ use uuid::Uuid;
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct DashboardProfile {
     pub display_name: Option<String>,
-    pub school_name: Option<String>,
 }
 
 /// 学生看板聚合（个人看板页全部卡片的数据源）。

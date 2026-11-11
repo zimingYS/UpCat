@@ -13,6 +13,7 @@ pub mod dashboard;
 pub mod destination;
 pub mod institution;
 pub mod job;
+pub mod job_flow;
 pub mod knowledge;
 pub mod notification;
 pub mod plan;

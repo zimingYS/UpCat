@@ -40,7 +40,6 @@ export interface RepairOverview {
 /** 首页个人摘要（对齐后端 DashboardProfileDto） */
 export interface DashboardProfile {
   display_name?: string | null;
-  school_name?: string | null;
 }
 
 /** 模考分数点（模拟成绩走势） */

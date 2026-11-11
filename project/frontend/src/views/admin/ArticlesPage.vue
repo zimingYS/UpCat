@@ -1,74 +1,77 @@
 <template>
-  <div class="admin-page">
-    <header class="page-head">
-      <div>
-        <h1>资讯文章</h1>
-        <p class="page-sub">维护学生端资讯内容：草稿、发布、下架与分类归属</p>
-      </div>
-      <el-button type="primary" :icon="Plus" @click="openCreate">新建文章</el-button>
-    </header>
+  <div class="admin-shell">
+    <AdminHero
+      title="资讯文章"
+      subtitle="维护学生端资讯内容：草稿、发布、下架与分类归属。"
+    >
+      <template #actions>
+        <el-button type="primary" :icon="Plus" @click="openCreate">新建文章</el-button>
+      </template>
 
-    <div class="stat-cards">
-      <div class="stat-card">
-        <span class="stat-num">{{ stats.total }}</span><span class="stat-label">文章总数</span>
-      </div>
-      <div class="stat-card">
-        <span class="stat-num">{{ stats.published }}</span><span class="stat-label">已发布</span>
-      </div>
-      <div class="stat-card">
-        <span class="stat-num">{{ stats.draft }}</span><span class="stat-label">草稿</span>
-      </div>
-      <div class="stat-card">
-        <span class="stat-num">{{ stats.offline }}</span><span class="stat-label">已下架</span>
-      </div>
-    </div>
+      <template #stats>
+        <AdminStat :value="stats.total" label="文章总数" />
+        <AdminStat :value="stats.published" label="已发布" tone="ok" />
+        <AdminStat :value="stats.draft" label="草稿" tone="muted" />
+        <AdminStat :value="stats.offline" label="已下架" tone="warn" />
+        <AdminStat :value="formatViews(stats.total_views)" label="累计阅读" />
+      </template>
 
-    <div class="filter-bar">
-      <el-input
-        v-model="keyword"
-        placeholder="搜索标题 / 摘要"
-        :prefix-icon="Search"
-        clearable
-        class="filter-search"
-        @input="onSearchInput"
-        @clear="onSearchClear"
-        @keyup.enter="reload"
-      />
-      <el-select v-model="statusFilter" clearable placeholder="状态筛选" @change="reload">
-        <el-option label="已发布" value="published" />
-        <el-option label="草稿" value="draft" />
-        <el-option label="已下架" value="offline" />
-      </el-select>
-      <el-button :loading="loading" @click="reload">刷新</el-button>
-      <span class="filter-tip">共 {{ total }} 篇</span>
-    </div>
+      <template #toolbar>
+        <div class="admin-hero__toolbar-left hero-cats">
+          <div class="admin-tabs">
+            <button
+              type="button"
+              class="admin-tab"
+              :class="{ 'is-active': categoryFilter === '' }"
+              @click="selectCategory('')"
+            >
+              全部
+            </button>
+            <button
+              v-for="cat in categories"
+              :key="cat.slug"
+              type="button"
+              class="admin-tab"
+              :class="{ 'is-active': categoryFilter === cat.slug }"
+              @click="selectCategory(cat.slug)"
+            >
+              {{ cat.name }}
+            </button>
+            <span v-if="!categories.length" class="cat-empty-tip">分类字典为空</span>
+          </div>
+        </div>
+        <div class="admin-hero__toolbar-right">
+          <el-input
+            v-model="keyword"
+            placeholder="搜索标题 / 摘要"
+            :prefix-icon="Search"
+            clearable
+            class="admin-field"
+            style="width: 190px"
+            @input="onSearchInput"
+            @clear="onSearchClear"
+            @keyup.enter="reload"
+          />
+          <el-select
+            v-model="statusFilter"
+            clearable
+            placeholder="全部状态"
+            class="admin-field"
+            style="width: 118px"
+            @change="reload"
+          >
+            <el-option label="已发布" value="published" />
+            <el-option label="草稿" value="draft" />
+            <el-option label="已下架" value="offline" />
+          </el-select>
+          <el-button :loading="loading" @click="reload">刷新</el-button>
+        </div>
+      </template>
+    </AdminHero>
 
     <div class="content-layout">
-      <!-- 左侧分类：分类字典来自 tags(kind='article_category') -->
-      <aside class="cat-panel">
-        <button
-          type="button"
-          class="cat-item"
-          :class="{ active: categoryFilter === '' }"
-          @click="selectCategory('')"
-        >
-          全部分类
-        </button>
-        <button
-          v-for="cat in categories"
-          :key="cat.slug"
-          type="button"
-          class="cat-item"
-          :class="{ active: categoryFilter === cat.slug }"
-          @click="selectCategory(cat.slug)"
-        >
-          {{ cat.name }}
-        </button>
-        <p v-if="!categories.length" class="cat-empty">分类字典为空，请先在「标签管理」中维护 article_category</p>
-      </aside>
-
-      <div class="table-card">
-        <el-table v-loading="loading" :data="articles" stripe>
+      <div class="admin-surface table-card">
+        <el-table v-loading="loading" :data="articles" stripe height="100%" class="article-table">
           <el-table-column label="标题" min-width="300">
             <template #default="{ row }">
               <div class="article-title">{{ row.title }}</div>
@@ -81,8 +84,13 @@
               <span v-else class="text-muted">未分类</span>
             </template>
           </el-table-column>
-          <el-table-column label="作者" width="100">
+          <el-table-column label="发布老师" width="110">
             <template #default="{ row }">{{ row.author_name }}</template>
+          </el-table-column>
+          <el-table-column label="阅读量" width="90" align="center">
+            <template #default="{ row }">
+              <span class="views-num">{{ formatViews(row.views_count) }}</span>
+            </template>
           </el-table-column>
           <el-table-column label="状态" width="100">
             <template #default="{ row }">
@@ -189,6 +197,8 @@ import { ElMessage, ElMessageBox } from "element-plus";
 import { Plus, Search } from "@element-plus/icons-vue";
 import { articleApi, type ArticleItem, type ArticleStats } from "@/api/admin/articles.ts";
 import { tagApi } from "@/api/tag.ts";
+import AdminHero from "@/components/admin/AdminHero.vue";
+import AdminStat from "@/components/admin/AdminStat.vue";
 
 interface CategoryOption {
   slug: string;
@@ -205,7 +215,9 @@ const keyword = ref("");
 const statusFilter = ref("");
 const categoryFilter = ref("");
 const categories = ref<CategoryOption[]>([]);
-const stats = ref<ArticleStats>({ total: 0, published: 0, draft: 0, offline: 0 });
+const stats = ref<ArticleStats>({ total: 0, published: 0, draft: 0, offline: 0, total_views: 0 });
+
+const formatViews = (n: number): string => (n >= 10000 ? `${(n / 1000).toFixed(1)}k` : String(n ?? 0));
 
 const dialogVisible = ref(false);
 const editingId = ref<string | null>(null);
@@ -387,20 +399,29 @@ onMounted(async () => {
 </script>
 
 <style lang="scss" scoped>
-.admin-page { display: flex; flex-direction: column; gap: 12px; }
-.page-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; h1 { margin: 0; font-size: 22px; font-weight: 700; color: var(--el-text-color-primary); } .page-sub { margin: 4px 0 0; font-size: 13px; color: var(--el-text-color-secondary); } }
-.stat-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
-.stat-card { padding: 16px; background: var(--el-bg-color); border: 1px solid var(--el-border-color-light); border-radius: 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.03); .stat-num { display: block; font-size: 28px; font-weight: 700; color: var(--el-text-color-primary); } .stat-label { display: block; margin-top: 4px; font-size: 13px; color: var(--el-text-color-secondary); } }
-.filter-bar { display: flex; align-items: center; gap: 12px; padding: 12px 16px; background: var(--el-bg-color); border: 1px solid var(--el-border-color-light); border-radius: 14px; .filter-search { width: 260px; } }
-.filter-tip { margin-left: auto; font-size: 12px; color: var(--el-text-color-secondary); }
-.content-layout { display: grid; grid-template-columns: 180px 1fr; gap: 12px; align-items: start; }
-.cat-panel { display: flex; flex-direction: column; gap: 4px; padding: 10px; background: var(--el-bg-color); border: 1px solid var(--el-border-color-light); border-radius: 14px; position: sticky; top: 12px; }
-.cat-item { padding: 9px 12px; text-align: left; font-size: 13px; color: var(--el-text-color-regular); background: transparent; border: none; border-radius: 8px; cursor: pointer; transition: background 0.15s; &:hover { background: var(--el-fill-color-light); } &.active { color: var(--el-color-primary); background: var(--el-color-primary-light-9); font-weight: 600; } }
-.cat-empty { margin: 8px 4px 0; font-size: 12px; line-height: 1.6; color: var(--el-text-color-secondary); }
-.table-card { padding: 16px; background: var(--el-bg-color); border: 1px solid var(--el-border-color-light); border-radius: 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.03); }
-.article-title { font-size: 14px; font-weight: 600; color: var(--el-text-color-primary); }
+/* 分类 chips：横向滚动，避免多分类时把工具行撑高换行 */
+.hero-cats {
+  min-width: 0; overflow: hidden;
+
+  .admin-tabs {
+    max-width: 100%; overflow-x: auto; padding-bottom: 3px;
+    &::-webkit-scrollbar { height: 3px; }
+    &::-webkit-scrollbar-thumb { border-radius: 2px; background: var(--el-border-color); }
+  }
+}
+.cat-empty-tip { padding: 0 8px; font-size: 12px; color: var(--el-text-color-placeholder); }
+
+.content-layout { flex: 1; min-height: 0; display: flex; }
+.table-card { padding: 14px 14px 10px; }
+.article-table { flex: 1; min-height: 0; }
+.article-title { font-size: 14px; font-weight: 600; letter-spacing: -0.01em; color: var(--el-text-color-primary); }
+.views-num { font-variant-numeric: tabular-nums; color: var(--el-text-color-regular); }
 .article-summary { margin-top: 2px; font-size: 12px; color: var(--el-text-color-secondary); }
 .text-muted { font-size: 12px; color: var(--el-text-color-secondary); }
 .form-tip { margin-top: 4px; font-size: 12px; color: var(--el-text-color-secondary); }
-.pager { display: flex; justify-content: flex-end; margin-top: 12px; }
+.pager { flex: 0 0 auto; display: flex; justify-content: flex-end; margin-top: 8px; }
+
+@media (max-width: 1200px) {
+  .article-table { min-height: 420px; }
+}
 </style>

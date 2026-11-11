@@ -6,8 +6,8 @@ use uuid::Uuid;
 use crate::domain::ports::PasswordHasher;
 use crate::domain::user::{CurrentUser, Role};
 use crate::domain::user_manage::{
-    CreateUserCmd, StudentFilter, StudentRecord, StudentSummary, UpdateUserCmd, UserListFilter,
-    UserManageRepo, UserRecord, map_repo_error,
+    CreateUserCmd, StudentDetailRecord, StudentFilter, StudentRecord, StudentSummary,
+    TeacherRecord, UpdateUserCmd, UserListFilter, UserManageRepo, UserRecord, map_repo_error,
 };
 use crate::error::AppError;
 
@@ -120,9 +120,143 @@ impl UserManageService {
         actor: &CurrentUser,
     ) -> Result<(Vec<String>, StudentSummary), AppError> {
         require_system_admin(actor)?;
-        let grades = self.repo.student_grades().await.map_err(map_repo_error)?;
-        let summary = self.repo.student_summary().await.map_err(map_repo_error)?;
+        let grades = self
+            .repo
+            .student_grades(None)
+            .await
+            .map_err(map_repo_error)?;
+        let summary = self
+            .repo
+            .student_summary(None)
+            .await
+            .map_err(map_repo_error)?;
         Ok((grades, summary))
+    }
+
+    /// 班级筛选项（档案里已填班级去重）。
+    pub async fn student_classes(&self, actor: &CurrentUser) -> Result<Vec<String>, AppError> {
+        require_system_admin(actor)?;
+        self.repo
+            .student_classes(None)
+            .await
+            .map_err(map_repo_error)
+    }
+
+    // ---- 师生绑定 ----
+
+    /// 教师账号列表（含名下学生数），供管理端分配指导老师。
+    pub async fn list_teachers(
+        &self,
+        actor: &CurrentUser,
+    ) -> Result<Vec<TeacherRecord>, AppError> {
+        require_system_admin(actor)?;
+        self.repo.list_teachers().await.map_err(map_repo_error)
+    }
+
+    /// 给某位学生分配 / 改派 / 解除指导老师（仅管理员）。
+    pub async fn assign_advisor(
+        &self,
+        actor: &CurrentUser,
+        student_id: Uuid,
+        advisor_id: Option<Uuid>,
+    ) -> Result<(), AppError> {
+        require_system_admin(actor)?;
+        self.repo
+            .set_advisor(student_id, advisor_id)
+            .await
+            .map_err(|err| match err {
+                crate::domain::ports::RepoError::NotFound => {
+                    AppError::not_found("学生不存在，或指定的老师不是教师账号")
+                }
+                other => map_repo_error(other),
+            })
+    }
+
+    // ---- 教师端（只看本人名下学生）----
+
+    pub async fn teacher_students(
+        &self,
+        actor: &CurrentUser,
+        mut filter: StudentFilter,
+    ) -> Result<Vec<StudentRecord>, AppError> {
+        require_teacher(actor)?;
+        filter.advisor_id = Some(actor.user_id);
+        self.repo
+            .list_students(&filter)
+            .await
+            .map_err(map_repo_error)
+    }
+
+    pub async fn teacher_count_students(
+        &self,
+        actor: &CurrentUser,
+        filter: &StudentFilter,
+    ) -> Result<i64, AppError> {
+        require_teacher(actor)?;
+        let mut filter = filter.clone();
+        filter.advisor_id = Some(actor.user_id);
+        self.repo
+            .count_students(&filter)
+            .await
+            .map_err(map_repo_error)
+    }
+
+    /// 教师端筛选项 + 汇总：口径限定本人名下学生。
+    pub async fn teacher_overview(
+        &self,
+        actor: &CurrentUser,
+    ) -> Result<(Vec<String>, Vec<String>, StudentSummary), AppError> {
+        require_teacher(actor)?;
+        let advisor = Some(actor.user_id);
+        let grades = self
+            .repo
+            .student_grades(advisor)
+            .await
+            .map_err(map_repo_error)?;
+        let classes = self
+            .repo
+            .student_classes(advisor)
+            .await
+            .map_err(map_repo_error)?;
+        let summary = self
+            .repo
+            .student_summary(advisor)
+            .await
+            .map_err(map_repo_error)?;
+        Ok((grades, classes, summary))
+    }
+
+    /// 教师端学生详情：只能看自己名下的学生。
+    pub async fn teacher_student_detail(
+        &self,
+        actor: &CurrentUser,
+        user_id: Uuid,
+    ) -> Result<StudentDetailRecord, AppError> {
+        require_teacher(actor)?;
+        let detail = self
+            .repo
+            .student_detail(user_id)
+            .await
+            .map_err(map_repo_error)?
+            .ok_or_else(|| AppError::not_found("学生不存在"))?;
+        if detail.advisor_id != Some(actor.user_id) {
+            return Err(AppError::forbidden("该学生不在您的名下"));
+        }
+        Ok(detail)
+    }
+
+    /// 学生详情聚合（学籍 + 测评 + 升学目标 + 去向）。
+    pub async fn student_detail(
+        &self,
+        actor: &CurrentUser,
+        user_id: Uuid,
+    ) -> Result<StudentDetailRecord, AppError> {
+        require_system_admin(actor)?;
+        self.repo
+            .student_detail(user_id)
+            .await
+            .map_err(map_repo_error)?
+            .ok_or_else(|| AppError::not_found("学生不存在"))
     }
 }
 
@@ -131,5 +265,13 @@ fn require_system_admin(actor: &CurrentUser) -> Result<(), AppError> {
         Ok(())
     } else {
         Err(AppError::forbidden("仅管理员可管理用户"))
+    }
+}
+
+fn require_teacher(actor: &CurrentUser) -> Result<(), AppError> {
+    if actor.roles.iter().any(|r| r.role == Role::Teacher) {
+        Ok(())
+    } else {
+        Err(AppError::forbidden("仅教师可查看名下学生"))
     }
 }

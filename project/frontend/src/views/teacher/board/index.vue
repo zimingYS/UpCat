@@ -1,19 +1,10 @@
 <template>
-  <div class="board" v-loading="loading">
-    <header class="board-head">
-      <div>
-        <h1>{{ $t("views.teacher.board.title") }}</h1>
-        <p class="board-sub">{{ $t("views.teacher.board.subtitle") }}</p>
-      </div>
-    </header>
-
-    <!-- 概览统计 -->
-    <div class="board-stats">
-      <div v-for="s in stats" :key="s.key" class="stat-card">
-        <span class="stat-num">{{ s.value }}</span>
-        <span class="stat-label">{{ $t(s.label) }}</span>
-      </div>
-    </div>
+  <div class="admin-shell is-flow" v-loading="loading">
+    <AdminHero :title="$t('views.teacher.board.title')" :subtitle="$t('views.teacher.board.subtitle')">
+      <template #stats>
+        <AdminStat v-for="s in stats" :key="s.key" :value="s.value" :label="$t(s.label)" />
+      </template>
+    </AdminHero>
 
     <!-- 图表 2x2 -->
     <div class="board-grid">
@@ -63,13 +54,15 @@
 import { ref, computed, onMounted, reactive } from "vue";
 import * as echarts from "echarts";
 import ChartCard from "@/components/ChartCard.vue";
+import AdminHero from "@/components/admin/AdminHero.vue";
+import AdminStat from "@/components/admin/AdminStat.vue";
 import { getTeacherDestinationsApi, type DestinationTeacherItem } from "@/api/destination.ts";
 import { jobApi, type JobStats } from "@/api/job.ts";
 
 const loading = ref(false);
 const students = ref<DestinationTeacherItem[]>([]);
 const summary = reactive({ further_study: 0, employment: 0, job_hunting: 0, pending: 0 });
-const jobStats = reactive<JobStats>({ total: 0, published: 0, draft: 0, closed: 0 });
+const jobStats = reactive<JobStats>({ total: 0, published: 0, draft: 0, closed: 0, expired: 0, total_applications: 0, total_views: 0 });
 
 const confirmedCount = computed(() => students.value.filter(s => s.status === "confirmed").length);
 const total = computed(() => summary.further_study + summary.employment + summary.job_hunting || students.value.length);
@@ -188,25 +181,23 @@ onMounted(async () => {
 </script>
 
 <style lang="scss" scoped>
-.board { color: var(--el-text-color-primary); }
-.board-head { margin-bottom: 16px; }
-.board-head h1 { margin: 0; font-size: 22px; font-weight: 600; letter-spacing: -0.02em; }
-.board-sub { margin: 6px 0 0; font-size: 13px; color: var(--el-text-color-secondary); }
-
-.board-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 16px; }
-.stat-card { display: flex; flex-direction: column; padding: 16px 18px; background: color-mix(in srgb, var(--el-bg-color) 88%, transparent); border: 1px solid color-mix(in srgb, var(--el-border-color) 80%, transparent); border-radius: 14px; }
-.stat-num { font-size: 28px; font-weight: 700; color: var(--el-color-primary); }
-.stat-label { margin-top: 4px; font-size: 13px; color: var(--el-text-color-secondary); }
-
-.board-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; }
-.chart-card-wrap { padding: 18px 20px; background: color-mix(in srgb, var(--el-bg-color) 88%, transparent); border: 1px solid color-mix(in srgb, var(--el-border-color) 80%, transparent); border-radius: 16px; }
+.board-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+.chart-card-wrap {
+  padding: 18px 20px;
+  background: color-mix(in srgb, var(--el-bg-color) 76%, transparent);
+  border: 1px solid color-mix(in srgb, var(--el-border-color) 45%, transparent);
+  border-radius: 20px;
+  box-shadow:
+    0 1px 2px rgba(16, 24, 40, 0.03),
+    0 18px 40px -28px rgba(16, 24, 40, 0.24);
+  backdrop-filter: saturate(180%) blur(18px);
+}
 .chart-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.chart-head h2 { margin: 0; font-size: 16px; font-weight: 600; letter-spacing: -0.01em; }
-.chart-tags { display: inline-flex; gap: 6px; }
-.chart-tip { margin: 4px 0 12px; font-size: 12px; color: var(--el-text-color-secondary); }
+.chart-head h2 { margin: 0; font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
+.chart-tags { display: inline-flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.chart-tip { margin: 5px 0 12px; font-size: 11.5px; color: var(--el-text-color-secondary); }
 
-@media (max-width: 960px) {
-  .board-stats { grid-template-columns: repeat(2, 1fr); }
+@media (max-width: 1200px) {
   .board-grid { grid-template-columns: 1fr; }
 }
 </style>

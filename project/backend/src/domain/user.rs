@@ -33,22 +33,11 @@ impl Role {
     }
 }
 
-/// 授权范围：`scope_type` 为 `global`/`school`/`campus`，`scope_id` 对应学校或校区。
+/// 授权范围：`scope_type` 取值见各角色写入处（`global`/`self`）。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Scope {
     pub scope_type: String,
     pub scope_id: Option<Uuid>,
-}
-
-impl Scope {
-    pub fn covers(&self, school_id: Option<Uuid>, campus_id: Option<Uuid>) -> bool {
-        match self.scope_type.as_str() {
-            "global" => true,
-            "school" => self.scope_id.is_some() && self.scope_id == school_id,
-            "campus" => self.scope_id.is_some() && self.scope_id == campus_id,
-            _ => false,
-        }
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -63,8 +52,6 @@ pub struct CurrentUser {
     pub user_id: Uuid,
     pub username: String,
     pub roles: Vec<RoleAssignment>,
-    pub school_id: Option<Uuid>,
-    pub campus_id: Option<Uuid>,
 }
 
 impl CurrentUser {
@@ -92,12 +79,11 @@ impl CurrentUser {
         self.user_id == target_user_id
     }
 
-    /// 管理员是否可管理目标学校/校区范围。
-    pub fn can_manage_scope(&self, _school_id: Option<Uuid>, _campus_id: Option<Uuid>) -> bool {
-        self.roles.iter().any(|assignment| match assignment.role {
-            Role::Admin => true,
-            Role::Teacher | Role::Student => false,
-        })
+    /// 管理员是否可管理目标资源范围。
+    ///
+    /// 3 角色模型下 `admin` 为全局管理员；教师/学生仅能操作本人资源。
+    pub fn can_manage_scope(&self) -> bool {
+        self.is_admin()
     }
 }
 
@@ -106,8 +92,6 @@ impl CurrentUser {
 pub struct Profile {
     pub student_no: Option<String>,
     pub display_name: Option<String>,
-    pub school_id: Option<Uuid>,
-    pub campus_id: Option<Uuid>,
     pub college: Option<String>,
     pub major: Option<String>,
     pub grade: Option<String>,
@@ -119,6 +103,8 @@ pub struct Profile {
     pub goal_direction: Option<String>,
     /// 已选技能标签 slug 列表（对应 tags(kind='skill') 字典）。
     pub skill_tags: Vec<String>,
+    /// 指导老师显示名（管理端分配，学生只读）；未分配 None。
+    pub advisor_name: Option<String>,
 }
 
 #[cfg(test)]
@@ -126,17 +112,11 @@ mod tests {
     use super::*;
     use uuid::Uuid;
 
-    fn user(
-        roles: Vec<RoleAssignment>,
-        school_id: Option<Uuid>,
-        campus_id: Option<Uuid>,
-    ) -> CurrentUser {
+    fn user(roles: Vec<RoleAssignment>) -> CurrentUser {
         CurrentUser {
             user_id: Uuid::new_v4(),
             username: "tester".to_string(),
             roles,
-            school_id,
-            campus_id,
         }
     }
 
@@ -158,30 +138,30 @@ mod tests {
 
     #[test]
     fn student_can_only_access_self() {
-        let student = user(vec![assignment(Role::Student, "self", None)], None, None);
+        let student = user(vec![assignment(Role::Student, "self", None)]);
         let other = Uuid::new_v4();
         assert!(student.can_access_self(student.user_id));
         assert!(!student.can_access_self(other));
-        assert!(!student.can_manage_scope(None, None));
+        assert!(!student.can_manage_scope());
     }
 
     #[test]
     fn admin_covers_all_scopes() {
-        let admin = user(vec![assignment(Role::Admin, "global", None)], None, None);
-        assert!(admin.can_manage_scope(Some(Uuid::new_v4()), Some(Uuid::new_v4())));
+        let admin = user(vec![assignment(Role::Admin, "global", None)]);
+        assert!(admin.can_manage_scope());
     }
 
     #[test]
     fn teacher_cannot_manage_scope() {
-        let teacher = user(vec![assignment(Role::Teacher, "global", None)], None, None);
-        assert!(!teacher.can_manage_scope(Some(Uuid::new_v4()), None));
+        let teacher = user(vec![assignment(Role::Teacher, "global", None)]);
+        assert!(!teacher.can_manage_scope());
     }
 
     #[test]
     fn only_student_role_passes_student_gate() {
-        let student = user(vec![assignment(Role::Student, "self", None)], None, None);
-        let teacher = user(vec![assignment(Role::Teacher, "global", None)], None, None);
-        let admin = user(vec![assignment(Role::Admin, "global", None)], None, None);
+        let student = user(vec![assignment(Role::Student, "self", None)]);
+        let teacher = user(vec![assignment(Role::Teacher, "global", None)]);
+        let admin = user(vec![assignment(Role::Admin, "global", None)]);
         assert!(student.is_student());
         assert!(!teacher.is_student());
         assert!(!admin.is_student());
@@ -189,8 +169,8 @@ mod tests {
 
     #[test]
     fn only_teacher_role_passes_teacher_gate() {
-        let student = user(vec![assignment(Role::Student, "self", None)], None, None);
-        let teacher = user(vec![assignment(Role::Teacher, "global", None)], None, None);
+        let student = user(vec![assignment(Role::Student, "self", None)]);
+        let teacher = user(vec![assignment(Role::Teacher, "global", None)]);
         assert!(teacher.is_teacher());
         assert!(!student.is_teacher());
         assert!(!teacher.is_admin());

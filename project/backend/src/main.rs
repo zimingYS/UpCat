@@ -105,8 +105,8 @@ async fn maybe_seed_demo(state: &AppState, pool: &sqlx::PgPool) {
     let hasher = Argon2PasswordHasher::from_config(&state.config);
     match seed_demo(pool, &hasher).await {
         Ok(summary) => tracing::info!(
-            school = %summary.school_name,
-
+            students = summary.student_total,
+            teachers = summary.teacher_total,
             "演示初始数据装载完成（SEED_DEMO_ON_START=true，幂等）"
         ),
         Err(err) => tracing::warn!(

@@ -16,9 +16,18 @@ export interface ResumeItem {
   id: string;
   student_id: string;
   student_name: string;
+  /** 学生头像相对路径，null = 未设置 */
+  student_avatar_url: string | null;
   student_no: string | null;
   major: string | null;
   grade: string | null;
+  /** 学生档案补充（右侧「学生档案」栏） */
+  class_name: string | null;
+  gpa: number | null;
+  goal_direction: string | null;
+  skill_tags: string[];
+  /** 最近一次霍兰德测评代码（如 IRC）；未测评 null */
+  holland_code: string | null;
   title: string;
   status: ResumeStatus;
   is_primary: boolean;

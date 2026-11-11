@@ -1,76 +1,65 @@
 <template>
-  <div class="schools-list-page">
-    <header class="board-head">
-      <div>
-        <h1>{{ $t("views.portal.schools.title") }}</h1>
-        <p class="board-sub">{{ $t("views.portal.schools.subtitle") }}</p>
-      </div>
-      <div class="head-stats">
-        <span>{{ $t("views.portal.schools.totalLabel", { n: total }) }}</span>
-        <span class="sep">|</span>
-        <span>{{ $t("views.portal.schools.favorited", { n: favCount }) }}</span>
-      </div>
-    </header>
+  <div class="admin-shell is-flow">
+    <AdminHero :title="$t('views.portal.schools.title')" :subtitle="$t('views.portal.schools.subtitle')">
+      <template #stats>
+        <AdminStat :value="total" :label="$t('views.portal.schools.totalLabel', { n: '' })" />
+        <AdminStat :value="favCount" :label="$t('views.portal.schools.favorited', { n: '' })" tone="warn" />
+      </template>
 
-    <!-- 筛选栏 -->
-    <div class="filter-bar">
-      <div class="level-tabs">
-        <button
-          v-for="lv in levels"
-          :key="lv.key"
-          type="button"
-          class="level-tab"
-          :class="{ active: activeLevel === lv.key }"
-          @click="setLevel(lv.key)"
-        >
-          {{ lv.label }}
-          <small v-if="lv.count != null" class="lv-count">{{ lv.count }}</small>
-        </button>
-      </div>
-      <div class="filter-controls">
-        <el-select
-          v-model="regionFilter"
-          size="small"
-          style="width: 110px"
-          :placeholder="$t('views.portal.schools.filter.region')"
-          clearable
-          @change="reload"
-        >
-          <el-option :label="$t('views.portal.schools.filter.allRegion')" value="" />
-          <el-option v-for="r in regions" :key="r" :label="r" :value="r" />
-        </el-select>
-        <div class="type-tabs">
-          <button
-            v-for="tp in types"
-            :key="tp.key"
-            type="button"
-            class="type-tab"
-            :class="{ active: activeType === tp.key }"
-            @click="setType(tp.key)"
-          >
-            {{ tp.label }}
-          </button>
+      <template #toolbar>
+        <div class="admin-hero__toolbar-left">
+          <div class="admin-tabs">
+            <button
+              v-for="lv in levels"
+              :key="lv.key"
+              type="button"
+              class="admin-tab"
+              :class="{ 'is-active': activeLevel === lv.key }"
+              @click="setLevel(lv.key)"
+            >
+              {{ lv.label }}<span v-if="lv.count != null" class="tab-count">{{ lv.count }}</span>
+            </button>
+          </div>
         </div>
-        <button
-          v-if="isStudent"
-          type="button"
-          class="fav-toggle"
-          :class="{ on: onlyFav }"
-          @click="toggleOnlyFav"
-        >
-          <el-icon><Star /></el-icon>{{ $t("views.portal.schools.filter.myFav") }}
-        </button>
-        <el-input
-          v-model="searchKey"
-          size="small"
-          style="width: 200px"
-          :placeholder="$t('views.portal.schools.search')"
-          :prefix-icon="Search"
-          clearable
-          @input="onSearchInput"
-        />
-      </div>
-    </div>
+        <div class="admin-hero__toolbar-right">
+          <div class="admin-tabs">
+            <button
+              v-for="tp in types"
+              :key="tp.key"
+              type="button"
+              class="admin-tab"
+              :class="{ 'is-active': activeType === tp.key }"
+              @click="setType(tp.key)"
+            >
+              {{ tp.label }}
+            </button>
+          </div>
+          <el-select
+            v-model="regionFilter"
+            class="admin-field"
+            style="width: 118px"
+            :placeholder="$t('views.portal.schools.filter.region')"
+            clearable
+            @change="reload"
+          >
+            <el-option :label="$t('views.portal.schools.filter.allRegion')" value="" />
+            <el-option v-for="r in regions" :key="r" :label="r" :value="r" />
+          </el-select>
+          <el-button v-if="isStudent" :type="onlyFav ? 'primary' : 'default'" plain class="fav-toggle" @click="toggleOnlyFav">
+            <el-icon><Star /></el-icon>{{ $t("views.portal.schools.filter.myFav") }}
+          </el-button>
+          <el-input
+            v-model="searchKey"
+            class="admin-field"
+            style="width: 200px"
+            :placeholder="$t('views.portal.schools.search')"
+            :prefix-icon="Search"
+            clearable
+            @input="onSearchInput"
+          />
+        </div>
+      </template>
+    </AdminHero>
 
     <!-- 推荐院校 -->
     <section class="recommend-section">
@@ -209,6 +198,8 @@ import { ref, computed, onMounted } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useI18n } from "vue-i18n";
 import { Search, Star, Location } from "@element-plus/icons-vue";
+import AdminHero from "@/components/admin/AdminHero.vue";
+import AdminStat from "@/components/admin/AdminStat.vue";
 import { institutionApi, type InstitutionSummary } from "@/api/school.ts";
 import { tagApi } from "@/api/tag.ts";
 import useUserStore from "@/stores/modules/user.ts";
@@ -421,52 +412,15 @@ onMounted(() => {
 </script>
 
 <style lang="scss" scoped>
-.schools-list-page { display: flex; flex-direction: column; gap: 14px; }
-
-.board-head {
-  display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
-  h1 { font-size: 22px; font-weight: 700; margin: 0; color: var(--el-text-color-primary); }
-  .board-sub { margin: 4px 0 0; font-size: 13px; color: var(--el-text-color-secondary); max-width: 560px; }
-  .head-stats { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--el-text-color-secondary); flex-shrink: 0;
-    .sep { color: var(--el-border-color); }
-  }
-}
-
-.filter-bar {
-  display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  padding: 10px 14px; background: var(--el-bg-color); border: 1px solid var(--el-border-color-light); border-radius: 12px;
-  flex-wrap: wrap;
-}
-.level-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
-.level-tab {
-  display: inline-flex; align-items: center; gap: 4px;
-  padding: 4px 12px; border: 0; border-radius: 8px; background: transparent;
-  color: var(--el-text-color-regular); font: inherit; font-size: 13px; cursor: pointer;
-  transition: background 0.18s, color 0.18s;
-  &:hover { background: color-mix(in srgb, var(--el-color-primary) 8%, transparent); }
-  &.active { background: var(--el-color-primary); color: #fff; }
-  .lv-count { font-size: 11px; opacity: 0.75; }
-}
-.filter-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.type-tabs { display: inline-flex; gap: 4px; padding: 2px; background: color-mix(in srgb, var(--el-bg-color-page) 80%, var(--el-border-color-light)); border-radius: 8px; }
-.type-tab {
-  padding: 3px 10px; border: 0; border-radius: 6px; background: transparent;
-  color: var(--el-text-color-regular); font: inherit; font-size: 12px; cursor: pointer;
-  transition: background 0.18s, color 0.18s;
-  &.active { background: var(--el-color-primary); color: #fff; }
-}
-.fav-toggle {
-  display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 10px;
-  border: 1px solid var(--el-border-color-light); border-radius: 8px; background: transparent;
-  color: var(--el-text-color-regular); font: inherit; font-size: 12px; cursor: pointer;
-  &:hover { border-color: var(--el-color-primary); color: var(--el-color-primary); }
-  &.on { border-color: var(--el-color-primary); color: var(--el-color-primary); background: color-mix(in srgb, var(--el-color-primary) 8%, transparent); }
-}
-
-.state-tip { min-height: 160px; display: flex; align-items: center; justify-content: center; background: var(--el-bg-color); border: 1px solid var(--el-border-color-light); border-radius: 12px; color: var(--el-text-color-secondary); font-size: 14px; &.error { gap: 8px; } }
+.state-tip { min-height: 160px; display: flex; align-items: center; justify-content: center; background: color-mix(in srgb, var(--el-bg-color) 76%, transparent); border: 1px solid color-mix(in srgb, var(--el-border-color) 45%, transparent); border-radius: 20px; color: var(--el-text-color-secondary); font-size: 14px; &.error { gap: 8px; } }
 
 .recommend-section {
-  padding: 14px 16px; background: var(--el-bg-color); border: 1px solid var(--el-border-color-light); border-radius: 12px;
+  padding: 16px 18px;
+  background: color-mix(in srgb, var(--el-bg-color) 76%, transparent);
+  border: 1px solid color-mix(in srgb, var(--el-border-color) 45%, transparent);
+  border-radius: 20px;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.03), 0 18px 40px -28px rgba(16, 24, 40, 0.22);
+  backdrop-filter: saturate(180%) blur(18px);
 }
 .recommend-head {
   display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 10px;
@@ -488,9 +442,11 @@ onMounted(() => {
 .rec-empty { padding: 20px; text-align: center; font-size: 13px; color: var(--el-text-color-secondary); }
 .recommend-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
 .recommend-card {
-  padding: 12px 14px; border: 1px solid var(--el-border-color-light); border-radius: 12px; cursor: pointer;
-  transition: box-shadow 0.2s, transform 0.2s;
-  &:hover { box-shadow: 0 4px 14px rgba(0, 0, 0, 0.07); transform: translateY(-1px); }
+  padding: 14px; cursor: pointer; border-radius: 16px;
+  background: color-mix(in srgb, var(--el-fill-color-light) 55%, transparent);
+  border: 1px solid color-mix(in srgb, var(--el-border-color) 40%, transparent);
+  transition: box-shadow 0.2s, transform 0.2s, border-color 0.2s;
+  &:hover { transform: translateY(-1px); border-color: color-mix(in srgb, var(--el-color-primary) 35%, transparent); box-shadow: 0 10px 26px -18px rgba(16, 24, 40, 0.35); }
 }
 .recommend-card-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
 .recommend-card-meta { flex: 1; min-width: 0; }
@@ -508,10 +464,16 @@ onMounted(() => {
 
 .pager { display: flex; justify-content: center; }
 
-.school-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; }
+.school-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; }
 .school-card {
-  display: flex; flex-direction: column; gap: 8px; padding: 16px; background: var(--el-bg-color); border: 1px solid var(--el-border-color-light); border-radius: 14px; cursor: pointer; transition: box-shadow 0.2s, transform 0.2s;
-  &:hover { box-shadow: 0 6px 20px rgba(0, 0, 0, 0.08); transform: translateY(-2px); }
+  display: flex; flex-direction: column; gap: 8px; padding: 18px; cursor: pointer;
+  background: color-mix(in srgb, var(--el-bg-color) 76%, transparent);
+  border: 1px solid color-mix(in srgb, var(--el-border-color) 45%, transparent);
+  border-radius: 20px;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.03), 0 18px 40px -28px rgba(16, 24, 40, 0.22);
+  backdrop-filter: saturate(180%) blur(18px);
+  transition: box-shadow 0.2s, transform 0.2s;
+  &:hover { transform: translateY(-2px); box-shadow: 0 1px 2px rgba(16, 24, 40, 0.05), 0 22px 46px -26px rgba(16, 24, 40, 0.32); }
 }
 .school-card-head { display: flex; align-items: center; gap: 10px; .school-card-meta { flex: 1; min-width: 0; h3 { margin: 0; font-size: 15px; font-weight: 600; color: var(--el-text-color-primary); } .school-card-tags { display: flex; gap: 4px; margin-top: 4px; } } }
 .fav-btn { flex-shrink: 0; width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; border: 1px solid var(--el-border-color-light); border-radius: 8px; background: transparent; color: var(--el-text-color-secondary); cursor: pointer; font-size: 16px; &:hover { border-color: var(--el-color-primary); color: var(--el-color-primary); } &.on { color: var(--el-color-primary); border-color: var(--el-color-primary); background: color-mix(in srgb, var(--el-color-primary) 8%, transparent); } }

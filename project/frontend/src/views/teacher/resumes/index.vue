@@ -1,11 +1,22 @@
 <template>
-  <div class="tr-page" v-loading="loading">
-    <header class="board-head"><div><h1>{{ $t("views.teacher.resumes.title") }}</h1><p class="board-sub">{{ $t("views.teacher.resumes.subtitle") }}</p></div></header>
+  <div class="admin-shell" v-loading="loading">
+    <AdminHero :title="$t('views.teacher.resumes.title')" :subtitle="$t('views.teacher.resumes.subtitle')">
+      <template #stats>
+        <AdminStat :value="resumes.length" label="简历总数" />
+        <AdminStat :value="pendingCount" label="待审核" tone="warn" />
+        <AdminStat :value="approvedCount" label="已通过" tone="ok" />
+        <AdminStat :value="revisionCount" label="需修改" tone="danger" />
+      </template>
+    </AdminHero>
+
     <div class="tr-layout">
       <aside class="tr-list">
         <p v-if="!resumes.length" class="tr-empty">暂无待审核简历</p>
         <button v-for="r in resumes" :key="r.id" type="button" class="tr-item" :class="{ active: selectedId === r.id }" @click="selectResume(r.id)">
           <div class="tr-item-head">
+            <span class="tr-ava">
+              <UserAvatar :name="r.student_name || '?'" :avatar-url="r.student_avatar_url || ''" :size="26" />
+            </span>
             <span class="tr-student">{{ r.student_name }}</span>
             <el-tag :type="statusType(r.status)" size="small" effect="light">{{ statusLabel(r.status) }}</el-tag>
           </div>
@@ -17,11 +28,15 @@
           <h2>{{ current.student_name }} · {{ current.title }}</h2>
           <el-tag :type="statusType(current.status)" effect="light">{{ statusLabel(current.status) }}</el-tag>
         </div>
-        <div v-for="sec in sections" :key="sec.title" class="tr-section">
-          <h3>{{ sec.title }}</h3>
-          <div v-for="(item, i) in sec.items" :key="i" class="tr-entry"><p style="white-space: pre-wrap;">{{ formatItem(item) }}</p></div>
+        <div class="tr-paper">
+          <ResumePaper
+            :name="current.student_name"
+            :content="current.content"
+            :student-no="current.student_no ?? ''"
+            :major="current.major ?? ''"
+            :grade="current.grade ?? ''"
+          />
         </div>
-        <div v-if="!sections.length" class="tr-section"><p class="tr-raw">{{ rawContent }}</p></div>
         <div v-if="current.review_comment" class="tr-review">
           <h3>上次审核意见</h3>
           <p>{{ current.review_comment }}</p>
@@ -43,6 +58,10 @@ import { ref, computed, onMounted } from "vue";
 import { useI18n } from "vue-i18n";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { resumeApi, type Resume } from "@/api/resume.ts";
+import ResumePaper from "@/components/resume/ResumePaper.vue";
+import AdminHero from "@/components/admin/AdminHero.vue";
+import AdminStat from "@/components/admin/AdminStat.vue";
+import UserAvatar from "@/components/user/UserAvatar.vue";
 
 const { t } = useI18n();
 const loading = ref(false);
@@ -51,42 +70,9 @@ const selectedId = ref("");
 const resumes = ref<Resume[]>([]);
 const current = ref<Resume | null>(null);
 
-interface ResumeSection { title: string; items: unknown[]; }
-
-const sections = computed<ResumeSection[]>(() => {
-  if (!current.value) return [];
-  const c = current.value.content as Record<string, unknown>;
-  const secs = c?.sections;
-  if (Array.isArray(secs)) {
-    return secs
-      .filter((s): s is Record<string, unknown> => !!s && typeof s === "object" && "title" in s)
-      .map(s => ({
-        title: String(s.title ?? ""),
-        items: Array.isArray(s.items) ? s.items : []
-      }));
-  }
-  return [];
-});
-
-const formatItem = (item: unknown): string => {
-  if (typeof item === "string") return item;
-  if (item && typeof item === "object") {
-    const o = item as Record<string, unknown>;
-    if (o.school) return `${o.school ?? ""} ${o.major ?? ""} · ${o.degree ?? ""}（${o.range ?? ""}）· GPA ${o.gpa ?? ""}`;
-    if (o.org) return `${o.org ?? ""} · ${o.role ?? ""}（${o.range ?? ""}）\n${o.desc ?? ""}`;
-    if (o.name) {
-      const stack = Array.isArray(o.stack) ? o.stack.join(" / ") : "";
-      return `${o.name ?? ""} · ${o.role ?? ""}（${o.range ?? ""}）\n${o.desc ?? ""}${stack ? "\n技术栈：" + stack : ""}`;
-    }
-    try { return JSON.stringify(o); } catch { return String(o); }
-  }
-  return String(item);
-};
-
-const rawContent = computed(() => {
-  if (!current.value) return "";
-  try { return JSON.stringify(current.value.content, null, 2); } catch { return ""; }
-});
+const pendingCount = computed(() => resumes.value.filter(r => r.status === "pending").length);
+const approvedCount = computed(() => resumes.value.filter(r => r.status === "approved").length);
+const revisionCount = computed(() => resumes.value.filter(r => r.status === "needs_revision").length);
 
 const statusLabel = (s: string) => {
   if (s === "approved") return t("views.teacher.resumes.st.approved");
@@ -149,18 +135,30 @@ onMounted(async () => {
 </script>
 
 <style lang="scss" scoped>
-.tr-page { display: flex; flex-direction: column; gap: 14px; }
-.board-head { h1 { font-size: 22px; font-weight: 700; margin: 0; color: var(--el-text-color-primary); } .board-sub { margin: 4px 0 0; font-size: 13px; color: var(--el-text-color-secondary); } }
-.tr-layout { display: grid; grid-template-columns: 280px 1fr; gap: 14px; align-items: start; }
-.tr-list { display: flex; flex-direction: column; gap: 4px; padding: 10px; background: var(--el-bg-color); border: 1px solid var(--el-border-color-light); border-radius: 12px; max-height: 70vh; overflow-y: auto; }
+.tr-layout { flex: 1; min-height: 0; display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 12px; }
+.tr-list {
+  display: flex; flex-direction: column; gap: 4px; padding: 10px; min-height: 0; overflow-y: auto;
+  background: color-mix(in srgb, var(--el-bg-color) 76%, transparent);
+  border: 1px solid color-mix(in srgb, var(--el-border-color) 45%, transparent);
+  border-radius: 20px;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.03), 0 18px 40px -28px rgba(16, 24, 40, 0.24);
+  backdrop-filter: saturate(180%) blur(18px);
+}
 .tr-empty { margin: 20px 0; text-align: center; font-size: 13px; color: var(--el-text-color-secondary); }
-.tr-item { display: flex; flex-direction: column; gap: 4px; padding: 10px; border: 1px solid transparent; border-radius: 10px; background: transparent; text-align: left; cursor: pointer; .tr-item-head { display: flex; align-items: center; justify-content: space-between; .tr-student { font-size: 14px; font-weight: 600; color: var(--el-text-color-primary); } } .tr-meta { margin: 0; font-size: 12px; color: var(--el-text-color-secondary); } &:hover { background: color-mix(in srgb, var(--el-color-primary) 6%, transparent); } &.active { background: color-mix(in srgb, var(--el-color-primary) 12%, transparent); border-color: var(--el-color-primary); } }
-.tr-detail { padding: 18px 22px; background: var(--el-bg-color); border: 1px solid var(--el-border-color-light); border-radius: 12px; .tr-detail-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-bottom: 14px; border-bottom: 1px solid var(--el-border-color-lighter); h2 { margin: 0; font-size: 18px; font-weight: 700; } } }
-.tr-empty-pane { display: flex; align-items: center; justify-content: center; min-height: 300px; p { color: var(--el-text-color-secondary); } }
-.tr-section { padding: 14px 0; border-bottom: 1px solid var(--el-border-color-lighter); &:last-child { border-bottom: 0; } h3 { margin: 0 0 10px; font-size: 15px; font-weight: 600; } }
-.tr-entry { padding: 6px 0; p { margin: 4px 0 0; font-size: 13px; line-height: 1.6; color: var(--el-text-color-regular); } }
-.tr-raw { white-space: pre-wrap; font-size: 12px; color: var(--el-text-color-secondary); font-family: monospace; }
-.tr-review { padding: 14px 0; h3 { margin: 0 0 8px; font-size: 14px; font-weight: 600; color: var(--el-color-warning); } p { margin: 0; font-size: 13px; line-height: 1.6; } }
-.tr-actions { display: flex; gap: 10px; margin-top: 14px; }
-@media (max-width: 900px) { .tr-layout { grid-template-columns: 1fr; } }
+.tr-item { display: flex; flex-direction: column; gap: 4px; padding: 10px; border: 1px solid transparent; border-radius: 10px; background: transparent; text-align: left; cursor: pointer; .tr-ava { display: inline-flex; flex-shrink: 0; }
+.tr-item-head { display: flex; align-items: center; justify-content: space-between; .tr-student { font-size: 14px; font-weight: 600; color: var(--el-text-color-primary); } } .tr-meta { margin: 0; font-size: 12px; color: var(--el-text-color-secondary); } &:hover { background: color-mix(in srgb, var(--el-color-primary) 6%, transparent); } &.active { background: color-mix(in srgb, var(--el-color-primary) 12%, transparent); border-color: var(--el-color-primary); } }
+.tr-detail {
+  display: flex; flex-direction: column; min-height: 0; padding: 16px 18px;
+  background: color-mix(in srgb, var(--el-bg-color) 76%, transparent);
+  border: 1px solid color-mix(in srgb, var(--el-border-color) 45%, transparent);
+  border-radius: 20px;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.03), 0 18px 40px -28px rgba(16, 24, 40, 0.24);
+  backdrop-filter: saturate(180%) blur(18px);
+  .tr-detail-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-bottom: 12px; border-bottom: 1px solid color-mix(in srgb, var(--el-border-color) 35%, transparent); h2 { margin: 0; font-size: 16px; font-weight: 600; letter-spacing: -0.01em; } }
+}
+.tr-paper { flex: 1; min-height: 0; overflow-y: auto; padding: 12px 4px; }
+.tr-empty-pane { display: flex; align-items: center; justify-content: center; p { color: var(--el-text-color-secondary); } }
+.tr-review { padding: 12px 14px; border-radius: 14px; background: color-mix(in srgb, var(--el-color-warning) 8%, transparent); h3 { margin: 0 0 6px; font-size: 13px; font-weight: 600; color: var(--el-color-warning); } p { margin: 0; font-size: 13px; line-height: 1.6; } }
+.tr-actions { display: flex; gap: 10px; padding-top: 12px; }
+@media (max-width: 1100px) { .tr-layout { grid-template-columns: 1fr; } }
 </style>

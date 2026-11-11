@@ -1,38 +1,43 @@
 <template>
-  <div class="tags-admin-page">
-    <header class="board-head">
-      <div>
-        <h1>标签管理</h1>
-        <p class="board-sub">
-          统一维护院校标签、院校层级、文章分类与职位分类；招聘信息与学生职位广场的筛选栏实时同步
-        </p>
-      </div>
-      <el-button type="primary" size="small" @click="openCreate">
-        <el-icon><Plus /></el-icon>新增标签
-      </el-button>
-    </header>
+  <div class="admin-shell">
+    <AdminHero
+      title="标签管理"
+      subtitle="统一维护院校标签、院校层级、文章分类与职位分类；招聘信息与学生职位广场的筛选栏实时同步。"
+    >
+      <template #actions>
+        <el-button type="primary" @click="openCreate">
+          <el-icon><Plus /></el-icon>新增标签
+        </el-button>
+      </template>
 
-    <div class="filter-bar">
-      <div class="kind-tabs">
-        <button
-          v-for="k in kinds"
-          :key="k.key"
-          type="button"
-          class="kind-tab"
-          :class="{ active: activeKind === k.key }"
-          @click="setKind(k.key)"
-        >
-          {{ k.label }}
-        </button>
-      </div>
-      <div class="flex flex-items-center gap-12px">
-        <el-switch v-model="showDisabled" active-text="显示已停用" inline-prompt @change="fetchList" />
-        <span class="total-tip">共 {{ items.length }} 个标签</span>
-      </div>
-    </div>
+      <template #stats>
+        <AdminStat :value="items.length" label="当前分类标签" />
+      </template>
 
-    <article class="table-card">
-      <el-table :data="items" v-loading="loading" stripe style="width: 100%">
+      <template #toolbar>
+        <div class="admin-hero__toolbar-left">
+          <div class="admin-tabs">
+            <button
+              v-for="k in kinds"
+              :key="k.key"
+              type="button"
+              class="admin-tab"
+              :class="{ 'is-active': activeKind === k.key }"
+              @click="setKind(k.key)"
+            >
+              {{ k.label }}
+            </button>
+          </div>
+        </div>
+        <div class="admin-hero__toolbar-right">
+          <el-switch v-model="showDisabled" active-text="显示已停用" inline-prompt @change="fetchList" />
+          <span class="total-tip">共 {{ items.length }} 个标签</span>
+        </div>
+      </template>
+    </AdminHero>
+
+    <article class="admin-surface table-card">
+      <el-table :data="items" v-loading="loading" stripe height="100%" class="tag-table" style="width: 100%">
         <el-table-column label="标签" min-width="160">
           <template #default="{ row }">
             <span class="tag-dot" :style="{ background: row.color }" />
@@ -128,6 +133,8 @@ import { onMounted, ref } from "vue";
 import { Plus } from "@element-plus/icons-vue";
 import { ElMessage } from "element-plus";
 import { tagApi, type Tag } from "@/api/tag.ts";
+import AdminHero from "@/components/admin/AdminHero.vue";
+import AdminStat from "@/components/admin/AdminStat.vue";
 
 const kinds = [
   { key: "institution_tag", label: "院校标签" },
@@ -256,25 +263,19 @@ onMounted(fetchList);
 </script>
 
 <style lang="scss" scoped>
-.tags-admin-page { display: flex; flex-direction: column; gap: 14px; }
+.total-tip { font-size: 12.5px; color: var(--el-text-color-secondary); white-space: nowrap; }
 
-.board-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; h1 { font-size: 22px; font-weight: 700; margin: 0; color: var(--el-text-color-primary); } .board-sub { margin: 4px 0 0; font-size: 13px; color: var(--el-text-color-secondary); } }
-
-.filter-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; background: var(--el-bg-color); border: 1px solid var(--el-border-color-light); border-radius: 12px; flex-wrap: wrap; .total-tip { font-size: 13px; color: var(--el-text-color-secondary); } }
-.kind-tabs { display: flex; gap: 6px; }
-.kind-tab {
-  padding: 4px 14px; border: 1px solid var(--el-border-color-light); border-radius: 8px; background: transparent;
-  color: var(--el-text-color-regular); font: inherit; font-size: 13px; cursor: pointer; transition: all 0.18s;
-  &:hover { border-color: var(--el-color-primary); color: var(--el-color-primary); }
-  &.active { background: var(--el-color-primary); color: #fff; border-color: var(--el-color-primary); }
-}
-
-.table-card { background: var(--el-bg-color); border: 1px solid var(--el-border-color-light); border-radius: 12px; padding: 12px; }
+.table-card { padding: 14px; }
+.tag-table { flex: 1; min-height: 0; }
 
 .tag-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 8px; vertical-align: middle; }
 .tag-name { font-weight: 600; color: var(--el-text-color-primary); }
-.slug { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; padding: 1px 6px; border-radius: 4px; background: var(--el-fill-color-light); color: var(--el-text-color-regular); }
+.slug { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; padding: 1px 6px; border-radius: 4px; background: color-mix(in srgb, var(--el-fill-color-light) 80%, transparent); color: var(--el-text-color-regular); }
 .color-chip { font-size: 12px; color: #fff; padding: 1px 8px; border-radius: 10px; }
 .color-preview { margin-left: 10px; font-size: 12px; color: var(--el-text-color-secondary); }
 .hint { margin-left: 10px; font-size: 12px; color: var(--el-text-color-secondary); }
+
+@media (max-width: 1200px) {
+  .tag-table { min-height: 420px; }
+}
 </style>

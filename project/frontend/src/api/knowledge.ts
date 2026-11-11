@@ -34,7 +34,6 @@ export interface KnowledgeDocument {
   source_type: string;
   document_no: string | null;
   issuing_authority: string;
-  school_id: string;
   version_label: string | null;
   status: DocumentStatus;
   chunk_count: number;
@@ -135,7 +134,6 @@ export interface UploadDocumentInput {
   version_label?: string;
   effective_from?: string;
   effective_to?: string;
-  school_id: string;
 }
 
 /** 元数据更新参数 */
@@ -175,7 +173,6 @@ export const knowledgeApi = {
   upload: (input: UploadDocumentInput) => {
     const form = new FormData();
     form.append("file", input.file);
-    form.append("school_id", input.school_id);
     form.append("title", input.title);
     form.append("category", input.category);
     form.append("issuing_authority", input.issuing_authority);
@@ -239,7 +236,3 @@ export interface BackfillResult {
   model: string;
   dimensions: number;
 }
-
-/** 学校列表（上传语料需绑定 school_id；当前仅一所学校，取第一所即可） */
-export const listSchools = () =>
-  request<{ items: Array<{ id: string; name: string }> }>({ url: "/schools", method: "get" });

@@ -1,31 +1,39 @@
 <template>
-  <div class="admin-page">
-    <header class="page-head">
-      <div>
-        <h1>平台设置</h1>
-        <p class="page-sub">服务健康探针、Redis 缓存管理与运行时信息</p>
-      </div>
-      <el-button :loading="loading" @click="refreshAll">
-        <el-icon><Refresh /></el-icon>全部刷新
-      </el-button>
-    </header>
+  <div class="admin-shell">
+    <AdminHero title="平台设置" subtitle="服务健康探针、Redis 缓存管理与运行时信息">
+      <template #actions>
+        <el-button :icon="Refresh" :loading="loading" @click="refreshAll">全部刷新</el-button>
+      </template>
 
-    <div class="settings-layout">
-      <nav class="sub-menu">
-        <button
-          v-for="tab in tabs"
-          :key="tab.key"
-          type="button"
-          class="sub-tab"
-          :class="{ active: activeTab === tab.key }"
-          @click="activeTab = tab.key"
-        >
-          <span class="sub-tab-title">{{ tab.title }}</span>
-          <span class="sub-tab-desc">{{ tab.desc }}</span>
-        </button>
-      </nav>
+      <template #stats>
+        <AdminStat :value="okProbes" label="依赖正常" tone="ok" />
+        <AdminStat :value="badProbes" label="降级 / 异常" tone="warn" />
+        <AdminStat :value="cache?.items?.length ?? 0" label="缓存键" />
+        <AdminStat :value="uptimeText" label="运行时长" tone="muted" />
+      </template>
 
-      <div class="sub-content">
+      <template #toolbar>
+        <div class="admin-hero__toolbar-left">
+          <div class="admin-tabs">
+            <button
+              v-for="tab in tabs"
+              :key="tab.key"
+              type="button"
+              class="admin-tab"
+              :class="{ 'is-active': activeTab === tab.key }"
+              @click="activeTab = tab.key"
+            >
+              {{ tab.title }}
+            </button>
+          </div>
+        </div>
+        <div class="admin-hero__toolbar-right">
+          <span class="hero-hint">{{ activeTabDesc }}</span>
+        </div>
+      </template>
+    </AdminHero>
+
+    <div class="admin-surface settings-body">
         <!-- 服务状态 -->
         <section v-if="activeTab === 'service'" class="panel">
           <div class="panel-head">
@@ -136,7 +144,6 @@
             </article>
           </div>
         </section>
-      </div>
     </div>
   </div>
 </template>
@@ -145,6 +152,8 @@
 import { computed, onMounted, ref } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { Refresh } from "@element-plus/icons-vue";
+import AdminHero from "@/components/admin/AdminHero.vue";
+import AdminStat from "@/components/admin/AdminStat.vue";
 import {
   opsApi,
   type AdminHealth,
@@ -176,6 +185,12 @@ const cache = ref<CacheKeysResponse | null>(null);
 const info = ref<SystemInfo | null>(null);
 
 const probes = computed<ProbeItem[]>(() => health.value?.probes ?? []);
+
+/** 页头统计：正常依赖数 / 降级或异常数 / 运行时长的紧凑展示 */
+const okProbes = computed(() => probes.value.filter((p) => p.status === "ok").length);
+const badProbes = computed(() => probes.value.filter((p) => p.status === "degraded" || p.status === "down").length);
+const uptimeText = computed(() => (info.value ? formatUptime(info.value.uptime_seconds) : "—"));
+const activeTabDesc = computed(() => tabs.find((t) => t.key === activeTab.value)?.desc ?? "");
 
 const probeLabel = (name: string): string =>
   ({
@@ -292,20 +307,14 @@ onMounted(async () => {
 </script>
 
 <style lang="scss" scoped>
-.admin-page { display: flex; flex-direction: column; gap: 12px; }
-.page-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; h1 { margin: 0; font-size: 22px; font-weight: 700; color: var(--el-text-color-primary); } .page-sub { margin: 4px 0 0; font-size: 13px; color: var(--el-text-color-secondary); } }
-.settings-layout { display: grid; grid-template-columns: 220px 1fr; gap: 12px; align-items: start; }
-.sub-menu { display: flex; flex-direction: column; gap: 6px; padding: 10px; background: var(--el-bg-color); border: 1px solid var(--el-border-color-light); border-radius: 14px; }
-.sub-tab { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; text-align: left; background: transparent; border: 1px solid transparent; border-radius: 10px; cursor: pointer; transition: background 0.15s, border-color 0.15s; &:hover { background: var(--el-fill-color-light); } &.active { background: var(--el-color-primary-light-9); border-color: var(--el-color-primary-light-7); } }
-.sub-tab-title { font-size: 14px; font-weight: 600; color: var(--el-text-color-primary); }
-.sub-tab-desc { font-size: 12px; color: var(--el-text-color-secondary); }
-.sub-content { min-width: 0; }
-.panel { display: flex; flex-direction: column; gap: 14px; padding: 16px; background: var(--el-bg-color); border: 1px solid var(--el-border-color-light); border-radius: 16px; }
-.panel-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; h2 { margin: 0; font-size: 16px; font-weight: 700; color: var(--el-text-color-primary); } }
+.hero-hint { font-size: 12px; color: var(--el-text-color-secondary); }
+.settings-body { flex: 1; min-height: 0; overflow-y: auto; padding: 18px 20px; }
+.panel { display: flex; flex-direction: column; gap: 14px; }
+.panel-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; h2 { margin: 0; font-size: 16px; font-weight: 650; letter-spacing: -0.01em; color: var(--el-text-color-primary); } }
 .panel-tip { margin: 6px 0 0; font-size: 12px; line-height: 1.6; color: var(--el-text-color-secondary); code { padding: 1px 4px; background: var(--el-fill-color); border-radius: 4px; } }
 .panel-actions { display: flex; gap: 8px; }
 .probe-list { display: flex; flex-direction: column; gap: 8px; }
-.probe-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; background: var(--el-fill-color-lighter); border-radius: 12px; }
+.probe-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; background: color-mix(in srgb, var(--el-fill-color-light) 68%, transparent); border-radius: 14px; }
 .probe-info { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .probe-name { font-size: 13px; font-weight: 600; color: var(--el-text-color-primary); }
 .probe-detail { font-size: 12px; color: var(--el-text-color-secondary); }
@@ -315,13 +324,13 @@ onMounted(async () => {
 .empty-text { margin: 8px 2px; font-size: 12px; color: var(--el-text-color-secondary); }
 .cache-body { display: flex; flex-direction: column; gap: 12px; }
 .cache-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
-.group-card { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 14px; background: var(--el-fill-color-lighter); border-radius: 12px; }
+.group-card { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 14px; background: color-mix(in srgb, var(--el-fill-color-light) 68%, transparent); border-radius: 14px; }
 .group-info { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .group-name { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; color: var(--el-color-primary); }
 .group-meta { font-size: 12px; color: var(--el-text-color-secondary); }
 .cache-total { margin: 0; font-size: 12px; color: var(--el-text-color-secondary); }
 .info-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
-.info-card { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; background: var(--el-fill-color-lighter); border-radius: 12px; }
+.info-card { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; background: color-mix(in srgb, var(--el-fill-color-light) 68%, transparent); border-radius: 14px; }
 .info-label { font-size: 12px; color: var(--el-text-color-secondary); }
 .info-value { font-size: 14px; font-weight: 600; color: var(--el-text-color-primary); word-break: break-all; &.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; } }
 </style>

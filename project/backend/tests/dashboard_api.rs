@@ -120,5 +120,6 @@ async fn existing_endpoints_are_not_regressed() {
         .send()
         .await
         .expect("request patch me");
-    assert_eq!(patch_me.status(), 404);
+    // PATCH /me 已注册（auth::me_patch）；未携带凭证统一 401。
+    assert_eq!(patch_me.status(), 401);
 }

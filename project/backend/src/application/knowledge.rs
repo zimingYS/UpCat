@@ -10,10 +10,10 @@ use chrono::{Datelike, NaiveDate, Utc};
 use uuid::Uuid;
 
 use crate::domain::knowledge::{
-    ChunkConfig, DocumentFields, DocumentFilter, DocumentRecord, DocumentScope, DocumentStats,
+    ChunkConfig, DocumentFields, DocumentFilter, DocumentRecord, DocumentStats,
     DocumentStatus, FileCheckError, JobRecord, JobStatus, KnowledgeRuleError,
     PROCESSING_DIMENSIONS, ProcessingStatus, PublishStatus, RetrievalHit, RetrievalMode,
-    RetrievalOutcome, RetrievalQuery, can_archive, can_manage_document_scope, can_publish,
+    RetrievalOutcome, RetrievalQuery, can_archive, can_publish,
     can_reprocess, detect_article_no, display_status, inspect_file, is_knowledge_admin,
     normalize_category, validate_document_fields,
 };
@@ -22,7 +22,7 @@ use crate::domain::ports::{
     DocumentStorage, DocumentWithStats, EmbeddingProvider, KnowledgeRepo, NewDocument, Page,
     PageResult, RepoError, RetrievalFilter, StateOutcome, StorageError,
 };
-use crate::domain::user::{CurrentUser, Role};
+use crate::domain::user::CurrentUser;
 use crate::error::{AppError, ErrorCode};
 
 /// 向量回填结果（管理端一次性操作，不落任务表）。
@@ -39,9 +39,8 @@ pub struct BackfillOutcome {
     pub dimensions: usize,
 }
 
-/// 上传输入（身份与学校范围由用例从 `CurrentUser`/授权校验决定）。
+/// 上传输入（身份由用例从 `CurrentUser` 校验）。
 pub struct UploadInput {
-    pub school_id: Uuid,
     pub title: String,
     /// 语料分类 slug（空串回落 `general`）。
     pub category: String,
@@ -138,9 +137,6 @@ impl KnowledgeService {
         request_id: Option<String>,
     ) -> Result<UploadAccepted, AppError> {
         require_admin(actor)?;
-        if !can_manage_document_scope(actor, input.school_id, None) {
-            return Err(AppError::forbidden("无权在该学校范围上传文档"));
-        }
 
         let category = normalize_category(&input.category).map_err(map_field_error)?;
 
@@ -190,7 +186,7 @@ impl KnowledgeService {
             .map_err(map_storage_error)?;
 
         let command = NewDocument {
-            school_id: input.school_id,
+            article_id: None,
             title: input.title.trim().to_string(),
             category,
             document_no: input.document_no.map(|value| value.trim().to_string()),
@@ -221,7 +217,7 @@ impl KnowledgeService {
                 return Err(match err {
                     RepoError::Conflict => AppError::coded(
                         ErrorCode::DocumentDuplicate,
-                        "同一学校、文件内容与版本已存在",
+                        "相同文件内容与版本已存在",
                     ),
                     other => map_repo_error(other),
                 });
@@ -252,12 +248,10 @@ impl KnowledgeService {
         page: Page,
     ) -> Result<PageResult<DocumentSummary>, AppError> {
         require_admin(actor)?;
-        let scope = document_scope(actor);
-        ensure_requested_scope(&scope, filter.school_id)?;
 
         let page_result = self
             .documents
-            .list_by_scope(&scope, &filter, page)
+            .list_documents(&filter, page)
             .await
             .map_err(map_repo_error)?;
 
@@ -824,11 +818,7 @@ impl KnowledgeService {
             // 不可见与不存在统一 404，避免泄露资源存在性。
             .ok_or_else(|| AppError::not_found("文档不存在"))?;
 
-        if can_manage_document_scope(actor, document.school_id, None) {
-            Ok(document)
-        } else {
-            Err(AppError::not_found("文档不存在"))
-        }
+        Ok(document)
     }
 
     async fn record_audit(
@@ -867,31 +857,6 @@ fn require_admin(actor: &CurrentUser) -> Result<(), AppError> {
     } else {
         Err(AppError::forbidden("需要知识库管理员权限"))
     }
-}
-
-/// 授权范围推导：admin → 不过滤；其余角色无可见范围（本用例仅管理员可达）。
-fn document_scope(actor: &CurrentUser) -> DocumentScope {
-    let global = actor
-        .roles
-        .iter()
-        .any(|assignment| matches!(assignment.role, Role::Admin));
-
-    if global {
-        DocumentScope { school_ids: None }
-    } else {
-        DocumentScope {
-            school_ids: Some(Vec::new()),
-        }
-    }
-}
-
-fn ensure_requested_scope(scope: &DocumentScope, school_id: Option<Uuid>) -> Result<(), AppError> {
-    if let (Some(requested), Some(allowed)) = (school_id, scope.school_ids.as_ref())
-        && !allowed.contains(&requested)
-    {
-        return Err(AppError::forbidden("无权查看该学校范围的文档"));
-    }
-    Ok(())
 }
 
 fn map_repo_error(err: RepoError) -> AppError {

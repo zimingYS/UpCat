@@ -1,20 +1,34 @@
 <template>
-  <div class="iv-page">
-    <header class="board-head">
-      <div>
-        <h1>{{ $t("views.portal.interview.title") }}</h1>
-        <p class="board-sub">{{ $t("views.portal.interview.subtitle") }}</p>
-      </div>
-    </header>
+  <div class="admin-shell is-flow">
+    <AdminHero :title="$t('views.portal.interview.title')" :subtitle="$t('views.portal.interview.subtitle')">
+      <template #stats>
+        <AdminStat :value="interviews.length" :label="$t('views.portal.interview.tab.all')" />
+        <AdminStat :value="countOf('pending')" :label="$t('views.portal.interview.tab.pending')" tone="warn" />
+        <AdminStat :value="countOf('confirmed')" :label="$t('views.portal.interview.tab.confirmed')" tone="primary" />
+        <AdminStat :value="offers.length" :label="$t('views.portal.interview.offerRecord')" tone="ok" />
+      </template>
+
+      <template #toolbar>
+        <div class="admin-hero__toolbar-left">
+          <div class="admin-tabs">
+            <button
+              v-for="tab in tabs"
+              :key="tab.key"
+              type="button"
+              class="admin-tab"
+              :class="{ 'is-active': activeTab === tab.key }"
+              @click="activeTab = tab.key"
+            >
+              {{ tab.label }}<span class="tab-count">{{ tab.count }}</span>
+            </button>
+          </div>
+        </div>
+      </template>
+    </AdminHero>
 
     <div class="iv-layout">
       <!-- 左侧：面试安排 -->
       <section class="iv-main">
-        <div class="iv-tabs">
-          <button v-for="tab in tabs" :key="tab.key" type="button" class="iv-tab" :class="{ active: activeTab === tab.key }" @click="activeTab = tab.key">
-            {{ tab.label }} <span class="iv-count">{{ tab.count }}</span>
-          </button>
-        </div>
         <div class="iv-list">
           <article v-for="iv in filteredInterviews" :key="iv.id" class="iv-card">
             <div class="iv-card-head">
@@ -68,6 +82,8 @@
 import { ref, computed } from "vue";
 import { useI18n } from "vue-i18n";
 import { ElMessage } from "element-plus";
+import AdminHero from "@/components/admin/AdminHero.vue";
+import AdminStat from "@/components/admin/AdminStat.vue";
 
 const { t } = useI18n();
 
@@ -102,6 +118,8 @@ const tabs = computed(() => [
   { key: "cancelled", label: t("views.portal.interview.tab.cancelled"), count: interviews.value.filter(i => i.status === "cancelled").length }
 ]);
 
+const countOf = (status: string) => interviews.value.filter(i => i.status === status).length;
+
 const filteredInterviews = computed(() => activeTab.value === "all" ? interviews.value : interviews.value.filter(i => i.status === activeTab.value));
 
 const statusType = (s: string) => s === "pending" ? "warning" : s === "confirmed" ? "primary" : s === "done" ? "success" : "info";
@@ -119,39 +137,40 @@ const handleOffer = (of: Offer, action: "accept" | "reject") => {
 </script>
 
 <style lang="scss" scoped>
-.iv-page { display: flex; flex-direction: column; gap: 14px; }
-.board-head { h1 { font-size: 22px; font-weight: 700; margin: 0; color: var(--el-text-color-primary); } .board-sub { margin: 4px 0 0; font-size: 13px; color: var(--el-text-color-secondary); } }
+.iv-layout { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 12px; flex: 1; min-height: 0; }
+.iv-side { align-self: start; position: sticky; top: 0; }
 
-.iv-layout { display: grid; grid-template-columns: 1fr 320px; gap: 14px; align-items: start; }
-
-.iv-main { display: flex; flex-direction: column; gap: 10px; }
-.iv-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
-.iv-tab {
-  padding: 4px 12px; border: 0; border-radius: 8px; background: var(--el-bg-color); border: 1px solid var(--el-border-color-light);
-  color: var(--el-text-color-regular); font: inherit; font-size: 13px; cursor: pointer;
-  .iv-count { opacity: 0.6; margin-left: 2px; }
-  &.active { background: var(--el-color-primary); color: #fff; border-color: var(--el-color-primary); }
-}
+.iv-main { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 
 .iv-list { display: flex; flex-direction: column; gap: 10px; }
 .iv-card {
-  padding: 14px 16px; background: var(--el-bg-color); border: 1px solid var(--el-border-color-light); border-radius: 12px;
+  padding: 16px 18px;
+  background: color-mix(in srgb, var(--el-bg-color) 76%, transparent);
+  border: 1px solid color-mix(in srgb, var(--el-border-color) 45%, transparent);
+  border-radius: 18px;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.03), 0 18px 40px -28px rgba(16, 24, 40, 0.22);
+  backdrop-filter: saturate(180%) blur(18px);
   .iv-card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; .iv-card-title { h3 { margin: 0; font-size: 15px; font-weight: 600; } p { margin: 4px 0 0; font-size: 12px; color: var(--el-text-color-secondary); } } }
   .iv-card-foot { display: flex; align-items: center; justify-content: space-between; margin-top: 10px; .iv-round { font-size: 12px; color: var(--el-text-color-secondary); } }
 }
 
 .iv-side {
-  padding: 14px; background: var(--el-bg-color); border: 1px solid var(--el-border-color-light); border-radius: 12px;
-  header h3 { margin: 0 0 10px; font-size: 15px; font-weight: 600; }
+  padding: 16px;
+  background: color-mix(in srgb, var(--el-bg-color) 76%, transparent);
+  border: 1px solid color-mix(in srgb, var(--el-border-color) 45%, transparent);
+  border-radius: 20px;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.03), 0 18px 40px -28px rgba(16, 24, 40, 0.22);
+  backdrop-filter: saturate(180%) blur(18px);
+  header h3 { margin: 0 0 12px; font-size: 14px; font-weight: 600; letter-spacing: -0.01em; }
 }
 .offer-list { display: flex; flex-direction: column; gap: 10px; }
 .offer-card {
-  padding: 12px; border: 1px solid var(--el-border-color-lighter); border-radius: 10px;
+  padding: 12px; border-radius: 14px; background: color-mix(in srgb, var(--el-fill-color-light) 55%, transparent); border: 1px solid color-mix(in srgb, var(--el-border-color) 35%, transparent);
   .offer-head { display: flex; align-items: center; gap: 10px; .offer-meta { h4 { margin: 0; font-size: 14px; font-weight: 600; } p { margin: 2px 0 0; font-size: 12px; color: var(--el-text-color-secondary); } } }
   .offer-info { margin: 8px 0; font-size: 12px; color: var(--el-text-color-secondary); }
   .offer-actions { display: flex; gap: 8px; }
   .offer-result { display: flex; }
 }
 
-@media (max-width: 900px) { .iv-layout { grid-template-columns: 1fr; } }
+@media (max-width: 1100px) { .iv-layout { grid-template-columns: 1fr; } }
 </style>

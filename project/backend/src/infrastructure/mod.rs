@@ -17,6 +17,7 @@ pub mod database;
 pub mod destination_repo;
 pub mod ingestion_repo;
 pub mod institution_repo;
+pub mod job_flow_repo;
 pub mod job_repo;
 pub mod knowledge_repo;
 pub mod notification_repo;

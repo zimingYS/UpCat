@@ -17,9 +17,9 @@ export interface LoginUser {
   id: string;
   username: string;
   display_name: string | null;
+  /** 头像相对路径（内置头像库或上传头像），null = 未设置 */
+  avatar_url?: string | null;
   roles: string[];
-  school_id: string | null;
-  campus_id: string | null;
   student_no?: string | null;
 }
 

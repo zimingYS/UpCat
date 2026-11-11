@@ -1,27 +1,19 @@
 <template>
-  <div class="job-detail-page" v-loading="loading">
-    <!-- 顶部工具栏 -->
-    <div class="detail-toolbar">
-      <button class="back-btn" @click="goBack">
-        <el-icon><ArrowLeft /></el-icon>
-        <span>{{ $t("views.portal.jobs.detail.back") }}</span>
-      </button>
-      <div class="toolbar-actions">
-        <button
-          v-if="job"
-          class="fav-btn"
-          :class="{ active: isFav }"
-          @click="toggleFav"
-        >
+  <div class="admin-shell is-flow" v-loading="loading">
+    <AdminHero
+      v-if="job"
+      :title="job.title"
+      :subtitle="[job.company, job.location, job.employment_type].filter(Boolean).join(' · ')"
+    >
+      <template #actions>
+        <el-button :icon="ArrowLeft" @click="goBack">{{ $t("views.portal.jobs.detail.back") }}</el-button>
+        <el-button :type="isFav ? 'warning' : 'default'" plain @click="toggleFav">
           <el-icon><StarFilled v-if="isFav" /><Star v-else /></el-icon>
-          <span>{{ isFav ? $t("views.portal.jobs.detail.favorited") : $t("views.portal.jobs.detail.favorite") }}</span>
-        </button>
-        <button v-if="job" class="apply-btn" @click="openApplyDialog">
-          <el-icon><Promotion /></el-icon>
-          <span>立即投递</span>
-        </button>
-      </div>
-    </div>
+          {{ isFav ? $t("views.portal.jobs.detail.favorited") : $t("views.portal.jobs.detail.favorite") }}
+        </el-button>
+        <el-button type="primary" :icon="Promotion" @click="openApplyDialog">立即投递</el-button>
+      </template>
+    </AdminHero>
 
     <el-empty v-if="!loading && !job" :description="$t('views.portal.jobBoard.notFound')" />
 
@@ -32,7 +24,6 @@
           <div class="header-top">
             <img :src="companyLogo(job.company)" class="header-logo" alt="" />
             <div class="header-info">
-              <h1>{{ job.title }}</h1>
               <div class="header-tags">
                 <span v-if="job.employment_type" class="tag-chip">{{ job.employment_type }}</span>
                 <span class="match-chip" :style="{ color: matchColor(match.level) }">
@@ -199,12 +190,12 @@
 
       <div class="apply-body">
         <p class="apply-subtitle">选择投递简历</p>
-        <div v-if="!mockResumes.length" class="apply-empty">
+        <div v-if="!myResumes.length" class="apply-empty">
           <span>暂无可用简历，请先到简历页创建。</span>
         </div>
         <div v-else class="resume-list">
           <label
-            v-for="r in mockResumes"
+            v-for="r in myResumes"
             :key="r.id"
             class="resume-item"
             :class="{ selected: selectedResumeId === r.id }"
@@ -212,12 +203,14 @@
             <input type="radio" v-model="selectedResumeId" :value="r.id" />
             <div class="resume-content">
               <div class="resume-name-row">
-                <span class="resume-name">{{ r.name }}</span>
-                <span v-if="r.isDefault" class="resume-tag default">默认</span>
-                <span class="resume-tag" :class="r.source">{{ r.sourceLabel }}</span>
-                <span class="resume-tag" :class="r.statusClass">{{ r.statusLabel }}</span>
+                <span class="resume-name">{{ r.title }}</span>
+                <span v-if="r.is_primary" class="resume-tag default">默认</span>
+                <span class="resume-tag" :class="r.source">{{ r.source === "online" ? "在线" : "上传" }}</span>
+                <span class="resume-tag" :class="resumeStatusClass(r.status)">{{ resumeStatusLabel(r.status) }}</span>
               </div>
-              <p class="resume-summary">{{ r.summary }}</p>
+              <p class="resume-summary">
+                第 {{ r.version }} 版 · 更新于 {{ formatDate(r.updated_at) }}
+              </p>
             </div>
           </label>
         </div>
@@ -252,9 +245,12 @@
 import { computed, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { ArrowLeft, Promotion, Star, StarFilled } from "@element-plus/icons-vue";
+import AdminHero from "@/components/admin/AdminHero.vue";
 import { useI18n } from "vue-i18n";
 import { ElNotification } from "element-plus";
 import { jobApi, type Job } from "@/api/job.ts";
+import { jobFlowApi } from "@/api/admin/jobFlow.ts";
+import { myResumeApi, type MyResume } from "@/api/mine/resumes.ts";
 import { buildSeqMap, getJobIdBySeq, companyLogo, calcMatch, matchColor, type MatchResult } from "./utils.ts";
 
 const route = useRoute();
@@ -269,45 +265,38 @@ const isFav = ref(false);
 const otherJobs = ref<Job[]>([]);
 
 // ---------- 投递弹窗 ----------
-interface MockResume {
-  id: string;
-  name: string;
-  isDefault: boolean;
-  source: string;
-  sourceLabel: string;
-  statusClass: string;
-  statusLabel: string;
-  summary: string;
-}
-
 const applyDialog = ref(false);
 const selectedResumeId = ref("");
 const applying = ref(false);
-const mockResumes = ref<MockResume[]>([
-  {
-    id: "r1", name: "许星河-Java后端开发工程师简历", isDefault: true, source: "online", sourceLabel: "在线",
-    statusClass: "approved", statusLabel: "已通过",
-    summary: "1段教育 · 3段项目 · 12项技能 · 更新于 今天",
-  },
-  {
-    id: "r2", name: "许星河-附件修订版", isDefault: false, source: "upload", sourceLabel: "上传",
-    statusClass: "needs-revision", statusLabel: "需修改",
-    summary: "1段教育 · 3段项目 · 12项技能 · 更新于 今天",
-  },
-  {
-    id: "r3", name: "许星河-English-Java Backend Engineer", isDefault: false, source: "online", sourceLabel: "在线",
-    statusClass: "pending", statusLabel: "待审核",
-    summary: "1段教育 · 2段项目 · 8项技能 · 更新于 今天",
-  },
-  {
-    id: "r4", name: "许星河-大模型算法工程师定向版", isDefault: false, source: "online", sourceLabel: "在线",
-    statusClass: "pending", statusLabel: "待审核",
-    summary: "1段教育 · 2段项目 · 9项技能 · 更新于 今天",
-  },
-]);
+/** 学生的真实简历（/me/resumes），替代此前的 mock 数据 */
+const myResumes = ref<MyResume[]>([]);
 
-const openApplyDialog = () => {
-  selectedResumeId.value = mockResumes.value.find(r => r.statusClass === "approved")?.id ?? mockResumes.value[0]?.id ?? "";
+const resumeStatusLabel = (status: string): string =>
+  ({ draft: "草稿", pending: "待审核", approved: "已通过", needs_revision: "需修改" })[status] ?? status;
+const resumeStatusClass = (status: string): string => status.replace("_", "-");
+const formatDate = (iso: string | null | undefined): string => {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime())
+    ? iso
+    : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+
+const loadMyResumes = async (): Promise<void> => {
+  try {
+    myResumes.value = await myResumeApi.list();
+  } catch {
+    myResumes.value = [];
+  }
+};
+
+const openApplyDialog = async () => {
+  if (!myResumes.value.length) await loadMyResumes();
+  selectedResumeId.value =
+    myResumes.value.find((r) => r.is_primary)?.id ??
+    myResumes.value.find((r) => r.status === "approved")?.id ??
+    myResumes.value[0]?.id ??
+    "";
   applyDialog.value = true;
 };
 
@@ -318,18 +307,22 @@ const appliedJobLabel = ref("");
 const submitApply = async () => {
   if (!selectedResumeId.value || !job.value) return;
   applying.value = true;
-  await new Promise(resolve => setTimeout(resolve, 800));
-  applying.value = false;
-  applyDialog.value = false;
-  appliedJobLabel.value = `${job.value.company}·${job.value.title}`;
-  successDialog.value = true;
-  ElNotification({
-    title: "投递成功",
-    message: `已向「${appliedJobLabel.value}」投递简历，请留意后续进展通知`,
-    type: "success",
-    duration: 5000,
-    position: "bottom-right",
-  });
+  try {
+    await jobFlowApi.apply({ job_id: job.value.id, resume_id: selectedResumeId.value });
+    applying.value = false;
+    applyDialog.value = false;
+    appliedJobLabel.value = `${job.value.company}·${job.value.title}`;
+    successDialog.value = true;
+    ElNotification({
+      title: "投递成功",
+      message: `已向「${appliedJobLabel.value}」投递简历，请留意后续进展通知`,
+      type: "success",
+      duration: 5000,
+      position: "bottom-right",
+    });
+  } catch {
+    applying.value = false;
+  }
 };
 
 const closeSuccess = () => { successDialog.value = false; };
@@ -394,8 +387,6 @@ const descSections = computed(() => {
 });
 
 const companyJobCount = computed(() => otherJobs.value.length + 1);
-
-const formatDate = (iso: string | null) => (iso ? iso.slice(0, 10) : "—");
 
 const listPath = computed(() => {
   if (route.path.startsWith("/teacher")) return "/teacher/jobs";
@@ -559,16 +550,17 @@ watch(() => route.params.id, (newId, oldId) => {
 }
 
 .detail-card {
-  padding: 18px;
-  background: var(--el-bg-color);
-  border: 1px solid var(--el-border-color-light);
-  border-radius: 16px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
+  padding: 18px 20px;
+  background: color-mix(in srgb, var(--el-bg-color) 76%, transparent);
+  border: 1px solid color-mix(in srgb, var(--el-border-color) 45%, transparent);
+  border-radius: 20px;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.03), 0 18px 40px -28px rgba(16, 24, 40, 0.22);
+  backdrop-filter: saturate(180%) blur(18px);
 }
 
 /* ---------- 职位标题区 ---------- */
 .job-header {
-  background: linear-gradient(135deg, color-mix(in srgb, var(--el-color-primary) 6%, var(--el-bg-color)) 0%, var(--el-bg-color) 70%);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--el-color-primary) 7%, color-mix(in srgb, var(--el-bg-color) 76%, transparent)) 0%, color-mix(in srgb, var(--el-bg-color) 76%, transparent) 70%);
 }
 
 .header-top {

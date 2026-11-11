@@ -7,7 +7,7 @@ use std::sync::Arc;
 use chrono::NaiveDate;
 
 use crate::domain::dashboard::{DashboardProfile, StudentBoard};
-use crate::domain::ports::{BoardRepo, RepoError, SchoolRepo};
+use crate::domain::ports::{BoardRepo, RepoError};
 use crate::domain::user::{CurrentUser, Profile};
 use crate::error::AppError;
 
@@ -20,13 +20,12 @@ pub struct DashboardView {
 
 /// 首页聚合服务。
 pub struct DashboardService {
-    schools: Arc<dyn SchoolRepo>,
     board: Arc<dyn BoardRepo>,
 }
 
 impl DashboardService {
-    pub fn new(schools: Arc<dyn SchoolRepo>, board: Arc<dyn BoardRepo>) -> Self {
-        Self { schools, board }
+    pub fn new(board: Arc<dyn BoardRepo>) -> Self {
+        Self { board }
     }
 
     /// 加载当前登录学生的首页聚合数据。
@@ -44,15 +43,6 @@ impl DashboardService {
             .and_then(|value| value.display_name.clone())
             .or_else(|| Some(user.username.clone()));
 
-        let school_name = match user.school_id {
-            Some(school_id) => self
-                .schools
-                .find_name(school_id)
-                .await
-                .map_err(map_repo_error)?,
-            None => None,
-        };
-
         let board = self
             .board
             .student_board(user.user_id)
@@ -62,7 +52,6 @@ impl DashboardService {
         Ok(DashboardView {
             profile: DashboardProfile {
                 display_name,
-                school_name,
             },
             board,
         })

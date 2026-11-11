@@ -102,8 +102,6 @@ mod tests {
                     scope_id: None,
                 },
             }],
-            school_id: None,
-            campus_id: None,
         }
     }
 

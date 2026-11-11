@@ -15,6 +15,7 @@ use crate::application::destination::DestinationService;
 use crate::application::ingestion::IngestionService;
 use crate::application::institution::InstitutionService;
 use crate::application::job::JobService;
+use crate::application::job_flow::JobFlowService;
 use crate::application::knowledge::KnowledgeService;
 use crate::application::monitor::AgentRunService;
 use crate::application::notification::NotificationService;
@@ -35,6 +36,7 @@ use crate::domain::consultation::ConsultationRepo;
 use crate::domain::destination::DestinationRepo;
 use crate::domain::institution::InstitutionRepo;
 use crate::domain::job::JobRepo;
+use crate::domain::job_flow::JobFlowRepo;
 use crate::domain::knowledge::ChunkConfig;
 use crate::domain::notification::NotificationRepo;
 use crate::domain::plan::PlanRepo;
@@ -42,7 +44,7 @@ use crate::domain::prompt::PromptRepo;
 use crate::domain::ports::{
     AccountRepo, AuditRepo, BoardRepo, CaptchaIssuer, DocumentHasher, DocumentParser,
     DocumentStorage, EmbeddingProvider, IdentityRepo, IngestionJobRepo, KnowledgeRepo,
-    PasswordHasher, SchoolRepo, SessionRepo, TokenService,
+    PasswordHasher, SessionRepo, TokenService,
 };
 use crate::domain::report::ReportRepo;
 use crate::domain::resume::ResumeRepo;
@@ -61,12 +63,13 @@ use crate::infrastructure::cache::RedisCache;
 use crate::infrastructure::captcha::PngCaptchaIssuer;
 use crate::infrastructure::chat_repo::SqlxChatRepo;
 use crate::infrastructure::consultation_repo::SqlxConsultationRepo;
-use crate::infrastructure::dashboard_repo::{SqlxBoardRepo, SqlxSchoolRepo};
+use crate::infrastructure::dashboard_repo::SqlxBoardRepo;
 use crate::infrastructure::database;
 use crate::infrastructure::destination_repo::SqlxDestinationRepo;
 use crate::infrastructure::ingestion_repo::SqlxJobRepo as SqlxIngestionJobRepo;
 use crate::infrastructure::institution_repo::SqlxInstitutionRepo;
 use crate::infrastructure::job_repo::SqlxJobRepo;
+use crate::infrastructure::job_flow_repo::SqlxJobFlowRepo;
 use crate::infrastructure::knowledge_repo::SqlxKnowledgeRepo;
 use crate::infrastructure::notification_repo::SqlxNotificationRepo;
 use crate::infrastructure::parser::TextDocumentParser;
@@ -104,7 +107,8 @@ pub struct AppState {
     /// 标签字典（考研 / 保研 / 留学…），管理端维护、三端共用。
     pub tag: Arc<TagService>,
     pub job: Arc<JobService>,
-    pub schools: Arc<dyn SchoolRepo>,
+    /// 招聘流转（投递 / 面试 / Offer）管理端服务。
+    pub job_flow: Arc<JobFlowService>,
     /// 管理端大盘聚合（Redis 缓存命中在 handler 层）。
     pub stats: Arc<StatsService>,
     /// 热点缓存；未配置 Redis 时自动降级，读写均为空操作。
@@ -174,10 +178,8 @@ impl AppState {
             config.captcha_enabled,
         ));
 
-        let schools: Arc<dyn SchoolRepo> = Arc::new(SqlxSchoolRepo::new(db.clone()));
         let board_repo: Arc<dyn BoardRepo> = Arc::new(SqlxBoardRepo::new(db.clone()));
-        let dashboard =
-            Arc::new(DashboardService::new(schools.clone(), board_repo.clone()));
+        let dashboard = Arc::new(DashboardService::new(board_repo.clone()));
 
         let storage: Arc<dyn DocumentStorage> =
             Arc::new(LocalDocumentStorage::new(config.storage_root.clone()));
@@ -224,11 +226,19 @@ impl AppState {
         let job_post_repo: Arc<dyn JobRepo> = Arc::new(SqlxJobRepo::new(db.clone()));
         let job = Arc::new(JobService::new(job_post_repo));
 
+        let job_flow_repo: Arc<dyn JobFlowRepo> = Arc::new(SqlxJobFlowRepo::new(db.clone()));
+        let job_flow = Arc::new(JobFlowService::new(job_flow_repo));
+
         let stats_repo: Arc<dyn StatsRepo> = Arc::new(SqlxStatsRepo::new(db.clone()));
         let stats = Arc::new(StatsService::new(stats_repo.clone()));
 
         let article_repo: Arc<dyn ArticleRepo> = Arc::new(SqlxArticleRepo::new(db.clone()));
-        let article = Arc::new(ArticleService::new(article_repo));
+        let article = Arc::new(ArticleService::new(
+            article_repo,
+            knowledge_repo.clone(),
+            storage.clone(),
+            hasher.clone(),
+        ));
         let balance_probe: Arc<dyn BalanceProbe> =
             Arc::new(ProviderBalanceProbe::from_config(&config));
         let api_key = Arc::new(ApiKeyService::with_audit(
@@ -302,7 +312,7 @@ impl AppState {
             institution,
             tag,
             job,
-            schools,
+            job_flow,
             stats,
             cache,
             hub,

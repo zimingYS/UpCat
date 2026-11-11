@@ -37,8 +37,8 @@ async fn run() -> Result<SeedSummary> {
 
 fn print_summary(summary: &SeedSummary) {
     println!(
-        "演示数据装载完成：学校={}({})，角色=student/teacher/admin，初始口令=abc123456",
-        summary.school_name, summary.school_code,
+        "演示数据装载完成：学生 {} 人、教师 {} 人、管理员 1 人，初始口令=abc123456",
+        summary.student_total, summary.teacher_total,
     );
 }
 

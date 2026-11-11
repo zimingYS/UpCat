@@ -21,7 +21,7 @@
         </div>
         <el-dropdown @command="handleUserCommand">
           <div class="flex flex-items-center gap-6px cursor-pointer">
-            <el-avatar :size="28" :src="avatar" />
+            <el-avatar :size="28" :src="headerAvatar" />
             <span class="text-14px text-[--el-text-color-primary]">{{ userStore.displayName || userStore.loginName || "teacher" }}</span>
           </div>
           <template #dropdown>
@@ -100,6 +100,8 @@ const PROFILE_URL = "/teacher/profile";
 
 const globalStore = useGlobalStore();
 const userStore = useUserStore();
+/** 顶栏头像：用户已设置头像优先，未设置回退 logo 占位 */
+const headerAvatar = computed(() => userStore.avatarUrl || avatar);
 const router = useRouter();
 const route = useRoute();
 const { t } = useI18n();

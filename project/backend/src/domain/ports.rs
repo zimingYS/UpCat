@@ -6,7 +6,7 @@ use uuid::Uuid;
 
 use crate::domain::auth::{Account, NewAccount, NewSession, Session};
 use crate::domain::knowledge::{
-    ChunkRecord, DetectedFileType, DocumentFilter, DocumentRecord, DocumentScope, DocumentStats,
+    ChunkRecord, DetectedFileType, DocumentFilter, DocumentRecord, DocumentStats,
     JobRecord, JobStage, ParsedDocument, PendingEmbedding, RetrievalHit,
 };
 use crate::domain::user::{Profile, RoleAssignment};
@@ -95,8 +95,10 @@ pub trait AccountRepo: Send + Sync {
     async fn update_profile(&self, user_id: Uuid, patch: &ProfilePatch) -> RepoResult<()>;
     /// 更新密码哈希（改密用例）。
     async fn set_password(&self, user_id: Uuid, password_hash: &str) -> RepoResult<()>;
-    /// 读取个人资料扩展列（email/phone/gender/age/bio）。
+    /// 读取个人资料扩展列（email/phone/gender/age/bio/avatar_url）。
     async fn profile_extras(&self, user_id: Uuid) -> RepoResult<ProfileExtras>;
+    /// 更新头像（`None` = 恢复默认，清空 avatar_url）。
+    async fn update_avatar(&self, user_id: Uuid, url: Option<&str>) -> RepoResult<()>;
     /// 更新学籍档案（student_profiles 行不存在则创建；只更新 `Some` 字段）。
     async fn update_student_file(&self, user_id: Uuid, patch: &StudentFilePatch) -> RepoResult<()>;
 }
@@ -120,6 +122,8 @@ pub struct ProfileExtras {
     pub gender: Option<String>,
     pub age: Option<i16>,
     pub bio: Option<String>,
+    /// 头像相对路径（内置头像库或上传头像），NULL = 未设置。
+    pub avatar_url: Option<String>,
     /// 账号创建时间（个人中心「账户概览」展示注册时间）。
     pub created_at: Option<chrono::DateTime<chrono::Utc>>,
 }
@@ -151,15 +155,6 @@ pub trait SessionRepo: Send + Sync {
 pub trait IdentityRepo: Send + Sync {
     async fn load_roles(&self, user_id: Uuid) -> RepoResult<Vec<RoleAssignment>>;
     async fn load_profile(&self, user_id: Uuid) -> RepoResult<Option<Profile>>;
-}
-
-/// 学校只读仓储：首页聚合读取学校名（不引入写路径）。
-#[async_trait]
-pub trait SchoolRepo: Send + Sync {
-    /// 取学校名；不存在返回 `None`（不泄露资源存在性）。
-    async fn find_name(&self, school_id: Uuid) -> RepoResult<Option<String>>;
-    /// 列出全部学校（id + name）。
-    async fn list_all(&self) -> RepoResult<Vec<(Uuid, String)>>;
 }
 
 /// 学生看板只读仓储：个人看板页的跨表统计聚合（纯只读）。
@@ -247,7 +242,8 @@ pub trait DocumentHasher: Send + Sync {
 /// 新建文档写入命令（身份与范围已由用例校验）。
 #[derive(Debug, Clone)]
 pub struct NewDocument {
-    pub school_id: Uuid,
+    /// 来源文章（文章发布同步语料时填写；普通上传为 `None`）。
+    pub article_id: Option<Uuid>,
     pub title: String,
     /// 语料分类 slug（见 `domain::knowledge::normalize_category`）。
     pub category: String,
@@ -371,9 +367,10 @@ pub trait KnowledgeRepo: Send + Sync {
         max_attempts: i32,
     ) -> RepoResult<CreatedDocument>;
     async fn find_by_id(&self, document_id: Uuid) -> RepoResult<Option<DocumentRecord>>;
-    async fn list_by_scope(
+    /// 按来源文章查语料文档（文章发布同步用；未同步过返回 `Ok(None)`）。
+    async fn find_by_article(&self, article_id: Uuid) -> RepoResult<Option<DocumentRecord>>;
+    async fn list_documents(
         &self,
-        scope: &DocumentScope,
         filter: &DocumentFilter,
         page: Page,
     ) -> RepoResult<PageResult<DocumentWithStats>>;

@@ -27,7 +27,6 @@ use crate::state::AppState;
 #[derive(Debug, Deserialize)]
 pub struct DocumentListQuery {
     pub status: Option<String>,
-    pub school_id: Option<String>,
     /// 语料分类 slug（general/resume/employ/postgrad/interview/abroad…）
     pub category: Option<String>,
     pub keyword: Option<String>,
@@ -58,7 +57,6 @@ pub struct DocumentDto {
     pub source_type: String,
     pub document_no: Option<String>,
     pub issuing_authority: String,
-    pub school_id: Uuid,
     pub version_label: Option<String>,
     pub status: String,
     pub chunk_count: i64,
@@ -299,7 +297,6 @@ pub async fn upload_document(
     }
 
     let input = UploadInput {
-        school_id: required_uuid(&meta, "school_id", &request_id)?,
         title: required_text(&meta, "title", &request_id)?,
         category: meta.get("category").cloned().unwrap_or_default(),
         issuing_authority: required_text(&meta, "issuing_authority", &request_id)?,
@@ -341,15 +338,6 @@ pub async fn list_documents(
             .map(|value| {
                 DocumentStatus::from_str(value)
                     .ok_or_else(|| validation_field("status", "仅允许受控状态值"))
-            })
-            .transpose()
-            .map_err(|err| err.into_api(request_id.clone()))?,
-        school_id: query
-            .school_id
-            .as_deref()
-            .map(|value| {
-                Uuid::parse_str(value)
-                    .map_err(|_| validation_field("school_id", "必须是合法的 UUID"))
             })
             .transpose()
             .map_err(|err| err.into_api(request_id.clone()))?,
@@ -696,10 +684,6 @@ pub fn validate_document_parts(path: &str, query: Option<&str>) -> Result<(), Ap
                     return Err(validation_field("page_size", "必须在 1..=100"));
                 }
             }
-            "school_id" => {
-                Uuid::parse_str(value)
-                    .map_err(|_| validation_field("school_id", "必须是合法的 UUID"))?;
-            }
             "category" => {
                 if value.chars().count() > 32 {
                     return Err(validation_field("category", "不得超过 32 字符"));
@@ -774,7 +758,6 @@ fn to_document_dto(
         source_type: document.source_type.clone(),
         document_no: document.document_no.clone(),
         issuing_authority: document.issuing_authority.clone(),
-        school_id: document.school_id,
         version_label: document.version_label.clone(),
         status: document.display_status().as_str().to_string(),
         chunk_count,
@@ -880,16 +863,6 @@ fn optional_text(meta: &std::collections::HashMap<String, String>, key: &str) ->
     meta.get(key)
         .map(|value| value.trim().to_string())
         .filter(|value| !value.is_empty())
-}
-
-fn required_uuid(
-    meta: &std::collections::HashMap<String, String>,
-    key: &'static str,
-    request_id: &RequestId,
-) -> Result<Uuid, ApiError> {
-    let raw = required_text(meta, key, request_id)?;
-    Uuid::parse_str(&raw)
-        .map_err(|_| validation_field(key, "必须是合法的 UUID").into_api(request_id.clone()))
 }
 
 fn optional_date(

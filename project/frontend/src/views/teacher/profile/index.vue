@@ -3,7 +3,10 @@
     <!-- 顶部身份卡 -->
     <section class="hero-card">
       <div class="hero-left">
-        <div class="ava">{{ initial }}</div>
+        <button type="button" class="ava-edit" :title="$t('views.portal.avatar.title')" @click="pickerOpen = true">
+          <UserAvatar :name="initial" :avatar-url="profile.avatar_url ?? ''" :size="72" />
+          <span class="ava-hint"><el-icon><Plus /></el-icon>{{ $t("views.portal.avatar.change") }}</span>
+        </button>
         <div class="hero-info">
           <div class="hero-name-row">
             <h2>{{ profile.display_name || profile.username }}</h2>
@@ -17,6 +20,14 @@
         {{ $t("views.portal.profile.saveAll") }}
       </button>
     </section>
+
+    <!-- 头像库窗口：内置头像 / 上传裁剪 / 恢复默认 -->
+    <AvatarPicker
+      v-model:visible="pickerOpen"
+      :display-name="profile.display_name || profile.username || initial"
+      :current-url="profile.avatar_url ?? ''"
+      @updated="onAvatarUpdated"
+    />
 
     <div class="me-grid">
       <!-- 左列：账户概览 -->
@@ -115,7 +126,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from "vue";
 import { useI18n } from "vue-i18n";
-import { Calendar, CircleCheck, Clock, Promotion } from "@element-plus/icons-vue";
+import { Calendar, CircleCheck, Clock, Plus, Promotion } from "@element-plus/icons-vue";
 import { ElMessage } from "element-plus";
 import {
   changePasswordApi,
@@ -124,6 +135,8 @@ import {
   type UserProfile
 } from "@/api/profile/index.ts";
 import { getTeacherDestinationsApi } from "@/api/destination.ts";
+import UserAvatar from "@/components/user/UserAvatar.vue";
+import AvatarPicker from "@/components/user/AvatarPicker.vue";
 import useUserStore from "@/stores/modules/user.ts";
 
 const { t } = useI18n();
@@ -139,8 +152,6 @@ const profile = reactive<UserProfile>({
   username: "",
   display_name: "",
   student_no: null,
-  school_id: null,
-  campus_id: null,
   college: null,
   major: null,
   grade: null,
@@ -148,6 +159,8 @@ const profile = reactive<UserProfile>({
   gpa: null,
   goal_direction: null,
   skill_tags: [],
+  advisor_name: null,
+  avatar_url: null,
   email: null,
   phone: null,
   gender: null,
@@ -156,6 +169,15 @@ const profile = reactive<UserProfile>({
   created_at: null,
   roles: []
 });
+
+/* ---- 头像库窗口 ---- */
+const pickerOpen = ref(false);
+
+/** 头像更新：同步回个人中心与全局 store（顶栏即时刷新） */
+const onAvatarUpdated = (url: string) => {
+  profile.avatar_url = url || null;
+  userStore.setAvatarUrl(url);
+};
 
 const form = reactive<{ display_name: string; email: string; phone: string; gender: string; age: number | undefined; bio: string }>({
   display_name: "",
@@ -270,23 +292,57 @@ onMounted(async () => {
 </script>
 
 <style lang="scss" scoped>
-.me-page { display: flex; flex-direction: column; gap: 14px; }
+.me-page { display: flex; flex-direction: column; gap: 12px; min-height: calc(100vh - 88px); }
 
-/* 顶部身份卡 */
+/* 顶部身份卡：与页头卡同材质 */
 .hero-card {
   display: flex; align-items: center; justify-content: space-between; gap: 16px;
-  padding: 22px 24px; border-radius: 18px;
-  background: var(--el-bg-color); border: 1px solid var(--el-border-color-lighter);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
+  padding: 22px 24px; border-radius: 22px;
+  background: color-mix(in srgb, var(--el-bg-color) 76%, transparent);
+  border: 1px solid color-mix(in srgb, var(--el-border-color) 45%, transparent);
+  box-shadow:
+    0 1px 2px rgba(16, 24, 40, 0.03),
+    0 18px 40px -28px rgba(16, 24, 40, 0.28);
+  backdrop-filter: saturate(180%) blur(18px);
 }
 .hero-left { display: flex; align-items: center; gap: 18px; min-width: 0; }
-.ava {
-  width: 76px; height: 76px; border-radius: 50%; flex-shrink: 0;
-  display: flex; align-items: center; justify-content: center;
-  font-size: 28px; font-weight: 600; color: #fff;
-  background: linear-gradient(135deg, #7ed0c0, #38b2ac 55%, #2c8f8a);
-  box-shadow: 0 6px 18px color-mix(in srgb, #38b2ac 30%, transparent);
+/* 头像 + 更换入口：悬停浮现「更换头像」提示 */
+.ava-edit {
+  position: relative;
+  flex-shrink: 0;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+  line-height: 0;
 }
+.ava-hint {
+  position: absolute;
+  left: 50%;
+  bottom: -4px;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--el-border-color) 45%, transparent);
+  background: color-mix(in srgb, var(--el-bg-color) 82%, transparent);
+  backdrop-filter: saturate(180%) blur(10px);
+  box-shadow: 0 4px 12px -6px rgba(16, 24, 40, 0.28);
+  color: var(--el-text-color-primary);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.4;
+  opacity: 0;
+  transition: opacity 0.18s ease;
+  pointer-events: none;
+  white-space: nowrap;
+}
+.ava-hint .el-icon { font-size: 11px; }
+.ava-edit:hover .ava-hint,
+.ava-edit:focus-visible .ava-hint { opacity: 1; }
 .hero-info { min-width: 0; }
 .hero-name-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
   h2 { margin: 0; font-size: 24px; font-weight: 700; letter-spacing: -0.3px; color: var(--el-text-color-primary); } }
@@ -312,12 +368,18 @@ onMounted(async () => {
 }
 
 /* 布局 */
-.me-grid { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 14px; align-items: start; }
+.me-grid { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 12px; flex: 1; min-height: 0; }
 .me-card {
-  background: var(--el-bg-color); border: 1px solid var(--el-border-color-lighter); border-radius: 18px;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
+  background: color-mix(in srgb, var(--el-bg-color) 76%, transparent);
+  border: 1px solid color-mix(in srgb, var(--el-border-color) 45%, transparent);
+  border-radius: 20px;
+  box-shadow:
+    0 1px 2px rgba(16, 24, 40, 0.03),
+    0 18px 40px -28px rgba(16, 24, 40, 0.24);
+  backdrop-filter: saturate(180%) blur(18px);
 }
-.col-side { display: flex; flex-direction: column; gap: 14px; }
+.col-side { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+.col-side .me-card:last-child { flex: 1 1 auto; }
 .card-title { margin: 0 0 12px; font-size: 14px; font-weight: 650; color: var(--el-text-color-primary); }
 .col-side .me-card { padding: 18px; }
 

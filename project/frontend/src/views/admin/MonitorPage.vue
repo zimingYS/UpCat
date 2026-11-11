@@ -1,16 +1,22 @@
 <template>
-  <div class="admin-page">
-    <header class="page-head">
-      <div>
-        <h1>智能体运行监控</h1>
-        <p class="page-sub">
-          读取 AI 引擎写入的运行记录：意图识别、节点链路、耗时与 token 消耗。每次对话都会生成一条运行记录，可在此回放执行过程。
-        </p>
-      </div>
-      <el-button :loading="loading" @click="reload">
-        <el-icon><Refresh /></el-icon>刷新
-      </el-button>
-    </header>
+  <div class="admin-shell is-flow">
+    <AdminHero
+      title="智能体运行监控"
+      subtitle="读取 AI 引擎写入的运行记录：意图识别、节点链路、耗时与 token 消耗。每次对话都会生成一条运行记录，可在此回放执行过程。"
+    >
+      <template #actions>
+        <el-button :icon="Refresh" :loading="loading" @click="reload">刷新</el-button>
+      </template>
+
+      <template #stats>
+        <AdminStat :value="stats.total" label="总运行数" />
+        <AdminStat :value="stats.success" label="成功" tone="ok" />
+        <AdminStat :value="stats.failed" label="失败" tone="danger" />
+        <AdminStat :value="`${stats.avg_cost_ms}ms`" label="平均耗时" tone="muted" />
+        <AdminStat :value="stats.total_tokens" label="累计 Token" />
+        <AdminStat :value="stats.running" label="进行中" tone="primary" />
+      </template>
+    </AdminHero>
 
     <!-- 引擎未接入时明确说明数据来源，避免把 0 条误读成故障 -->
     <el-alert
@@ -21,36 +27,6 @@
       title="AI 引擎尚未接入"
       description="配置 AI_BASE_URL / AI_API_KEY 并启动 LangGraph 服务后，每次对话都会在这里生成一条运行记录。当前显示的是真实空数据，不是加载失败。"
     />
-
-    <!-- 统计概览 -->
-    <div class="section-label">
-      <span class="label-bar"></span>
-      <b>统计概览</b>
-      <small>所有运行记录的汇总指标</small>
-    </div>
-    <div class="stat-cards">
-      <div class="stat-card">
-        <span class="stat-num">{{ stats.total }}</span><span class="stat-label">总运行数</span>
-        <small class="stat-desc">引擎接入后的累计对话次数</small>
-      </div>
-      <div class="stat-card">
-        <span class="stat-num">{{ stats.success }}</span><span class="stat-label">成功</span>
-        <small class="stat-desc">正常完成回答的运行数</small>
-      </div>
-      <div class="stat-card">
-        <span class="stat-num stat-failed">{{ stats.failed }}</span><span class="stat-label">失败</span>
-        <small class="stat-desc">引擎报错或超时的运行数</small>
-      </div>
-      <div class="stat-card">
-        <span class="stat-num">{{ stats.avg_cost_ms }}<small>ms</small></span>
-        <span class="stat-label">平均耗时</span>
-        <small class="stat-desc">所有成功运行的平均耗时</small>
-      </div>
-      <div class="stat-card">
-        <span class="stat-num">{{ stats.total_tokens }}</span><span class="stat-label">累计 Token</span>
-        <small class="stat-desc">对话 + 检索消耗的 token 总量</small>
-      </div>
-    </div>
 
     <!-- Key 与 Token 管理 -->
     <div class="section-label">
@@ -63,16 +39,55 @@
       <div class="key-card">
         <h3 class="key-card-title">API Key 管理</h3>
         <p class="key-card-desc">
-          对话 / 向量化 / 联网搜索的密钥，全部以本表为准：保存后立即生效，运行时缓存同步失效，不用重启服务。
+          三个功能槽位恒定显示（未填写也在）：对着槽位填入密钥，保存立即生效，不用重启服务。
         </p>
+        <!-- 运行时密钥槽位：无论数据库有没有记录，对话 / 向量化 / 联网搜索三个槽恒定出现 -->
+        <div class="slot-strip">
+          <div v-for="s in keySlots" :key="s.kind" class="slot-card" :class="{ filled: s.has_key }">
+            <div class="slot-head">
+              <i class="usage-tag" :class="usageClassOf(s.usage)">{{ s.usage }}</i>
+              <span class="slot-state" :class="s.has_key ? 'ok' : 'missing'">
+                {{ s.has_key ? "已配置" : "待填写" }}
+              </span>
+            </div>
+            <div class="slot-provider">{{ s.provider_hint }}</div>
+            <div v-if="s.base_url" class="slot-url" :title="s.base_url">{{ s.base_url }}</div>
+            <div class="slot-key">
+              {{ s.has_key ? s.masked_key : "尚未填写，对应功能不生效" }}
+            </div>
+            <button
+              type="button"
+              class="slot-btn"
+              :class="{ primary: !s.has_key }"
+              @click="handleSlotFill(s)"
+            >
+              {{ s.has_key ? "更换 Key" : "填入 Key" }}
+            </button>
+          </div>
+        </div>
         <div class="key-table">
           <div class="key-row key-head-row">
-            <span>供应商</span><span>密钥</span><span>状态</span><span>余额</span><span>操作</span>
+            <span>供应商 / 用途</span><span>密钥</span><span>状态</span><span>余额</span><span>操作</span>
           </div>
           <div v-for="k in apiKeys" :key="k.id" class="key-row">
             <span class="key-provider">
               <i class="provider-dot" :class="k.status" />
-              {{ k.provider }}
+              <span class="provider-main">
+                <span class="provider-name">{{ k.provider }}</span>
+                <span class="usage-tags">
+                  <i
+                    v-for="u in k.usages"
+                    :key="u"
+                    class="usage-tag"
+                    :class="usageClassOf(u)"
+                  >{{ u }}</i>
+                  <i
+                    v-if="!k.usages.length"
+                    class="usage-tag none"
+                    title="该供应商名与当前对话 / 向量化 / 联网搜索的运行配置都不匹配，运行时不会调用这把密钥；可在编辑里改成标准供应商名"
+                  >未参与调用</i>
+                </span>
+              </span>
             </span>
             <span class="key-secret">
               <code class="secret-text" :class="{ revealed: Boolean(revealedKeys[k.id]) }">
@@ -433,6 +448,9 @@
             placeholder="如 DeepSeek / 火山豆包 / 硅基流动"
             @keyup.enter="saveKey"
           />
+          <span class="dialog-tip dialog-tip-block">
+            名称与运行配置匹配（DeepSeek / 硅基流动 / 火山豆包等）时，列表会自动标注用途：对话 / 向量化 / 联网搜索
+          </span>
         </el-form-item>
         <el-form-item :label="keyDialog.mode === 'create' ? '密钥' : '新密钥'">
           <el-input
@@ -524,9 +542,11 @@
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import { ArrowDown, CopyDocument, Hide, Refresh, RefreshLeft, VideoPause, VideoPlay, View } from "@element-plus/icons-vue";
 import { agentRunApi, type AgentRunDetail, type AgentRunItem, type AgentRunStats, type NodeEvent } from "@/api/admin/monitor.ts";
-import { apiKeyApi, type ApiKey, type BalanceLog } from "@/api/admin/apiKeys.ts";
+import { apiKeyApi, type ApiKey, type ApiKeySlot, type BalanceLog } from "@/api/admin/apiKeys.ts";
 import { promptApi, type PromptCategory, type PromptTemplate } from "@/api/admin/prompts.ts";
 import TraceGraph from "@/views/ai/components/TraceGraph.vue";
+import AdminHero from "@/components/admin/AdminHero.vue";
+import AdminStat from "@/components/admin/AdminStat.vue";
 import type { TraceNode } from "@/api/ai.ts";
 import { ElMessage, ElMessageBox } from "element-plus";
 
@@ -534,6 +554,8 @@ const loading = ref(false);
 
 // ---------- Key 与 Token 管理 ----------
 const apiKeys = ref<ApiKey[]>([]);
+/** 三个运行时密钥槽位（对话 / 向量化 / 联网搜索），未配置也恒定显示 */
+const keySlots = ref<ApiKeySlot[]>([]);
 const balanceLogs = ref<BalanceLog[]>([]);
 const pythonToken = ref({
   masked: "—",
@@ -706,6 +728,10 @@ const balanceHintOf = (k: ApiKey): string => {
 const statusLabelOf = (status: string): string =>
   ({ active: "正常", error: "异常", exhausted: "余额不足" })[status] ?? status;
 
+/** 用途标签配色：与后端 usage_labels 返回的三类一一对应 */
+const usageClassOf = (usage: string): string =>
+  ({ 对话: "chat", 向量化: "embed", 联网搜索: "search" })[usage] ?? "none";
+
 const changeTypeLabelOf = (type: string): string =>
   ({ consume: "消耗", recharge: "充值", alert: "余额告警" })[type] ?? type;
 
@@ -810,10 +836,26 @@ const syncUnknownBalances = async (): Promise<void> => {
 
 const fetchApiKeys = async (): Promise<void> => {
   try {
-    apiKeys.value = await apiKeyApi.list();
+    const [keys, slots] = await Promise.all([apiKeyApi.list(), apiKeyApi.slots()]);
+    apiKeys.value = keys;
+    keySlots.value = slots;
   } catch {
     // 列表失败保留上一次数据
   }
+};
+
+/** 对槽位填/换 Key：已有记录则直接编辑它，否则打开新建弹窗并预填标准供应商名 */
+const handleSlotFill = (slot: ApiKeySlot): void => {
+  const existing = slot.provider
+    ? apiKeys.value.find((k) => k.provider === slot.provider)
+    : undefined;
+  if (existing) {
+    openEditKeyDialog(existing);
+    return;
+  }
+  openCreateKeyDialog();
+  keyDialog.provider = slot.provider_hint;
+  keyDialog.remark = `${slot.usage}密钥`;
 };
 
 const fetchBalanceLogs = async (): Promise<void> => {
@@ -1299,9 +1341,6 @@ onMounted(async () => {
 </script>
 
 <style lang="scss" scoped>
-.admin-page { display: flex; flex-direction: column; gap: 12px; }
-.page-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; h1 { margin: 0; font-size: 22px; font-weight: 700; color: var(--el-text-color-primary); } .page-sub { margin: 4px 0 0; font-size: 13px; color: var(--el-text-color-secondary); line-height: 1.6; } }
-
 /* 区块标题 */
 .section-label {
   display: flex;
@@ -1313,18 +1352,22 @@ onMounted(async () => {
   small { font-size: 12px; color: var(--el-text-color-secondary); }
 }
 
-.stat-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
-.stat-card {
-  padding: 16px; background: var(--el-bg-color); border: 1px solid var(--el-border-color-light); border-radius: 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.03);
-  .stat-num { display: block; font-size: 28px; font-weight: 700; color: var(--el-text-color-primary); small { margin-left: 2px; font-size: 13px; font-weight: 500; color: var(--el-text-color-secondary); } }
-  .stat-failed { color: var(--el-color-danger); }
-  .stat-label { display: block; margin-top: 4px; font-size: 13px; color: var(--el-text-color-secondary); }
-  .stat-desc { display: block; margin-top: 2px; font-size: 11px; color: var(--el-text-color-placeholder); }
-}
-.filter-bar { display: flex; align-items: center; gap: 12px; padding: 12px 16px; background: var(--el-bg-color); border: 1px solid var(--el-border-color-light); border-radius: 14px; }
+.filter-bar { display: flex; align-items: center; gap: 12px; padding: 12px 16px; background: color-mix(in srgb, var(--el-bg-color) 76%, transparent);
+  border: 1px solid color-mix(in srgb, var(--el-border-color) 45%, transparent);
+  border-radius: 20px;
+  box-shadow:
+    0 1px 2px rgba(16, 24, 40, 0.03),
+    0 18px 40px -28px rgba(16, 24, 40, 0.24);
+  backdrop-filter: saturate(180%) blur(18px); }
 .filter-tip { margin-left: auto; font-size: 12px; color: var(--el-text-color-secondary); }
 .monitor-layout { display: grid; grid-template-columns: 300px 1fr; gap: 12px; align-items: start; }
-.run-list { display: flex; flex-direction: column; gap: 6px; padding: 10px; background: var(--el-bg-color); border: 1px solid var(--el-border-color-light); border-radius: 14px; max-height: 70vh; overflow-y: auto; }
+.run-list { display: flex; flex-direction: column; gap: 6px; padding: 10px; background: color-mix(in srgb, var(--el-bg-color) 76%, transparent);
+  border: 1px solid color-mix(in srgb, var(--el-border-color) 45%, transparent);
+  border-radius: 20px;
+  box-shadow:
+    0 1px 2px rgba(16, 24, 40, 0.03),
+    0 18px 40px -28px rgba(16, 24, 40, 0.24);
+  backdrop-filter: saturate(180%) blur(18px); max-height: 70vh; overflow-y: auto; }
 .list-empty { margin: 8px 4px; font-size: 12px; color: var(--el-text-color-secondary); }
 .run-item { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; text-align: left; background: transparent; border: 1px solid transparent; border-radius: 10px; cursor: pointer; transition: background 0.15s, border-color 0.15s; &:hover { background: var(--el-fill-color-light); } &.active { background: var(--el-color-primary-light-9); border-color: var(--el-color-primary-light-7); } }
 .run-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -1332,8 +1375,20 @@ onMounted(async () => {
 .run-intent { font-size: 13px; font-weight: 600; color: var(--el-text-color-primary); }
 .run-meta { display: flex; justify-content: space-between; font-size: 11px; color: var(--el-text-color-secondary); }
 .run-detail { display: flex; flex-direction: column; gap: 12px; }
-.detail-card { padding: 16px; background: var(--el-bg-color); border: 1px solid var(--el-border-color-light); border-radius: 16px; }
-.detail-empty { padding: 40px 16px; background: var(--el-bg-color); border: 1px solid var(--el-border-color-light); border-radius: 16px; }
+.detail-card { padding: 16px; background: color-mix(in srgb, var(--el-bg-color) 76%, transparent);
+  border: 1px solid color-mix(in srgb, var(--el-border-color) 45%, transparent);
+  border-radius: 20px;
+  box-shadow:
+    0 1px 2px rgba(16, 24, 40, 0.03),
+    0 18px 40px -28px rgba(16, 24, 40, 0.24);
+  backdrop-filter: saturate(180%) blur(18px); }
+.detail-empty { padding: 40px 16px; background: color-mix(in srgb, var(--el-bg-color) 76%, transparent);
+  border: 1px solid color-mix(in srgb, var(--el-border-color) 45%, transparent);
+  border-radius: 20px;
+  box-shadow:
+    0 1px 2px rgba(16, 24, 40, 0.03),
+    0 18px 40px -28px rgba(16, 24, 40, 0.24);
+  backdrop-filter: saturate(180%) blur(18px); }
 .detail-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; h2 { margin: 0; font-size: 17px; font-weight: 700; color: var(--el-text-color-primary); } }
 .detail-sub { margin: 6px 0 0; font-size: 13px; color: var(--el-text-color-secondary); }
 .detail-meta { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 12px; font-size: 12px; color: var(--el-text-color-secondary); b { color: var(--el-text-color-primary); font-weight: 600; } }
@@ -1411,20 +1466,44 @@ onMounted(async () => {
 .key-mgmt-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 14px;
-  margin-bottom: 20px;
+  gap: 12px;
 }
 .key-card {
   padding: 16px 18px;
-  background: var(--el-bg-color);
-  border: 1px solid var(--el-border-color-light);
-  border-radius: 14px;
+  background: color-mix(in srgb, var(--el-bg-color) 76%, transparent);
+  border: 1px solid color-mix(in srgb, var(--el-border-color) 45%, transparent);
+  border-radius: 20px;
+  box-shadow:
+    0 1px 2px rgba(16, 24, 40, 0.03),
+    0 18px 40px -28px rgba(16, 24, 40, 0.24);
+  backdrop-filter: saturate(180%) blur(18px);
 }
 .key-card-title { margin: 0 0 4px; font-size: 15px; font-weight: 600; color: var(--el-text-color-primary); }
 .key-card-desc { margin: 0 0 12px; font-size: 12px; color: var(--el-text-color-secondary); }
 .key-card-note { margin-top: -6px; font-size: 11px; line-height: 1.5; color: var(--el-text-color-placeholder); }
 
 .key-table { display: flex; flex-direction: column; gap: 0; }
+.slot-strip { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 10px; }
+.slot-card {
+  display: flex; flex-direction: column; gap: 4px; padding: 9px 11px;
+  border: 1px solid var(--el-border-color-lighter); border-radius: 10px; background: var(--el-fill-color-lighter);
+  &.filled { border-color: var(--el-color-success-light-5); background: var(--el-color-success-light-9); }
+}
+.slot-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.slot-state { font-size: 10.5px; font-weight: 700; white-space: nowrap;
+  &.ok { color: var(--el-color-success); }
+  &.missing { color: var(--el-color-danger); }
+}
+.slot-provider { font-size: 13px; font-weight: 600; color: var(--el-text-color-primary); }
+.slot-url { font-size: 10.5px; color: var(--el-text-color-placeholder); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.slot-key { font-size: 11px; color: var(--el-text-color-secondary); }
+.slot-btn {
+  margin-top: 2px; padding: 4px 0; border-radius: 7px; font-size: 11.5px; font-weight: 600; cursor: pointer;
+  border: 1px solid var(--el-border-color); background: transparent; color: var(--el-text-color-regular);
+  &:hover { border-color: var(--el-color-primary); color: var(--el-color-primary); }
+  &.primary { background: var(--el-color-primary); border-color: var(--el-color-primary); color: #fff;
+    &:hover { opacity: 0.88; color: #fff; } }
+}
 .key-row {
   display: grid;
   grid-template-columns: 1fr 1.2fr 0.8fr 0.8fr 0.8fr;
@@ -1441,7 +1520,17 @@ onMounted(async () => {
   color: var(--el-text-color-secondary);
   border-bottom: 1px solid var(--el-border-color);
 }
-.key-provider { display: flex; align-items: center; gap: 5px; font-weight: 500; color: var(--el-text-color-primary); }
+.key-provider { display: flex; align-items: flex-start; gap: 5px; font-weight: 500; color: var(--el-text-color-primary); }
+.provider-main { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.provider-name { font-weight: 500; color: var(--el-text-color-primary); }
+.usage-tags { display: flex; flex-wrap: wrap; gap: 4px; }
+.usage-tag {
+  padding: 0 6px; border-radius: 5px; font-size: 10.5px; font-weight: 600; line-height: 1.7; font-style: normal;
+  &.chat { color: var(--el-color-primary); background: var(--el-color-primary-light-9); }
+  &.embed { color: var(--el-color-success); background: var(--el-color-success-light-9); }
+  &.search { color: var(--el-color-warning); background: var(--el-color-warning-light-9); }
+  &.none { color: var(--el-text-color-placeholder); background: var(--el-fill-color); font-weight: 500; cursor: help; }
+}
 .provider-dot {
   width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0;
   &.active { background: var(--el-color-success); }
@@ -1542,9 +1631,13 @@ onMounted(async () => {
 /* 提示词库 */
 .prompt-card {
   padding: 16px 18px;
-  background: var(--el-bg-color);
-  border: 1px solid var(--el-border-color-light);
-  border-radius: 14px;
+  background: color-mix(in srgb, var(--el-bg-color) 76%, transparent);
+  border: 1px solid color-mix(in srgb, var(--el-border-color) 45%, transparent);
+  border-radius: 20px;
+  box-shadow:
+    0 1px 2px rgba(16, 24, 40, 0.03),
+    0 18px 40px -28px rgba(16, 24, 40, 0.24);
+  backdrop-filter: saturate(180%) blur(18px);
 }
 .prompt-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 4px; }
 .prompt-card-actions { display: flex; gap: 8px; flex-shrink: 0; }
@@ -1632,6 +1725,7 @@ onMounted(async () => {
 
 @media (max-width: 900px) {
   .key-mgmt-grid { grid-template-columns: 1fr; }
+  .slot-strip { grid-template-columns: 1fr; }
   .key-row { grid-template-columns: 1fr 1fr; font-size: 11.5px; }
   .key-head-row { display: none; }
   .balance-row { grid-template-columns: 1fr 1fr; font-size: 11.5px; }

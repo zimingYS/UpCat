@@ -23,7 +23,6 @@ pub struct DashboardQuery {
 #[derive(Debug, Serialize)]
 pub struct DashboardProfileDto {
     pub display_name: Option<String>,
-    pub school_name: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -177,7 +176,6 @@ fn to_dashboard_dto(view: DashboardView) -> DashboardDataDto {
     DashboardDataDto {
         profile: DashboardProfileDto {
             display_name: view.profile.display_name,
-            school_name: view.profile.school_name,
         },
         unread_announcement_count: 0,
         recent_announcements: Vec::new(),

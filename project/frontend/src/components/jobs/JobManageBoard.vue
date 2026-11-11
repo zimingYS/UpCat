@@ -1,11 +1,7 @@
 <template>
-  <div class="jobs-admin-page">
-    <header class="board-head">
-      <div>
-        <h1>{{ heading.title }}</h1>
-        <p class="board-sub">{{ heading.subtitle }}</p>
-      </div>
-      <div class="flex flex-items-center gap-8px">
+  <div class="admin-shell">
+    <AdminHero :title="heading.title" :subtitle="heading.subtitle">
+      <template #actions>
         <el-radio-group
           v-if="isTeacher"
           :model-value="viewMode"
@@ -16,74 +12,61 @@
           <el-radio-button value="mine">我发布的</el-radio-button>
         </el-radio-group>
         <!-- 端内闭环：教师端不提供跳往学生端的入口，避免两个布局互相串流 -->
-        <el-button v-if="!isTeacher" size="small" @click="goTags">
+        <el-button v-if="!isTeacher" @click="goTags">
           <el-icon><PriceTag /></el-icon>管理职位分类
         </el-button>
-        <el-button type="primary" size="small" @click="openCreate">
-          <el-icon><Plus /></el-icon>新建职位
-        </el-button>
-      </div>
-    </header>
+        <el-button type="primary" :icon="Plus" @click="openCreate">新建职位</el-button>
+      </template>
 
-    <!-- 统计卡（点击可切换筛选） -->
-    <div class="stat-row">
-      <button
-        v-for="s in statCards"
-        :key="s.key"
-        type="button"
-        class="stat-card"
-        :class="{ active: activeStatus === s.key }"
-        @click="setStatus(s.key)"
-      >
-        <span class="stat-label">{{ s.label }}</span>
-        <span class="stat-value">{{ s.value }}</span>
-      </button>
-    </div>
+      <template #stats>
+        <AdminStat v-for="s in statCards" :key="s.key" :value="s.value" :label="s.label" />
+      </template>
 
-    <div class="filter-bar">
-      <div class="flex flex-items-center gap-10px flex-wrap">
-        <div class="kind-tabs">
-          <button
-            v-for="tab in statusTabs"
-            :key="tab.key"
-            type="button"
-            class="kind-tab"
-            :class="{ active: activeStatus === tab.key }"
-            @click="setStatus(tab.key)"
-          >
-            {{ tab.label }}
-          </button>
+      <template #toolbar>
+        <div class="admin-hero__toolbar-left hero-tabs">
+          <div class="admin-tabs">
+            <button
+              v-for="tab in statusTabs"
+              :key="tab.key"
+              type="button"
+              class="admin-tab"
+              :class="{ 'is-active': activeStatus === tab.key }"
+              @click="setStatus(tab.key)"
+            >
+              {{ tab.label }}
+            </button>
+          </div>
+          <span class="tb-divider" />
+          <div class="admin-tabs">
+            <button
+              v-for="tag in tagTabs"
+              :key="tag.slug"
+              type="button"
+              class="admin-tab"
+              :class="{ 'is-active': activeTag === tag.slug }"
+              @click="setTag(tag.slug)"
+            >
+              <span v-if="tag.color" class="dot" :style="{ background: tag.color }" />{{ tag.name }}
+            </button>
+          </div>
         </div>
-        <span class="divider" />
-        <div class="kind-tabs">
-          <button
-            v-for="tag in tagTabs"
-            :key="tag.slug"
-            type="button"
-            class="kind-tab tag-tab"
-            :class="{ active: activeTag === tag.slug }"
-            @click="setTag(tag.slug)"
-          >
-            <span v-if="tag.color" class="dot" :style="{ background: tag.color }" />{{ tag.name }}
-          </button>
+        <div class="admin-hero__toolbar-right">
+          <el-input
+            v-model="keyword"
+            class="admin-field"
+            style="width: 210px"
+            placeholder="搜索职位 / 公司"
+            :prefix-icon="Search"
+            clearable
+            @input="onKeywordInput"
+          />
+          <span class="total-tip">共 {{ total }} 条</span>
         </div>
-      </div>
-      <div class="flex flex-items-center gap-8px">
-        <el-input
-          v-model="keyword"
-          size="small"
-          style="width: 200px"
-          placeholder="搜索职位 / 公司"
-          :prefix-icon="Search"
-          clearable
-          @input="onKeywordInput"
-        />
-        <span class="total-tip">共 {{ total }} 条</span>
-      </div>
-    </div>
+      </template>
+    </AdminHero>
 
-    <article class="table-card">
-      <el-table :data="items" v-loading="loading" stripe style="width: 100%">
+    <div class="admin-surface table-card">
+      <el-table :data="items" v-loading="loading" stripe height="100%" class="jb-table" style="width: 100%">
         <el-table-column label="职位" min-width="220">
           <template #default="{ row }">
             <div class="job-cell">
@@ -191,7 +174,7 @@
           @current-change="onPageChange"
         />
       </div>
-    </article>
+    </div>
 
     <!-- 新建 / 编辑抽屉 -->
     <el-drawer v-model="drawerVisible" :title="editingId ? '编辑职位' : '新建职位'" size="560px" destroy-on-close>
@@ -281,6 +264,8 @@
 import { computed, onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
 import { Plus, PriceTag, Search } from "@element-plus/icons-vue";
+import AdminHero from "@/components/admin/AdminHero.vue";
+import AdminStat from "@/components/admin/AdminStat.vue";
 import { ElMessage } from "element-plus";
 import { jobApi, type Job, type JobPayload, type JobScope, type JobStats, type JobStatus } from "@/api/job.ts";
 import { tagApi, type Tag } from "@/api/tag.ts";
@@ -319,7 +304,7 @@ const keyword = ref("");
 const activeStatus = ref<JobStatus | "">("");
 const activeTag = ref("all");
 
-const stats = ref<JobStats>({ total: 0, published: 0, draft: 0, closed: 0 });
+const stats = ref<JobStats>({ total: 0, published: 0, draft: 0, closed: 0, expired: 0, total_applications: 0, total_views: 0 });
 const tagOptions = ref<Tag[]>([]);
 
 const statusTabs: { key: JobStatus | ""; label: string }[] = [
@@ -569,32 +554,9 @@ onMounted(async () => {
 </script>
 
 <style lang="scss" scoped>
-.jobs-admin-page { display: flex; flex-direction: column; gap: 14px; }
-
-.board-head {
-  display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
-  h1 { font-size: 22px; font-weight: 700; margin: 0; color: var(--el-text-color-primary); }
-  .board-sub { margin: 4px 0 0; font-size: 13px; color: var(--el-text-color-secondary); }
-}
-
-.stat-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
-.stat-card {
-  display: flex; flex-direction: column; gap: 6px; padding: 14px 16px; text-align: left;
-  background: var(--el-bg-color); border: 1px solid var(--el-border-color-light);
-  border-radius: 12px; cursor: pointer; font: inherit; transition: all 0.18s;
-  &:hover { border-color: var(--el-color-primary); }
-  &.active { border-color: var(--el-color-primary); box-shadow: 0 0 0 1px var(--el-color-primary) inset; }
-  .stat-label { font-size: 12px; color: var(--el-text-color-secondary); }
-  .stat-value { font-size: 22px; font-weight: 700; color: var(--el-text-color-primary); }
-}
-
-.filter-bar {
-  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
-  padding: 10px 14px; background: var(--el-bg-color);
-  border: 1px solid var(--el-border-color-light); border-radius: 12px;
-  .total-tip { font-size: 13px; color: var(--el-text-color-secondary); }
-  .divider { width: 1px; height: 18px; background: var(--el-border-color-light); }
-}
+.hero-tabs { flex-wrap: wrap; gap: 8px; overflow: hidden; }
+.tb-divider { width: 1px; height: 18px; background: color-mix(in srgb, var(--el-border-color) 60%, transparent); flex: none; }
+.total-tip { font-size: 12px; color: var(--el-text-color-secondary); white-space: nowrap; }
 
 .kind-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
 .kind-tab {
@@ -605,7 +567,8 @@ onMounted(async () => {
   &.active { background: var(--el-color-primary); border-color: var(--el-color-primary); color: #fff; }
 }
 
-.table-card { background: var(--el-bg-color); border: 1px solid var(--el-border-color-light); border-radius: 12px; padding: 12px; }
+.table-card { padding: 14px 14px 10px; }
+.jb-table { flex: 1; min-height: 0; }
 
 .job-cell { display: flex; flex-direction: column; gap: 2px; }
 .job-title { font-weight: 600; color: var(--el-text-color-primary); }
@@ -619,7 +582,7 @@ onMounted(async () => {
 .muted { font-size: 12px; color: var(--el-text-color-secondary); }
 .muted-sm { font-size: 12px; color: var(--el-text-color-secondary); line-height: 1.6; }
 
-.pager { display: flex; justify-content: flex-end; margin-top: 12px; }
+.pager { flex: 0 0 auto; display: flex; justify-content: flex-end; margin-top: 8px; }
 
 .form-hint { width: 100%; margin-top: 4px; font-size: 12px; color: var(--el-text-color-secondary); }
 .drawer-footer { display: flex; justify-content: flex-end; gap: 8px; }

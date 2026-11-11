@@ -1,72 +1,74 @@
 <template>
-  <div class="knowledge-page">
-    <!-- 页头 -->
-    <header class="board-head">
-      <div>
-        <h1>{{ $t("views.admin.knowledgeManage.title") }}</h1>
-        <p class="board-sub">{{ $t("views.admin.knowledgeManage.subtitle") }}</p>
-      </div>
-      <div class="flex flex-items-center gap-12px">
-        <span class="stat-inline">
-          {{ $t("views.admin.knowledgeManage.stats.doc") }} <b>{{ stats.total }}</b>
-          · {{ $t("views.admin.knowledgeManage.stats.published") }} <b>{{ stats.published }}</b>
-          · {{ $t("views.admin.knowledgeManage.stats.chunk") }} <b>{{ stats.chunk_total }}</b>
-          · {{ $t("views.admin.knowledgeManage.stats.vectorized") }} <b>{{ stats.embedded_chunk_total }}</b>
-        </span>
-        <el-button type="primary" size="small" @click="openUpload">
+  <div class="admin-shell">
+    <AdminHero
+      :title="$t('views.admin.knowledgeManage.title')"
+      :subtitle="$t('views.admin.knowledgeManage.subtitle')"
+    >
+      <template #actions>
+        <el-button type="primary" @click="openUpload">
           <el-icon><Upload /></el-icon>{{ $t("views.admin.knowledgeManage.add") }}
         </el-button>
-      </div>
-    </header>
+      </template>
 
-    <!-- 筛选区 -->
-    <div class="filter-bar">
-      <div class="cat-tabs">
-        <button
-          type="button"
-          class="cat-tab"
-          :class="{ active: activeCat === '' }"
-          @click="selectCat('')"
-        >
-          {{ $t("views.admin.knowledgeManage.cat.all") }} <span class="cat-count">{{ stats.total }}</span>
-        </button>
-        <button
-          v-for="cat in stats.by_category"
-          :key="cat.category"
-          type="button"
-          class="cat-tab"
-          :class="{ active: activeCat === cat.category }"
-          @click="selectCat(cat.category)"
-        >
-          {{ catLabel(cat.category) }} <span class="cat-count">{{ cat.total }}</span>
-        </button>
-      </div>
-      <div class="flex flex-items-center gap-8px">
-        <el-select v-model="statusFilter" size="small" style="width: 130px" @change="reload">
-          <el-option :label="$t('views.admin.knowledgeManage.filter.status')" value="" />
-          <el-option
-            v-for="key in STATUS_KEYS"
-            :key="key"
-            :label="$t(`views.admin.knowledgeManage.status.${key}`)"
-            :value="key"
+      <template #stats>
+        <AdminStat :value="stats.total" :label="$t('views.admin.knowledgeManage.stats.doc')" />
+        <AdminStat :value="stats.published" :label="$t('views.admin.knowledgeManage.stats.published')" tone="ok" />
+        <AdminStat :value="stats.chunk_total" :label="$t('views.admin.knowledgeManage.stats.chunk')" />
+        <AdminStat :value="stats.embedded_chunk_total" :label="$t('views.admin.knowledgeManage.stats.vectorized')" tone="primary" />
+      </template>
+
+      <template #toolbar>
+        <div class="admin-hero__toolbar-left hero-cats">
+          <div class="admin-tabs">
+            <button
+              type="button"
+              class="admin-tab"
+              :class="{ 'is-active': activeCat === '' }"
+              @click="selectCat('')"
+            >
+              {{ $t("views.admin.knowledgeManage.cat.all") }}
+              <span class="tab-count">{{ stats.total }}</span>
+            </button>
+            <button
+              v-for="cat in stats.by_category"
+              :key="cat.category"
+              type="button"
+              class="admin-tab"
+              :class="{ 'is-active': activeCat === cat.category }"
+              @click="selectCat(cat.category)"
+            >
+              {{ catLabel(cat.category) }}
+              <span class="tab-count">{{ cat.total }}</span>
+            </button>
+          </div>
+        </div>
+        <div class="admin-hero__toolbar-right">
+          <el-select v-model="statusFilter" class="admin-field" style="width: 126px" @change="reload">
+            <el-option :label="$t('views.admin.knowledgeManage.filter.status')" value="" />
+            <el-option
+              v-for="key in STATUS_KEYS"
+              :key="key"
+              :label="$t(`views.admin.knowledgeManage.status.${key}`)"
+              :value="key"
+            />
+          </el-select>
+          <el-input
+            v-model="keyword"
+            class="admin-field"
+            style="width: 210px"
+            :placeholder="$t('views.admin.knowledgeManage.filter.search')"
+            :prefix-icon="Search"
+            clearable
           />
-        </el-select>
-        <el-input
-          v-model="keyword"
-          size="small"
-          style="width: 200px"
-          :placeholder="$t('views.admin.knowledgeManage.filter.search')"
-          :prefix-icon="Search"
-          clearable
-        />
-      </div>
-    </div>
+        </div>
+      </template>
+    </AdminHero>
 
     <!-- 主体：表格 + 右侧边栏 -->
     <div class="main-grid">
       <!-- 左侧表格 -->
       <article class="table-card">
-        <el-table v-loading="loading" :data="documents" stripe style="width: 100%">
+        <el-table v-loading="loading" :data="documents" stripe height="100%" class="doc-table" style="width: 100%">
           <el-table-column :label="$t('views.admin.knowledgeManage.table.doc')" min-width="260">
             <template #default="{ row }">
               <div class="doc-cell">
@@ -423,10 +425,11 @@ import * as echarts from "echarts";
 import { ElMessage, ElMessageBox, type UploadFile, type UploadUserFile } from "element-plus";
 import { ArrowDown, Search, Upload, UploadFilled } from "@element-plus/icons-vue";
 import ChartCard from "@/components/ChartCard.vue";
+import AdminHero from "@/components/admin/AdminHero.vue";
+import AdminStat from "@/components/admin/AdminStat.vue";
 import { useI18n } from "vue-i18n";
 import {
   knowledgeApi,
-  listSchools,
   type CategoryCount,
   type KnowledgeChunk,
   type KnowledgeDocument,
@@ -499,7 +502,6 @@ const chunkLoading = ref(false);
 const chunkDoc = ref<KnowledgeDocument | null>(null);
 const chunks = ref<KnowledgeChunk[]>([]);
 
-let schoolId = "";
 let pollTimer: ReturnType<typeof setTimeout> | null = null;
 let searchTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -648,8 +650,7 @@ const submitUpload = async (): Promise<void> => {
       document_no: uploadForm.value.document_no.trim() || undefined,
       version_label: uploadForm.value.version_label.trim() || undefined,
       effective_from: uploadRange.value?.[0],
-      effective_to: uploadRange.value?.[1],
-      school_id: schoolId
+      effective_to: uploadRange.value?.[1]
     });
     ElMessage.success(t("views.admin.knowledgeManage.upload.success"));
     uploadVisible.value = false;
@@ -795,8 +796,7 @@ watch(keyword, () => {
 });
 
 onMounted(async () => {
-  const [schools] = await Promise.all([listSchools().catch(() => ({ items: [] })), loadStats()]);
-  schoolId = schools.items[0]?.id ?? "";
+  await loadStats();
   await loadDocs();
 });
 
@@ -807,67 +807,42 @@ onBeforeUnmount(() => {
 </script>
 
 <style lang="scss" scoped>
-.knowledge-page { color: var(--el-text-color-primary); }
+/* 分类 chips：横向滚动，多分类时不撑高工具行 */
+.hero-cats {
+  min-width: 0;
+  overflow: hidden;
 
-.board-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 16px;
-}
-.board-head h1 { margin: 0; font-size: 22px; font-weight: 600; letter-spacing: -0.02em; }
-.board-sub { margin: 6px 0 0; font-size: 13px; color: var(--el-text-color-secondary); }
-.stat-inline { font-size: 13px; color: var(--el-text-color-secondary); }
-.stat-inline b { color: var(--el-color-primary); font-weight: 600; }
+  .admin-tabs {
+    max-width: 100%;
+    overflow-x: auto;
+    padding-bottom: 3px;
 
-/* 筛选区 */
-.filter-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 16px;
-  flex-wrap: wrap;
+    &::-webkit-scrollbar { height: 3px; }
+    &::-webkit-scrollbar-thumb { border-radius: 2px; background: var(--el-border-color); }
+  }
 }
-.cat-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
-.cat-tab {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 30px;
-  padding: 0 12px;
-  border: 1px solid color-mix(in srgb, var(--el-border-color) 80%, transparent);
-  border-radius: 16px;
-  background: color-mix(in srgb, var(--el-bg-color) 88%, transparent);
-  color: var(--el-text-color-regular);
-  font: inherit;
-  font-size: 13px;
-  cursor: pointer;
-  transition: all 0.18s ease;
-}
-.cat-tab:hover { color: var(--el-color-primary); border-color: color-mix(in srgb, var(--el-color-primary) 40%, transparent); }
-.cat-tab.active {
-  background: color-mix(in srgb, var(--el-color-primary) 16%, var(--el-bg-color));
-  color: var(--el-color-primary);
-  border-color: color-mix(in srgb, var(--el-color-primary) 40%, transparent);
-  font-weight: 600;
-}
-.cat-count { font-size: 12px; opacity: 0.7; }
 
-/* 主体 grid */
+/* 主体 grid：撑满页头之外的高度 */
 .main-grid {
+  flex: 1;
+  min-height: 0;
   display: grid;
   grid-template-columns: 3fr 1fr;
-  gap: 16px;
+  gap: 12px;
 }
 
 .table-card {
-  padding: 12px 14px 8px;
-  background: color-mix(in srgb, var(--el-bg-color) 88%, transparent);
-  border: 1px solid color-mix(in srgb, var(--el-border-color) 80%, transparent);
-  border-radius: 16px;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 14px 14px 10px;
+  background: color-mix(in srgb, var(--el-bg-color) 76%, transparent);
+  border: 1px solid color-mix(in srgb, var(--el-border-color) 45%, transparent);
+  border-radius: 20px;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.03), 0 18px 40px -28px rgba(16, 24, 40, 0.22);
+  backdrop-filter: saturate(180%) blur(18px);
 }
+.doc-table { flex: 1; min-height: 0; }
 
 .doc-cell { display: flex; flex-direction: column; gap: 2px; }
 .doc-title { font-size: 13px; font-weight: 500; }
@@ -886,12 +861,14 @@ onBeforeUnmount(() => {
 .pager { display: flex; justify-content: flex-end; padding: 8px 0 4px; }
 
 /* 右侧边栏 */
-.side-cards { display: flex; flex-direction: column; gap: 16px; }
+.side-cards { display: flex; flex-direction: column; gap: 12px; min-height: 0; overflow-y: auto; }
 .side-card {
   padding: 16px 18px;
-  background: color-mix(in srgb, var(--el-bg-color) 88%, transparent);
-  border: 1px solid color-mix(in srgb, var(--el-border-color) 80%, transparent);
-  border-radius: 16px;
+  background: color-mix(in srgb, var(--el-bg-color) 76%, transparent);
+  border: 1px solid color-mix(in srgb, var(--el-border-color) 45%, transparent);
+  border-radius: 20px;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.03), 0 18px 40px -28px rgba(16, 24, 40, 0.22);
+  backdrop-filter: saturate(180%) blur(18px);
 }
 .card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
 .card-head h2 { margin: 0; font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
@@ -935,7 +912,7 @@ onBeforeUnmount(() => {
 
 /* 响应式 */
 @media (max-width: 1080px) {
-  .main-grid { grid-template-columns: 1fr; }
-  .filter-bar { flex-direction: column; align-items: stretch; }
+  .main-grid { grid-template-columns: 1fr; flex: none; }
+  .doc-table { min-height: 420px; }
 }
 </style>

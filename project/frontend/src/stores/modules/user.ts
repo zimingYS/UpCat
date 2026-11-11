@@ -9,6 +9,8 @@ interface UserState {
   roles: string[];
   displayName: string;
   userId: string;
+  /** 头像相对路径（内置头像库或上传头像）；空串 = 未设置，展示首字母占位 */
+  avatarUrl: string;
 }
 
 const userStore = defineStore("user", {
@@ -22,7 +24,8 @@ const userStore = defineStore("user", {
       loginName: "",
       roles: [],
       displayName: "",
-      userId: ""
+      userId: "",
+      avatarUrl: ""
     };
   },
   actions: {
@@ -41,6 +44,9 @@ const userStore = defineStore("user", {
     setUserId(userId: string) {
       this.userId = userId;
     },
+    setAvatarUrl(avatarUrl: string) {
+      this.avatarUrl = avatarUrl || "";
+    },
     /** 退出登录：清空用户态 */
     resetUser() {
       this.token = "";
@@ -48,6 +54,7 @@ const userStore = defineStore("user", {
       this.roles = [];
       this.displayName = "";
       this.userId = "";
+      this.avatarUrl = "";
     }
   },
   getters: {

@@ -48,6 +48,10 @@ pub struct JobRecord {
     pub publisher_name: Option<String>,
     /// 关联标签（按 `tags.sort` 排序）。
     pub tags: Vec<TagChip>,
+    /// 详情页浏览计数（学生端打开详情 +1）。
+    pub view_count: i64,
+    /// 有效投递数（不含已撤回）。
+    pub application_count: i64,
 }
 
 impl JobRecord {
@@ -166,6 +170,12 @@ pub struct JobStats {
     pub published: i64,
     pub draft: i64,
     pub closed: i64,
+    /// 已发布但截止日期已过（「已截止」tab）。
+    pub expired: i64,
+    /// 全部职位的有效投递总数（不含已撤回）。
+    pub total_applications: i64,
+    /// 全部职位浏览总数。
+    pub total_views: i64,
 }
 
 /// 单个筛选项及其在**全部已发布职位**中的计数（分面统计）。
@@ -202,6 +212,9 @@ pub trait JobRepo: Send + Sync {
 
     /// 单条职位（含标签），不存在返回 `None`。
     async fn find_job(&self, id: Uuid) -> RepoResult<Option<JobRecord>>;
+
+    /// 浏览计数 +1；`published_only = true` 时仅已发布职位生效。
+    async fn bump_view_count(&self, id: Uuid, published_only: bool) -> RepoResult<()>;
 
     /// 新建职位（含标签绑定，事务内完成）。
     async fn create_job(

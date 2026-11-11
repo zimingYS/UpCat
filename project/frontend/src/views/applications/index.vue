@@ -1,20 +1,37 @@
 <template>
-  <div class="app-page">
-    <header class="board-head">
-      <div>
-        <h1>{{ $t("views.portal.applications.title") }}</h1>
-        <p class="board-sub">{{ $t("views.portal.applications.subtitle") }}</p>
-      </div>
-    </header>
+  <div class="admin-shell is-flow">
+    <AdminHero :title="$t('views.portal.applications.title')" :subtitle="$t('views.portal.applications.subtitle')">
+      <template #stats>
+        <AdminStat :value="apps.length" :label="$t('views.portal.applications.tab.all')" />
+        <AdminStat :value="countOf('submitted')" :label="$t('views.portal.applications.st.submitted')" tone="muted" />
+        <AdminStat :value="countOf('interview')" :label="$t('views.portal.applications.st.interview')" tone="primary" />
+        <AdminStat :value="countOf('rejected')" :label="$t('views.portal.applications.st.rejected')" tone="danger" />
+      </template>
+
+      <template #toolbar>
+        <div class="admin-hero__toolbar-left">
+          <div class="admin-tabs">
+            <button
+              v-for="tab in tabs"
+              :key="tab.key"
+              type="button"
+              class="admin-tab"
+              :class="{ 'is-active': activeTab === tab.key }"
+              @click="activeTab = tab.key"
+            >
+              {{ tab.label }}<span class="tab-count">{{ tab.count }}</span>
+            </button>
+          </div>
+        </div>
+        <div class="admin-hero__toolbar-right">
+          <span class="hero-count">共 {{ filteredApps.length }} 条</span>
+        </div>
+      </template>
+    </AdminHero>
 
     <div class="app-layout">
-      <!-- 主区：状态 tabs + 投递列表 -->
+      <!-- 主区：投递列表 -->
       <section class="app-main">
-        <div class="app-tabs">
-          <button v-for="tab in tabs" :key="tab.key" type="button" class="app-tab" :class="{ active: activeTab === tab.key }" @click="activeTab = tab.key">
-            {{ tab.label }} <span class="app-count">{{ tab.count }}</span>
-          </button>
-        </div>
         <div class="app-list">
           <article v-for="a in filteredApps" :key="a.id" class="app-card">
             <div class="app-card-head">
@@ -61,6 +78,8 @@ import { ref, computed } from "vue";
 import { useI18n } from "vue-i18n";
 import * as echarts from "echarts";
 import ChartCard from "@/components/ChartCard.vue";
+import AdminHero from "@/components/admin/AdminHero.vue";
+import AdminStat from "@/components/admin/AdminStat.vue";
 
 const { t } = useI18n();
 
@@ -90,6 +109,7 @@ const tabs = computed(() => statusKeys.map(k => ({
 })));
 
 const filteredApps = computed(() => activeTab.value === "all" ? apps.value : apps.value.filter(a => a.status === activeTab.value));
+const countOf = (status: string) => apps.value.filter(a => a.status === status).length;
 
 const distOption = computed<echarts.EChartsOption>(() => ({
   tooltip: { trigger: "item" },
@@ -116,23 +136,37 @@ const recentTimeline = ref([
 </script>
 
 <style lang="scss" scoped>
-.app-page { display: flex; flex-direction: column; gap: 14px; }
-.board-head { h1 { font-size: 22px; font-weight: 700; margin: 0; color: var(--el-text-color-primary); } .board-sub { margin: 4px 0 0; font-size: 13px; color: var(--el-text-color-secondary); } }
+.hero-count { font-size: 12px; color: var(--el-text-color-secondary); }
 
-.app-layout { display: grid; grid-template-columns: 1fr 300px; gap: 14px; align-items: start; }
+.app-layout { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 12px; flex: 1; min-height: 0; }
+/* 右栏随滚动吸附，消除长列表旁的大片空白 */
+.app-side { display: flex; flex-direction: column; gap: 12px; align-self: start; position: sticky; top: 0; }
 
-.app-main { display: flex; flex-direction: column; gap: 10px; }
-.app-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
-.app-tab { padding: 4px 12px; border: 0; border-radius: 8px; background: var(--el-bg-color); border: 1px solid var(--el-border-color-light); color: var(--el-text-color-regular); font: inherit; font-size: 13px; cursor: pointer; .app-count { opacity: 0.6; margin-left: 2px; } &.active { background: var(--el-color-primary); color: #fff; border-color: var(--el-color-primary); } }
+.app-main { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 
-.app-list { display: flex; flex-direction: column; gap: 8px; }
-.app-card { padding: 12px 16px; background: var(--el-bg-color); border: 1px solid var(--el-border-color-light); border-radius: 12px; .app-card-head { display: flex; align-items: center; gap: 10px; .app-card-meta { flex: 1; min-width: 0; h3 { margin: 0; font-size: 14px; font-weight: 600; color: var(--el-text-color-primary); } p { margin: 2px 0 0; font-size: 12px; color: var(--el-text-color-secondary); } } } .app-card-foot { display: flex; justify-content: space-between; margin-top: 8px; .app-match { font-size: 13px; font-weight: 600; color: var(--el-color-primary); } .app-update { font-size: 12px; color: var(--el-text-color-secondary); } } }
+.app-list { display: flex; flex-direction: column; gap: 10px; }
+.app-card {
+  padding: 14px 16px;
+  background: color-mix(in srgb, var(--el-bg-color) 76%, transparent);
+  border: 1px solid color-mix(in srgb, var(--el-border-color) 45%, transparent);
+  border-radius: 18px;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.03), 0 18px 40px -28px rgba(16, 24, 40, 0.22);
+  backdrop-filter: saturate(180%) blur(18px);
+  transition: box-shadow 0.2s ease, transform 0.2s ease;
+  &:hover { transform: translateY(-1px); box-shadow: 0 1px 2px rgba(16, 24, 40, 0.05), 0 22px 46px -26px rgba(16, 24, 40, 0.3); } .app-card-head { display: flex; align-items: center; gap: 10px; .app-card-meta { flex: 1; min-width: 0; h3 { margin: 0; font-size: 14px; font-weight: 600; color: var(--el-text-color-primary); } p { margin: 2px 0 0; font-size: 12px; color: var(--el-text-color-secondary); } } } .app-card-foot { display: flex; justify-content: space-between; margin-top: 8px; .app-match { font-size: 13px; font-weight: 600; color: var(--el-color-primary); } .app-update { font-size: 12px; color: var(--el-text-color-secondary); } } }
 
-.app-side { display: flex; flex-direction: column; gap: 14px; }
-.side-section { padding: 14px; background: var(--el-bg-color); border: 1px solid var(--el-border-color-light); border-radius: 12px; header h3 { margin: 0 0 10px; font-size: 15px; font-weight: 600; } }
+.side-section {
+  padding: 16px;
+  background: color-mix(in srgb, var(--el-bg-color) 76%, transparent);
+  border: 1px solid color-mix(in srgb, var(--el-border-color) 45%, transparent);
+  border-radius: 20px;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.03), 0 18px 40px -28px rgba(16, 24, 40, 0.22);
+  backdrop-filter: saturate(180%) blur(18px);
+  header h3 { margin: 0 0 10px; font-size: 14px; font-weight: 600; letter-spacing: -0.01em; }
+}
 
 .tl-list { display: flex; flex-direction: column; gap: 10px; }
 .tl-item { display: flex; align-items: center; gap: 8px; .tl-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--el-color-primary); flex-shrink: 0; } .tl-body { .tl-title { font-size: 13px; color: var(--el-text-color-primary); } .tl-time { font-size: 12px; color: var(--el-text-color-secondary); margin-left: 6px; } } }
 
-@media (max-width: 900px) { .app-layout { grid-template-columns: 1fr; } }
+@media (max-width: 1100px) { .app-layout { grid-template-columns: 1fr; } }
 </style>

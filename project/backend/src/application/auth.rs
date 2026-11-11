@@ -123,6 +123,14 @@ impl AuthService {
             .map_err(map_repo_error)
     }
 
+    /// 设置头像 URL（内置头像库或上传头像的相对路径；None = 恢复默认）。
+    pub async fn set_avatar(&self, user_id: Uuid, url: Option<&str>) -> Result<(), AppError> {
+        self.accounts
+            .update_avatar(user_id, url)
+            .await
+            .map_err(map_repo_error)
+    }
+
     /// 更新学籍档案（PATCH /me 携带学籍字段时）：校验后写入 student_profiles，
     /// 返回更新后的完整学生资料。
     pub async fn update_student_file(
@@ -415,17 +423,13 @@ impl AuthService {
             .await
     }
 
-    /// 授权判定：本人资源或管理员授权范围；否则 403。
+    /// 授权判定：本人资源或管理员；否则 403。
     pub fn authorize_resource_access(
         &self,
         actor: &CurrentUser,
         target_user_id: Uuid,
-        target_school: Option<Uuid>,
-        target_campus: Option<Uuid>,
     ) -> Result<(), AppError> {
-        if actor.can_access_self(target_user_id)
-            || actor.can_manage_scope(target_school, target_campus)
-        {
+        if actor.can_access_self(target_user_id) || actor.can_manage_scope() {
             Ok(())
         } else {
             tracing::warn!(
@@ -452,16 +456,11 @@ impl AuthService {
             .await
             .map_err(map_repo_error)?;
 
-        let school_id = profile.as_ref().and_then(|p| p.school_id);
-        let campus_id = profile.as_ref().and_then(|p| p.campus_id);
-
         Ok((
             CurrentUser {
                 user_id,
                 username: username.to_string(),
                 roles,
-                school_id,
-                campus_id,
             },
             profile,
         ))

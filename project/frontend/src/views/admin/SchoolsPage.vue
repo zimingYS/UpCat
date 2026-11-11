@@ -1,30 +1,44 @@
 <template>
-  <div class="schools-admin-page">
-    <header class="board-head">
-      <div>
-        <h1>院校专业库管理</h1>
-        <p class="board-sub">维护全国院校、专业与历年录取数据，数据实时同步学生端与教师端</p>
-      </div>
-      <el-button type="primary" size="small" @click="openCreate">
-        <el-icon><Plus /></el-icon>新增院校
-      </el-button>
-    </header>
+  <div class="admin-shell">
+    <AdminHero
+      title="院校专业库管理"
+      subtitle="维护全国院校、专业与历年录取数据，数据实时同步学生端与教师端。"
+    >
+      <template #actions>
+        <el-button type="primary" @click="openCreate">
+          <el-icon><Plus /></el-icon>新增院校
+        </el-button>
+      </template>
 
-    <!-- 筛选栏 -->
-    <div class="filter-bar">
-      <div class="flex flex-items-center gap-8px">
-        <el-select v-model="levelFilter" size="small" style="width: 120px" placeholder="全部层次" clearable @change="reload">
-          <el-option label="全部层次" value="" />
-          <el-option v-for="lv in LEVELS" :key="lv.value" :label="lv.label" :value="lv.value" />
-        </el-select>
-        <el-input v-model="searchKey" size="small" style="width: 220px" placeholder="搜索院校名称" :prefix-icon="Search" clearable @input="onSearchInput" />
-      </div>
-      <span class="total-tip">共 {{ total }} 所院校</span>
-    </div>
+      <template #stats>
+        <AdminStat :value="total" label="院校总数" />
+      </template>
+
+      <template #toolbar>
+        <div class="admin-hero__toolbar-left">
+          <el-select v-model="levelFilter" class="admin-field" style="width: 128px" placeholder="全部层次" clearable @change="reload">
+            <el-option label="全部层次" value="" />
+            <el-option v-for="lv in LEVELS" :key="lv.value" :label="lv.label" :value="lv.value" />
+          </el-select>
+          <el-input
+            v-model="searchKey"
+            class="admin-field"
+            style="width: 232px"
+            placeholder="搜索院校名称"
+            :prefix-icon="Search"
+            clearable
+            @input="onSearchInput"
+          />
+        </div>
+        <div class="admin-hero__toolbar-right">
+          <span class="total-tip">共 {{ total }} 所院校</span>
+        </div>
+      </template>
+    </AdminHero>
 
     <!-- 院校表格 -->
-    <article class="table-card">
-      <el-table :data="items" v-loading="loading" stripe style="width: 100%">
+    <article class="admin-surface table-card">
+      <el-table :data="items" v-loading="loading" stripe height="100%" class="inst-table" style="width: 100%">
         <el-table-column label="院校" min-width="200">
           <template #default="{ row }">
             <span class="inst-name">{{ row.name }}</span>
@@ -196,6 +210,8 @@ import {
   type MajorSummary
 } from "@/api/school.ts";
 import { tagApi, type Tag } from "@/api/tag.ts";
+import AdminHero from "@/components/admin/AdminHero.vue";
+import AdminStat from "@/components/admin/AdminStat.vue";
 
 const LEVELS = [
   { value: "985", label: "985" },
@@ -426,22 +442,23 @@ onMounted(() => {
 </script>
 
 <style lang="scss" scoped>
-.schools-admin-page { display: flex; flex-direction: column; gap: 14px; }
+.total-tip { font-size: 12.5px; color: var(--el-text-color-secondary); white-space: nowrap; }
 
-.board-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; h1 { font-size: 22px; font-weight: 700; margin: 0; color: var(--el-text-color-primary); } .board-sub { margin: 4px 0 0; font-size: 13px; color: var(--el-text-color-secondary); } }
-
-.filter-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; background: var(--el-bg-color); border: 1px solid var(--el-border-color-light); border-radius: 12px; flex-wrap: wrap; .total-tip { font-size: 13px; color: var(--el-text-color-secondary); } }
-
-.table-card { background: var(--el-bg-color); border: 1px solid var(--el-border-color-light); border-radius: 12px; padding: 12px; }
+.table-card { padding: 14px; }
+.inst-table { flex: 1; min-height: 0; }
 .inst-name { font-weight: 600; color: var(--el-text-color-primary); }
 .site-link { color: var(--el-color-primary); text-decoration: none; font-size: 13px; &:hover { text-decoration: underline; } }
 .muted { color: var(--el-text-color-placeholder); font-size: 13px; }
 .row-tag { margin-right: 4px; color: #fff; }
 .opt-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
 
-.major-panel { margin-top: 12px; padding: 12px; background: var(--el-bg-color-page); border: 1px solid var(--el-border-color-lighter); border-radius: 10px; }
+.major-panel { margin-top: 12px; padding: 12px; background: color-mix(in srgb, var(--el-fill-color-light) 60%, transparent); border: 1px solid color-mix(in srgb, var(--el-border-color) 40%, transparent); border-radius: 14px; }
 .major-panel-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; b { font-size: 14px; color: var(--el-text-color-primary); } }
 .kw { margin-right: 4px; }
 
-.pager { display: flex; justify-content: center; }
+.pager { flex: 0 0 auto; display: flex; justify-content: flex-end; margin-top: 10px; }
+
+@media (max-width: 1200px) {
+  .table-card :deep(.el-table) { min-height: 420px; }
+}
 </style>

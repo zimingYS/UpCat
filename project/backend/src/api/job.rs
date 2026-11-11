@@ -100,6 +100,10 @@ pub struct JobDto {
     /// 发布人账号名（管理端列表区分「我 / 他人」）。
     pub publisher_name: Option<String>,
     pub tags: Vec<JobTagDto>,
+    /// 详情页浏览计数。
+    pub view_count: i64,
+    /// 有效投递数（不含已撤回）。
+    pub application_count: i64,
 }
 
 #[derive(Serialize)]
@@ -116,6 +120,12 @@ pub struct JobStatsDto {
     pub published: i64,
     pub draft: i64,
     pub closed: i64,
+    /// 已发布但截止日期已过（「已截止」）。
+    pub expired: i64,
+    /// 有效投递总数（不含已撤回）。
+    pub total_applications: i64,
+    /// 浏览总数。
+    pub total_views: i64,
 }
 
 #[derive(Deserialize)]
@@ -229,6 +239,8 @@ fn to_dto(job: JobRecord) -> JobDto {
         created_at: job.created_at,
         publisher_id: job.publisher_id,
         publisher_name: job.publisher_name,
+        view_count: job.view_count,
+        application_count: job.application_count,
         tags: job
             .tags
             .into_iter()
@@ -370,6 +382,12 @@ pub async fn get_job(
         .detail(&context.user, id)
         .await
         .map_err(|e| e.into_api(request_id.clone()))?;
+    // 已发布职位浏览计数 +1（失败不影响详情返回）
+    if job.status == "published"
+        && let Err(err) = state.job.bump_view_count(id, true).await
+    {
+        tracing::warn!(error = ?err, job_id = %id, "bump job view count failed");
+    }
     Ok(Json(ApiResponse::ok(to_dto(job), &request_id, "请求成功")))
 }
 
@@ -413,6 +431,9 @@ pub async fn job_stats(
         published,
         draft,
         closed,
+        expired,
+        total_applications,
+        total_views,
     } = state
         .job
         .stats(&context.user, query.mine.unwrap_or(false))
@@ -424,6 +445,9 @@ pub async fn job_stats(
             published,
             draft,
             closed,
+            expired,
+            total_applications,
+            total_views,
         },
         &request_id,
         "请求成功",

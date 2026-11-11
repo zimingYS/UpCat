@@ -20,6 +20,8 @@ export interface ApiKey {
   /** 最近一次成功查询余额的时间；null = 从未查过 */
   balance_checked_at: string | null;
   remark: string | null;
+  /** 用途标签（对话 / 向量化 / 联网搜索）；空 = 与当前运行配置不匹配，不会被调用 */
+  usages: string[];
   created_at: string;
   updated_at: string;
 }
@@ -47,6 +49,19 @@ export interface BalanceLogListResponse {
   total: number;
   page: number;
   page_size: number;
+}
+
+/** 运行时密钥槽位（对话 / 向量化 / 联网搜索恒定三条，未配置也返回） */
+export interface ApiKeySlot {
+  kind: "llm" | "embedding" | "search";
+  usage: "对话" | "向量化" | "联网搜索";
+  /** 期望的供应商名（填 Key 时建议直接用这个） */
+  provider_hint: string;
+  /** 该链路当前配置的服务地址（联网搜索为 null） */
+  base_url: string | null;
+  has_key: boolean;
+  provider: string | null;
+  masked_key: string | null;
 }
 
 export interface ClearBalanceLogsResponse {
@@ -89,6 +104,8 @@ export interface UpdateApiKeyBody {
 
 export const apiKeyApi = {
   list: () => request<ApiKey[]>({ url: "/admin/api-keys", method: "get" }),
+  /** 三个功能槽位（对话 / 向量化 / 联网搜索恒定返回，未配置也在） */
+  slots: () => request<ApiKeySlot[]>({ url: "/admin/api-keys/slots", method: "get" }),
   create: (body: CreateApiKeyBody) =>
     request<ApiKey>({ url: "/admin/api-keys", method: "post", data: body }),
   update: (id: string, body: UpdateApiKeyBody) =>

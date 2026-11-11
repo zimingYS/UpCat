@@ -14,7 +14,7 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::domain::knowledge::{
-    CategoryCount, ChunkRecord, DocumentFilter, DocumentRecord, DocumentScope, DocumentStats,
+    CategoryCount, ChunkRecord, DocumentFilter, DocumentRecord, DocumentStats,
     JobRecord, JobStage, JobStatus, PendingEmbedding, ProcessingStatus, PublishStatus,
     RetrievalHit,
 };
@@ -43,7 +43,6 @@ fn is_unique_violation(err: &sqlx::Error) -> bool {
 #[derive(sqlx::FromRow)]
 struct DocumentRow {
     id: Uuid,
-    school_id: Uuid,
     title: String,
     category: String,
     source_type: String,
@@ -72,7 +71,6 @@ impl DocumentRow {
     fn into_record(self) -> Option<DocumentRecord> {
         Some(DocumentRecord {
             id: self.id,
-            school_id: self.school_id,
             title: self.title,
             category: self.category,
             source_type: self.source_type,
@@ -114,7 +112,7 @@ struct DocumentWithStatsRow {
 /// `concat!` 拼接字面量既能保证"列清单只写一次"，又不需要 `AssertSqlSafe`。
 macro_rules! document_columns {
     () => {
-        "d.id, d.school_id, d.title, d.category, d.source_type, d.document_no, \
+        "d.id, d.title, d.category, d.source_type, d.document_no, \
          d.issuing_authority, d.version_label, d.original_file_name, d.storage_key, \
          d.file_hash, d.mime_type, d.file_ext, d.size_bytes, d.processing_status, \
          d.publish_status, d.effective_from, d.effective_to, d.uploaded_by, \
@@ -125,15 +123,13 @@ macro_rules! document_columns {
 /// 列表/详情共用的过滤条件（与 `DocumentFilter` 一一对应）。
 macro_rules! document_where {
     () => {
-        "($1::uuid[] IS NULL OR d.school_id = ANY($1)) \
-               AND ($2::uuid IS NULL OR d.school_id = $2) \
-               AND ($3::text IS NULL OR d.category = $3) \
-               AND ($4::text IS NULL OR d.title ILIKE ('%' || $4 || '%') \
-                    OR d.document_no ILIKE ('%' || $4 || '%') \
-                    OR d.issuing_authority ILIKE ('%' || $4 || '%')) \
-               AND ($5::date IS NULL OR ((d.effective_from IS NULL OR d.effective_from <= $5) \
-                    AND (d.effective_to IS NULL OR d.effective_to >= $5))) \
-               AND ($6::text IS NULL OR CASE $6 \
+        "($1::text IS NULL OR d.category = $1) \
+               AND ($2::text IS NULL OR d.title ILIKE ('%' || $2 || '%') \
+                    OR d.document_no ILIKE ('%' || $2 || '%') \
+                    OR d.issuing_authority ILIKE ('%' || $2 || '%')) \
+               AND ($3::date IS NULL OR ((d.effective_from IS NULL OR d.effective_from <= $3) \
+                    AND (d.effective_to IS NULL OR d.effective_to >= $3))) \
+               AND ($4::text IS NULL OR CASE $4 \
                     WHEN 'failed' THEN d.processing_status = 'failed' \
                     WHEN 'processing' THEN d.processing_status = 'processing' \
                     WHEN 'uploaded' THEN d.processing_status = 'uploaded' \
@@ -167,17 +163,18 @@ impl KnowledgeRepo for SqlxKnowledgeRepo {
 
         let inserted = sqlx::query_as::<_, (Uuid,)>(
             "INSERT INTO documents \
-             (school_id, title, category, source_type, document_no, issuing_authority, \
+             (article_id, title, category, source_type, document_no, issuing_authority, \
               version_label, original_file_name, storage_key, file_hash, mime_type, file_ext, \
               size_bytes, processing_status, publish_status, effective_from, effective_to, \
               uploaded_by) \
-             VALUES ($1, $2, $3, 'upload', $4, $5, $6, $7, $8, $9, $10, $11, $12, \
-                     'uploaded', 'pending_review', $13, $14, $15) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, \
+                     $13, 'uploaded', 'pending_review', $14, $15, $16) \
              RETURNING id",
         )
-        .bind(document.school_id)
+        .bind(document.article_id)
         .bind(&document.title)
         .bind(&document.category)
+        .bind(if document.article_id.is_some() { "article" } else { "upload" })
         .bind(document.document_no.as_deref())
         .bind(&document.issuing_authority)
         .bind(document.version_label.as_deref())
@@ -223,9 +220,22 @@ impl KnowledgeRepo for SqlxKnowledgeRepo {
         Ok(row.and_then(DocumentRow::into_record))
     }
 
-    async fn list_by_scope(
+    async fn find_by_article(&self, article_id: Uuid) -> RepoResult<Option<DocumentRecord>> {
+        let pool = pool_or_unavailable(&self.pool)?;
+        let row = sqlx::query_as::<_, DocumentRow>(concat!(
+            "SELECT ",
+            document_columns!(),
+            " FROM documents d WHERE d.article_id = $1 LIMIT 1"
+        ))
+        .bind(article_id)
+        .fetch_optional(pool)
+        .await
+        .map_err(map_db_error)?;
+        Ok(row.and_then(DocumentRow::into_record))
+    }
+
+    async fn list_documents(
         &self,
-        scope: &DocumentScope,
         filter: &DocumentFilter,
         page: Page,
     ) -> RepoResult<PageResult<DocumentWithStats>> {
@@ -250,10 +260,8 @@ impl KnowledgeRepo for SqlxKnowledgeRepo {
              ) s ON TRUE \
              WHERE ",
             document_where!(),
-            " ORDER BY d.created_at DESC LIMIT $7 OFFSET $8"
+            " ORDER BY d.created_at DESC LIMIT $5 OFFSET $6"
         ))
-        .bind(scope.school_ids.as_deref())
-        .bind(filter.school_id)
         .bind(category)
         .bind(keyword)
         .bind(filter.effective_date)
@@ -268,8 +276,6 @@ impl KnowledgeRepo for SqlxKnowledgeRepo {
             "SELECT COUNT(*) FROM documents d WHERE ",
             document_where!()
         ))
-        .bind(scope.school_ids.as_deref())
-        .bind(filter.school_id)
         .bind(category)
         .bind(keyword)
         .bind(filter.effective_date)

@@ -1,6 +1,6 @@
 <template>
   <div class="trace-graph" :class="{ compact: !interactive }">
-    <div ref="container" class="canvas" :style="{ height: `${height}px` }" />
+    <div ref="container" class="canvas" :style="{ height: `${canvasHeight}px` }" />
     <!-- 缩放工具条：拖拽平移 / 滚轮缩放之外提供确定性按钮 -->
     <div v-if="interactive" class="tools">
       <button type="button" title="放大" aria-label="放大" @click="zoomBy(1.25)"><el-icon><Plus /></el-icon></button>
@@ -42,6 +42,8 @@ const props = withDefaults(
 );
 
 const container = ref<HTMLElement | null>(null);
+/** 画布实际高度：执行链换行时自动加高（初始取 props.height） */
+const canvasHeight = ref(props.height);
 
 /** 主管线：真实 LangGraph 节点 */
 const ROUTER = "router";
@@ -184,8 +186,61 @@ const buildData = () => {
   const width = container.value?.clientWidth || 480;
   const height = props.height;
   const routerY = 32;
-  const branchY = Math.round(height * 0.44);
-  const chainY = height - 42;
+
+  // ---- 第三层布局先算：执行链按标签实测宽度自适应，一行放不下自动换行 ----
+  const chain = CHAIN.value;
+  const CHAIN_GAP = 14;
+  const CHAIN_H = 36;
+  const PAD = 18;
+  const ROW_GAP = 26;
+  const avail = Math.max(width - PAD * 2, 220);
+
+  // 中文按全宽、数字/符号按 0.55 宽估算标签像素宽，节点宽度 = 文本 + 内边距
+  const measureW = (text: string): number => {
+    let tw = 0;
+    for (const ch of text) tw += ch.charCodeAt(0) > 255 ? 11 : 6.2;
+    return Math.ceil(tw);
+  };
+  const nodeW = chain.map((id) => Math.min(150, Math.max(86, measureW(chainLabel(id)) + 26)));
+
+  // 贪心分行：当前行装不下就另起一行
+  const rows: number[][] = [];
+  let cur: number[] = [];
+  let curW = 0;
+  chain.forEach((_, i) => {
+    const w = nodeW[i]!;
+    const next = cur.length ? curW + CHAIN_GAP + w : w;
+    if (cur.length && next > avail) {
+      rows.push(cur);
+      cur = [i];
+      curW = w;
+    } else {
+      cur.push(i);
+      curW = next;
+    }
+  });
+  if (cur.length) rows.push(cur);
+
+  const rowCount = rows.length;
+  // 多行时画布加高，每行向下错开；单行保持原视觉
+  const canvasH = height + (rowCount - 1) * (CHAIN_H + ROW_GAP);
+  const branchY = Math.round(canvasH * 0.44);
+  const chainBottom = canvasH - 42;
+  // 行 y 坐标：第 0 行在最上，依次往下
+  const rowY = (r: number): number => chainBottom - (rowCount - 1 - r) * (CHAIN_H + ROW_GAP);
+
+  // 每行内容水平居中，记录每个链节点的中心坐标
+  const posOf = new Map<number, { x: number; y: number }>();
+  rows.forEach((idxs, r) => {
+    const wSum = idxs.reduce((acc, i) => acc + nodeW[i]!, 0) + CHAIN_GAP * (idxs.length - 1);
+    let x = (width - wSum) / 2 + nodeW[idxs[0]!]! / 2;
+    const y = rowY(r);
+    idxs.forEach((i, k) => {
+      posOf.set(i, { x, y });
+      const nextW = k + 1 < idxs.length ? nodeW[idxs[k + 1]!]! : 0;
+      x += nodeW[i]! / 2 + CHAIN_GAP + nextW / 2;
+    });
+  });
 
   const routerStatus = statusOf(ROUTER);
   const nodes: NodeData[] = [];
@@ -222,8 +277,9 @@ const buildData = () => {
     }
   });
 
-  // ---- 第二层：意图分支 ----
+  // ---- 第二层：意图分支（窄卡片时按均分间距收缩宽度） ----
   const branchGap = width / (BRANCHES.length + 1);
+  const branchW = Math.min(92, Math.max(64, branchGap - 16));
   for (const [index, branch] of BRANCHES.entries()) {
     const status = branchStatus(branch.id);
     const active = props.intent === branch.id;
@@ -234,7 +290,7 @@ const buildData = () => {
       style: {
         x: branchGap * (index + 1),
         y: branchY,
-        size: [92, 32],
+        size: [branchW, 32],
         radius: 16,
         fill: fillOf(status),
         stroke: strokeOf(status),
@@ -274,20 +330,19 @@ const buildData = () => {
     });
   }
 
-  // ---- 第三层：真实执行链（工具节点动态插入） ----
-  const chain = CHAIN.value;
-  const chainGap = width / (chain.length + 1);
-  const chainNodeW = Math.min(136, Math.max(84, chainGap - 18));
+  // ---- 第三层：真实执行链（工具节点动态插入，宽度自适应 + 自动换行） ----
   for (const [index, id] of chain.entries()) {
     const status = statusOf(id);
+    const pos = posOf.get(index)!;
+    const w = nodeW[index]!;
     nodes.push({
       id,
       type: "rect",
       data: { label: chainLabel(id), status },
       style: {
-        x: chainGap * (index + 1),
-        y: chainY,
-        size: [chainNodeW, 36],
+        x: pos.x,
+        y: pos.y,
+        size: [w, CHAIN_H],
         radius: 11,
         fill: fillOf(status),
         stroke: strokeOf(status),
@@ -302,6 +357,7 @@ const buildData = () => {
         shadowBlur: status === "pending" ? 0 : 12,
         labelText: chainLabel(id),
         labelPlacement: "center",
+        labelMaxWidth: w - 12,
         labelFill: status === "pending" ? p.textMuted : p.textPrimary,
         labelFontSize: 11,
         labelFontWeight: status === "pending" ? 500 : 600,
@@ -354,7 +410,7 @@ const buildData = () => {
     });
   }
 
-  return { nodes, edges };
+  return { nodes, edges, height: canvasH };
 };
 
 /** 十六进制主题色 → 半透明 rgba（G6 shadowColor 不接受 color-mix） */
@@ -370,13 +426,20 @@ function colorMix(hex: string, alpha: number): string {
 
 const draw = async () => {
   if (!graph) return;
-  graph.setData(buildData());
+  const data = buildData();
+  // 换行导致画布加高时同步 resize，避免节点被裁掉
+  if (data.height !== canvasHeight.value) {
+    canvasHeight.value = data.height;
+    const width = container.value?.clientWidth || 480;
+    graph.resize(width, data.height);
+  }
+  graph.setData({ nodes: data.nodes, edges: data.edges });
   await graph.draw();
 };
 
 const resize = async () => {
   const width = container.value?.clientWidth || 480;
-  graph?.resize(width, props.height);
+  graph?.resize(width, canvasHeight.value);
   await draw();
 };
 
@@ -394,11 +457,13 @@ onMounted(async () => {
   await nextTick();
   if (!container.value) return;
   const width = container.value.clientWidth || 480;
+  const data = buildData();
+  canvasHeight.value = data.height;
   graph = new Graph({
     container: container.value,
     width,
-    height: props.height,
-    data: buildData(),
+    height: data.height,
+    data: { nodes: data.nodes, edges: data.edges },
     node: { type: "rect" },
     edge: { type: "line" },
     // 可拖拽平移、滚轮缩放、节点可拖动；拖拽节点时屏蔽画布拖拽由 G6 自动处理

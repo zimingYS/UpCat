@@ -52,6 +52,14 @@ impl JobService {
         self.repo.job_facets().await.map_err(map_repo_error)
     }
 
+    /// 详情页浏览计数 +1（只对已发布职位生效）。
+    pub async fn bump_view_count(&self, id: Uuid, published_only: bool) -> Result<(), AppError> {
+        self.repo
+            .bump_view_count(id, published_only)
+            .await
+            .map_err(map_repo_error)
+    }
+
     /// 管理端 / 教师端职位列表：管理员全站；教师可选「全部可见」或「我发布的」。
     ///
     /// 教师选「全部」时用 `visible_to` 收窄为「本人所有状态 + 他人已发布」，
@@ -74,7 +82,8 @@ impl JobService {
         }
         let filter = filter.normalized();
         if let Some(status) = filter.status.as_deref() {
-            if !is_valid_status(status) {
+            // `expired` 是伪状态：已发布但截止日期已过，由 SQL 特判
+            if status != "expired" && !is_valid_status(status) {
                 return Err(AppError::validation("状态取值非法"));
             }
         }
@@ -377,8 +386,6 @@ mod tests {
                     scope_id: None,
                 },
             }],
-            school_id: None,
-            campus_id: None,
         }
     }
 

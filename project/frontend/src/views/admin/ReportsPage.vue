@@ -1,59 +1,53 @@
 <template>
-  <div class="admin-page">
-    <header class="page-head">
-      <div>
-        <h1>AI 分析报告</h1>
-        <p class="page-sub">
-          基于平台聚合数据生成的分析报告；当前为聚合模板引擎，接入大模型后切换为 LLM 生成
-        </p>
-      </div>
-      <div class="flex flex-items-center gap-8px">
-        <el-button :loading="loading" @click="reload">刷新</el-button>
+  <div class="admin-shell">
+    <AdminHero
+      title="AI 分析报告"
+      subtitle="基于平台聚合数据生成的分析报告；当前为聚合模板引擎，接入大模型后切换为 LLM 生成"
+    >
+      <template #actions>
+        <el-button :icon="Refresh" :loading="loading" @click="reload">刷新</el-button>
         <el-button type="primary" :icon="Plus" @click="openGenerate">生成报告</el-button>
-      </div>
-    </header>
+      </template>
 
-    <div class="stat-cards">
-      <div class="stat-card">
-        <span class="stat-num">{{ stats.total }}</span><span class="stat-label">报告总数</span>
-      </div>
-      <div class="stat-card">
-        <span class="stat-num">{{ stats.done }}</span><span class="stat-label">已完成</span>
-      </div>
-      <div class="stat-card">
-        <span class="stat-num">{{ stats.running }}</span><span class="stat-label">生成中</span>
-      </div>
-      <div class="stat-card">
-        <span class="stat-num">{{ stats.failed }}</span><span class="stat-label">失败</span>
-      </div>
-    </div>
+      <template #stats>
+        <AdminStat :value="stats.total" label="报告总数" />
+        <AdminStat :value="stats.done" label="已完成" tone="ok" />
+        <AdminStat :value="stats.running" label="生成中" tone="warn" />
+        <AdminStat :value="stats.failed" label="失败" tone="danger" />
+      </template>
 
-    <div class="filter-bar">
-      <el-input
-        v-model="keyword"
-        placeholder="搜索标题 / 摘要"
-        :prefix-icon="Search"
-        clearable
-        class="filter-search"
-        @input="onSearchInput"
-        @clear="onSearchClear"
-        @keyup.enter="reload"
-      />
-      <el-select v-model="kindFilter" clearable placeholder="报告类型" @change="reload">
-        <el-option label="就业质量" value="employment" />
-        <el-option label="能力画像" value="ability" />
-        <el-option label="市场需求" value="market" />
-      </el-select>
-      <el-select v-model="statusFilter" clearable placeholder="状态" @change="reload">
-        <el-option label="已完成" value="done" />
-        <el-option label="生成中" value="running" />
-        <el-option label="失败" value="failed" />
-      </el-select>
-      <span class="filter-tip">共 {{ total }} 份</span>
-    </div>
+      <template #toolbar>
+        <div class="admin-hero__toolbar-left">
+          <span class="hero-count">共 {{ total }} 份报告</span>
+        </div>
+        <div class="admin-hero__toolbar-right">
+          <el-input
+            v-model="keyword"
+            placeholder="搜索标题 / 摘要"
+            :prefix-icon="Search"
+            clearable
+            class="admin-field"
+            style="width: 232px"
+            @input="onSearchInput"
+            @clear="onSearchClear"
+            @keyup.enter="reload"
+          />
+          <el-select v-model="kindFilter" clearable placeholder="报告类型" class="admin-field" style="width: 128px" @change="reload">
+            <el-option label="就业质量" value="employment" />
+            <el-option label="能力画像" value="ability" />
+            <el-option label="市场需求" value="market" />
+          </el-select>
+          <el-select v-model="statusFilter" clearable placeholder="状态" class="admin-field" style="width: 112px" @change="reload">
+            <el-option label="已完成" value="done" />
+            <el-option label="生成中" value="running" />
+            <el-option label="失败" value="failed" />
+          </el-select>
+        </div>
+      </template>
+    </AdminHero>
 
-    <div class="table-card">
-      <el-table v-loading="loading" :data="reports" stripe>
+    <div class="admin-surface table-card">
+      <el-table v-loading="loading" :data="reports" stripe height="100%" class="report-table">
         <el-table-column label="报告标题" min-width="280">
           <template #default="{ row }">
             <div class="report-title">{{ row.title }}</div>
@@ -187,7 +181,9 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
-import { Plus, Search } from "@element-plus/icons-vue";
+import { Plus, Refresh, Search } from "@element-plus/icons-vue";
+import AdminHero from "@/components/admin/AdminHero.vue";
+import AdminStat from "@/components/admin/AdminStat.vue";
 import { reportApi, type ReportItem, type ReportKind, type ReportScope, type ReportStats } from "@/api/admin/reports.ts";
 import { renderMarkdown } from "@/utils/markdown.ts";
 
@@ -363,16 +359,12 @@ onMounted(async () => {
 </script>
 
 <style lang="scss" scoped>
-.admin-page { display: flex; flex-direction: column; gap: 12px; }
-.page-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; h1 { margin: 0; font-size: 22px; font-weight: 700; color: var(--el-text-color-primary); } .page-sub { margin: 4px 0 0; font-size: 13px; color: var(--el-text-color-secondary); } }
-.stat-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
-.stat-card { padding: 16px; background: var(--el-bg-color); border: 1px solid var(--el-border-color-light); border-radius: 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.03); .stat-num { display: block; font-size: 28px; font-weight: 700; color: var(--el-text-color-primary); } .stat-label { display: block; margin-top: 4px; font-size: 13px; color: var(--el-text-color-secondary); } }
-.filter-bar { display: flex; align-items: center; gap: 12px; padding: 12px 16px; background: var(--el-bg-color); border: 1px solid var(--el-border-color-light); border-radius: 14px; .filter-search { width: 260px; } }
-.filter-tip { margin-left: auto; font-size: 12px; color: var(--el-text-color-secondary); }
-.table-card { padding: 16px; background: var(--el-bg-color); border: 1px solid var(--el-border-color-light); border-radius: 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.03); }
-.report-title { font-size: 14px; font-weight: 600; color: var(--el-text-color-primary); }
+.hero-count { font-size: 12px; color: var(--el-text-color-secondary); }
+.table-card { padding: 14px 14px 10px; }
+.report-table { flex: 1; min-height: 0; }
+.report-title { font-size: 14px; font-weight: 600; letter-spacing: -0.01em; color: var(--el-text-color-primary); }
 .report-summary { margin-top: 2px; font-size: 12px; color: var(--el-text-color-secondary); }
-.pager { display: flex; justify-content: flex-end; margin-top: 12px; }
+.pager { flex: 0 0 auto; display: flex; justify-content: flex-end; margin-top: 8px; }
 .dialog-tip { margin: 0; font-size: 12px; line-height: 1.6; color: var(--el-text-color-secondary); }
 .detail-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; font-size: 12px; color: var(--el-text-color-secondary); }
 .metric-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 14px 0 4px; }

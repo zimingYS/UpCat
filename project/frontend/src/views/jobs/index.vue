@@ -1,28 +1,41 @@
 <template>
-  <div class="jobs-page">
-    <!-- 顶部横幅：认证标题 + 统计 -->
-    <header class="jobs-banner">
-      <div class="banner-left">
-        <h1>{{ $t("views.portal.jobs.certified") }}</h1>
-        <p>{{ $t("views.portal.jobs.certifiedSub") }}</p>
-      </div>
-      <div class="banner-stats">
-        <div class="stat-item">
-          <strong>{{ total }}</strong>
-          <span>{{ $t("views.portal.jobs.statOpen") }}</span>
+  <div class="admin-shell is-flow">
+    <AdminHero :title="$t('views.portal.jobs.certified')" :subtitle="$t('views.portal.jobs.certifiedSub')">
+      <template #stats>
+        <AdminStat :value="total" :label="$t('views.portal.jobs.statOpen')" />
+        <AdminStat :value="cityCount" :label="$t('views.portal.jobs.statCities')" />
+        <AdminStat :value="favCount" :label="$t('views.portal.jobs.statFav')" tone="warn" />
+      </template>
+
+      <template #toolbar>
+        <div class="admin-hero__toolbar-left">
+          <div class="admin-tabs">
+            <button
+              v-for="opt in sortOptions"
+              :key="opt.value"
+              type="button"
+              class="admin-tab"
+              :class="{ 'is-active': sortKey === opt.value }"
+              @click="setSort(opt.value)"
+            >
+              {{ $t(opt.label) }}
+            </button>
+          </div>
         </div>
-        <div class="stat-divider"></div>
-        <div class="stat-item">
-          <strong>{{ cityCount }}</strong>
-          <span>{{ $t("views.portal.jobs.statCities") }}</span>
+        <div class="admin-hero__toolbar-right">
+          <el-input
+            v-model="keyword"
+            class="admin-field"
+            style="width: 240px"
+            :placeholder="$t('views.portal.jobs.search')"
+            :prefix-icon="Search"
+            clearable
+            @input="onKeywordInput"
+          />
+          <span class="toolbar-count">{{ $t("views.portal.jobs.facets.totalTitle", { n: total }) }}</span>
         </div>
-        <div class="stat-divider"></div>
-        <div class="stat-item">
-          <strong>{{ favCount }}</strong>
-          <span>{{ $t("views.portal.jobs.statFav") }}</span>
-        </div>
-      </div>
-    </header>
+      </template>
+    </AdminHero>
 
     <!-- 为你推荐：横向卡片 -->
     <section class="recommend-section">
@@ -89,31 +102,6 @@
       </aside>
 
       <div class="jobs-main">
-        <div class="jobs-toolbar">
-          <el-input
-            v-model="keyword"
-            class="toolbar-search"
-            size="default"
-            :placeholder="$t('views.portal.jobs.search')"
-            :prefix-icon="Search"
-            clearable
-            @input="onKeywordInput"
-          />
-          <nav class="sort-tabs">
-            <button
-              v-for="opt in sortOptions"
-              :key="opt.value"
-              type="button"
-              class="sort-tab"
-              :class="{ active: sortKey === opt.value }"
-              @click="setSort(opt.value)"
-            >
-              {{ $t(opt.label) }}
-            </button>
-          </nav>
-          <span class="toolbar-count">{{ $t("views.portal.jobs.facets.totalTitle", { n: total }) }}</span>
-        </div>
-
         <div class="job-rows" v-loading="loading">
           <article v-for="job in items" :key="job.id" class="job-row" @click="goDetail(job.id)">
             <div class="row-logo-wrap">
@@ -177,6 +165,8 @@ import { Search } from "@element-plus/icons-vue";
 import { useI18n } from "vue-i18n";
 import { jobApi, type Job, type JobFacets } from "@/api/job.ts";
 import { buildSeqMap, getSeqByJobId, companyLogo, calcMatch, matchColor } from "./utils.ts";
+import AdminHero from "@/components/admin/AdminHero.vue";
+import AdminStat from "@/components/admin/AdminStat.vue";
 
 const router = useRouter();
 const { t } = useI18n();
@@ -374,11 +364,7 @@ onMounted(async () => {
 </script>
 
 <style lang="scss" scoped>
-.jobs-page {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
+.toolbar-count { font-size: 12px; color: var(--el-text-color-secondary); white-space: nowrap; }
 
 /* ---------- 顶部横幅 ---------- */
 .jobs-banner {
@@ -441,10 +427,11 @@ onMounted(async () => {
 /* ---------- 为你推荐 ---------- */
 .recommend-section {
   padding: 18px 20px;
-  background: var(--el-bg-color);
-  border: 1px solid var(--el-border-color-light);
-  border-radius: 18px;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.03);
+  background: color-mix(in srgb, var(--el-bg-color) 76%, transparent);
+  border: 1px solid color-mix(in srgb, var(--el-border-color) 45%, transparent);
+  border-radius: 20px;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.03), 0 18px 40px -28px rgba(16, 24, 40, 0.22);
+  backdrop-filter: saturate(180%) blur(18px);
 }
 
 .section-head {
@@ -554,8 +541,8 @@ onMounted(async () => {
 /* ---------- 主体：筛选 + 列表 ---------- */
 .jobs-body {
   display: grid;
-  grid-template-columns: 220px 1fr;
-  gap: 16px;
+  grid-template-columns: 230px minmax(0, 1fr);
+  gap: 12px;
   align-items: start;
 }
 
@@ -563,11 +550,13 @@ onMounted(async () => {
 .jobs-filter {
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 16px;
   padding: 16px 14px;
-  background: var(--el-bg-color);
-  border: 1px solid var(--el-border-color-light);
-  border-radius: 16px;
+  background: color-mix(in srgb, var(--el-bg-color) 76%, transparent);
+  border: 1px solid color-mix(in srgb, var(--el-border-color) 45%, transparent);
+  border-radius: 20px;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.03), 0 18px 40px -28px rgba(16, 24, 40, 0.22);
+  backdrop-filter: saturate(180%) blur(18px);
   position: sticky;
   top: 72px;
   max-height: calc(100vh - 96px);
@@ -673,11 +662,12 @@ onMounted(async () => {
   align-items: flex-start;
   gap: 12px;
   padding: 16px 18px;
-  background: var(--el-bg-color);
-  border: 1px solid var(--el-border-color-light);
-  border-radius: 16px;
+  background: color-mix(in srgb, var(--el-bg-color) 76%, transparent);
+  border: 1px solid color-mix(in srgb, var(--el-border-color) 45%, transparent);
+  border-radius: 18px;
   cursor: pointer;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.03), 0 18px 40px -28px rgba(16, 24, 40, 0.22);
+  backdrop-filter: saturate(180%) blur(18px);
   transition: box-shadow 0.25s ease, transform 0.25s ease;
 
   &:hover {

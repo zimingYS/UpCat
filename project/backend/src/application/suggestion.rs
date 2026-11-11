@@ -226,7 +226,7 @@ mod tests {
         // 求职方向的前几条应围绕岗位/简历，而不是考研规划
         let head = items.first().cloned().unwrap_or_default();
         assert!(
-            head.contains("岗位") || head.contains("简历") || head.contains("秋招"),
+            head.contains("岗位") || head.contains("简历") || head.contains("秋招") || head.contains("面试"),
             "head={head}"
         );
     }

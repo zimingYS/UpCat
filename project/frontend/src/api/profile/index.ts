@@ -14,8 +14,6 @@ export interface UserProfile {
   username: string;
   display_name: string;
   student_no: string | null;
-  school_id: string | null;
-  campus_id: string | null;
   college: string | null;
   major: string | null;
   grade: string | null;
@@ -27,6 +25,10 @@ export interface UserProfile {
   goal_direction: string | null;
   /** 已选技能标签 slug 列表（字典见 tags kind=skill） */
   skill_tags: string[];
+  /** 指导老师显示名（管理端分配，学生只读）；null = 未分配 */
+  advisor_name: string | null;
+  /** 头像相对路径（内置头像库或上传头像），null = 未设置 */
+  avatar_url: string | null;
   email: string | null;
   phone: string | null;
   gender: string | null;

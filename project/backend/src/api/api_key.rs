@@ -18,6 +18,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::api::auth_middleware::AuthContext;
+use crate::config::AppConfig;
 use crate::domain::api_key::{ApiKeyPatch, ApiKeyRecord, BalanceLogRecord, NewApiKey};
 use crate::error::{ApiError, ApiResponse, RequestId};
 use crate::state::AppState;
@@ -34,6 +35,9 @@ pub struct ApiKeyDto {
     /// `None` = 从未查询过（余额不可信，前端显示「未查询」）。
     pub balance_checked_at: Option<DateTime<Utc>>,
     pub remark: Option<String>,
+    /// 用途标签（对话 / 向量化 / 联网搜索），与运行时密钥解析同一套规则；
+    /// 空 = 与当前运行配置都不匹配，不会被调用。
+    pub usages: Vec<&'static str>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -54,6 +58,22 @@ pub struct InternalTokenDto {
     pub active: bool,
     pub last_checked_at: DateTime<Utc>,
     pub ai_service_reachable: bool,
+}
+
+/// 运行时密钥槽位（对话 / 向量化 / 联网搜索恒定三条，未配置也返回）。
+#[derive(Serialize)]
+pub struct KeySlotDto {
+    /// `llm` / `embedding` / `search`
+    pub kind: String,
+    /// 对话 / 向量化 / 联网搜索
+    pub usage: &'static str,
+    /// 期望的供应商名（填 Key 时建议直接用这个）
+    pub provider_hint: String,
+    /// 该链路当前配置的服务地址（联网搜索为 null）
+    pub base_url: Option<String>,
+    pub has_key: bool,
+    pub provider: Option<String>,
+    pub masked_key: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -115,7 +135,9 @@ pub struct UpdateApiKeyBody {
     pub remark: Option<String>,
 }
 
-fn to_dto(record: ApiKeyRecord) -> ApiKeyDto {
+fn to_dto(record: ApiKeyRecord, config: &AppConfig) -> ApiKeyDto {
+    let usages =
+        crate::application::api_key::usage_labels(&record.provider, record.remark.as_deref(), config);
     ApiKeyDto {
         id: record.id,
         provider: record.provider,
@@ -124,6 +146,7 @@ fn to_dto(record: ApiKeyRecord) -> ApiKeyDto {
         balance: record.balance,
         balance_checked_at: record.balance_checked_at,
         remark: record.remark,
+        usages,
         created_at: record.created_at,
         updated_at: record.updated_at,
     }
@@ -155,7 +178,40 @@ pub async fn list_api_keys(
         .await
         .map_err(|e| e.into_api(request_id.clone()))?;
     Ok(Json(ApiResponse::ok(
-        items.into_iter().map(to_dto).collect(),
+        items
+            .into_iter()
+            .map(|record| to_dto(record, &state.config))
+            .collect(),
+        &request_id,
+        "请求成功",
+    )))
+}
+
+fn to_slot_dto(slot: crate::application::api_key::KeySlot) -> KeySlotDto {
+    KeySlotDto {
+        kind: slot.kind.to_string(),
+        usage: slot.usage,
+        provider_hint: slot.provider_hint,
+        base_url: slot.base_url,
+        has_key: slot.has_key,
+        provider: slot.provider,
+        masked_key: slot.masked_key,
+    }
+}
+
+/// `GET /admin/api-keys/slots`：三个功能槽位（恒定返回，未配置的槽位也在）。
+pub async fn list_key_slots(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    context: AuthContext,
+) -> Result<Json<ApiResponse<Vec<KeySlotDto>>>, ApiError> {
+    let slots = state
+        .api_key
+        .slots(&state.config)
+        .await
+        .map_err(|e| e.into_api(request_id.clone()))?;
+    Ok(Json(ApiResponse::ok(
+        slots.into_iter().map(to_slot_dto).collect(),
         &request_id,
         "请求成功",
     )))
@@ -182,7 +238,7 @@ pub async fn create_api_key(
         tracing::warn!(error = %err, "invalidate ai-service key cache failed");
     }
     Ok(Json(ApiResponse::ok(
-        to_dto(record),
+        to_dto(record, &state.config),
         &request_id,
         "API Key 已创建并立即生效",
     )))
@@ -210,7 +266,7 @@ pub async fn update_api_key(
         tracing::warn!(error = %err, "invalidate ai-service key cache failed");
     }
     Ok(Json(ApiResponse::ok(
-        to_dto(record),
+        to_dto(record, &state.config),
         &request_id,
         "API Key 已保存并立即生效",
     )))
@@ -274,7 +330,7 @@ pub async fn refresh_api_key(
     };
     Ok(Json(ApiResponse::ok(
         RefreshBalanceDto {
-            key: to_dto(result.record),
+            key: to_dto(result.record, &state.config),
             warning: result.warning,
         },
         &request_id,

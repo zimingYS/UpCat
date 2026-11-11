@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use crate::application::knowledge::chunk_blocks;
 use crate::domain::knowledge::PROCESSING_DIMENSIONS;
-use crate::domain::knowledge::{ChunkConfig, DetectedFileType, JobRecord, JobStage};
+use crate::domain::knowledge::{ChunkConfig, DetectedFileType, JobRecord, JobStage, PublishStatus};
 use crate::domain::ports::{
     DocumentParser, DocumentStorage, EmbeddingProvider, IngestionJobRepo, KnowledgeRepo, NewChunk,
     ParseError, ProviderError, RepoError, StorageError, SucceededIngestion,
@@ -215,6 +215,21 @@ impl IngestionService {
             })
             .await
             .map_err(repo_failure)?;
+
+        // 文章同步语料：入库成功即自动发布，学生端文章与智能体知识库保持同频可见。
+        // 失败只记日志，不影响任务成功状态（管理员可在知识库页手动发布）。
+        if document.source_type == "article" && document.publish_status == PublishStatus::PendingReview {
+            match self
+                .documents
+                .apply_publish(document.id, document.uploaded_by)
+                .await
+            {
+                Ok(_) => tracing::info!(document_id = %document.id, "文章语料已自动发布"),
+                Err(err) => {
+                    tracing::warn!(document_id = %document.id, error = ?err, "文章语料自动发布失败")
+                }
+            }
+        }
         Ok(())
     }
 

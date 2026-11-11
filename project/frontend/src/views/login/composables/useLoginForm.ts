@@ -99,6 +99,7 @@ export function useLoginForm() {
           userStore.setRoles(res.user.roles || []);
           userStore.setDisplayName(res.user.display_name || "");
           userStore.setUserId(res.user.id);
+          userStore.setAvatarUrl(res.user.avatar_url || "");
 
           // 3、根据角色跳转（admin→管理端，teacher→教师端，student→学生端）
           // 角色分流优先：redirect 仅对 student 生效，避免 teacher/admin 被回弹到学生端。

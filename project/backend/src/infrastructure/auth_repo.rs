@@ -103,36 +103,25 @@ impl AccountRepo for SqlxAccountRepo {
 
         // 新账号默认 student 角色（0011 起 role 存 users.role 单列，user_roles 已删除）。
 
-        // 自动绑定默认学校（取第一条 school 记录）并分配学号 992626XX。
-        let school_id: Option<Uuid> =
-            sqlx::query_scalar("SELECT id FROM schools ORDER BY created_at LIMIT 1")
-                .fetch_optional(&mut *tx)
-                .await
-                .map_err(map_db_error)?;
+        // 注册即建学籍档案（平台仅服务一所学校，无需绑定学校）并分配学号 992626XX。
+        // 查已有 992626 开头学号的最大序号，+1 分配新学号。
+        let next_no: String = sqlx::query_scalar(
+            "SELECT COALESCE(
+                (SELECT '992626' || LPAD((MAX(CAST(SUBSTRING(student_no, 7) AS integer)) + 1)::text, 2, '0')
+                 FROM student_profiles WHERE student_no LIKE '992626%'),
+                '99262601'
+            )",
+        )
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(map_db_error)?;
 
-        if let Some(sid) = school_id {
-            // 查已有 992626 开头学号的最大序号，+1 分配新学号。
-            let next_no: String = sqlx::query_scalar(
-                "SELECT COALESCE(
-                    (SELECT '992626' || LPAD((MAX(CAST(SUBSTRING(student_no, 7) AS integer)) + 1)::text, 2, '0')
-                     FROM student_profiles WHERE student_no LIKE '992626%'),
-                    '99262601'
-                )",
-            )
-            .fetch_one(&mut *tx)
-            .await
-            .map_err(map_db_error)?;
-
-            sqlx::query(
-                "INSERT INTO student_profiles (user_id, student_no, school_id) VALUES ($1, $2, $3)",
-            )
+        sqlx::query("INSERT INTO student_profiles (user_id, student_no) VALUES ($1, $2)")
             .bind(account.id)
             .bind(&next_no)
-            .bind(sid)
             .execute(&mut *tx)
             .await
             .map_err(map_db_error)?;
-        }
 
         tx.commit().await.map_err(map_db_error)?;
         Ok(())
@@ -224,10 +213,11 @@ impl AccountRepo for SqlxAccountRepo {
                 Option<String>,
                 Option<i16>,
                 Option<String>,
+                Option<String>,
                 Option<DateTime<Utc>>,
             ),
         >(
-            "SELECT email, phone, gender, age, bio, created_at FROM users WHERE id = $1"
+            "SELECT email, phone, gender, age, bio, avatar_url, created_at FROM users WHERE id = $1"
         )
         .bind(user_id)
         .fetch_optional(pool)
@@ -235,16 +225,28 @@ impl AccountRepo for SqlxAccountRepo {
         .map_err(map_db_error)?;
         Ok(row
             .map(
-                |(email, phone, gender, age, bio, created_at)| ProfileExtras {
+                |(email, phone, gender, age, bio, avatar_url, created_at)| ProfileExtras {
                     email,
                     phone,
                     gender,
                     age,
                     bio,
+                    avatar_url,
                     created_at,
                 },
             )
             .unwrap_or_default())
+    }
+
+    async fn update_avatar(&self, user_id: Uuid, url: Option<&str>) -> RepoResult<()> {
+        let pool = pool_or_unavailable(&self.pool)?;
+        sqlx::query("UPDATE users SET avatar_url = $2, updated_at = now() WHERE id = $1")
+            .bind(user_id)
+            .bind(url)
+            .execute(pool)
+            .await
+            .map_err(map_db_error)?;
+        Ok(())
     }
 }
 
@@ -356,7 +358,6 @@ impl IdentityRepo for SqlxIdentityRepo {
             _,
             (
                 Option<String>,
-                Option<Uuid>,
                 Option<String>,
                 Option<String>,
                 Option<String>,
@@ -365,12 +366,15 @@ impl IdentityRepo for SqlxIdentityRepo {
                 Option<String>,
                 Option<String>,
                 Vec<String>,
+                Option<String>,
             ),
         >(
-            "SELECT sp.student_no, sp.school_id, sp.college, sp.major, sp.grade, u.display_name, \
-                    sp.class_name, CAST(sp.gpa AS text), sp.goal_direction, COALESCE(sp.skill_tags, '{}') \
+            "SELECT sp.student_no, sp.college, sp.major, sp.grade, u.display_name, \
+                    sp.class_name, CAST(sp.gpa AS text), sp.goal_direction, COALESCE(sp.skill_tags, '{}'), \
+                    COALESCE(NULLIF(ad.display_name, ''), ad.username) \
              FROM users u \
              LEFT JOIN student_profiles sp ON sp.user_id = u.id \
+             LEFT JOIN users ad ON ad.id = u.advisor_id \
              WHERE u.id = $1",
         )
         .bind(user_id)
@@ -378,11 +382,9 @@ impl IdentityRepo for SqlxIdentityRepo {
         .await
         .map_err(map_db_error)?;
         Ok(row.map(
-            |(student_no, school_id, college, major, grade, display_name, class_name, gpa, goal_direction, skill_tags)| Profile {
+            |(student_no, college, major, grade, display_name, class_name, gpa, goal_direction, skill_tags, advisor_name)| Profile {
                 student_no,
                 display_name,
-                school_id,
-                campus_id: None,
                 college,
                 major,
                 grade,
@@ -390,6 +392,7 @@ impl IdentityRepo for SqlxIdentityRepo {
                 gpa,
                 goal_direction,
                 skill_tags,
+                advisor_name,
             },
         ))
     }

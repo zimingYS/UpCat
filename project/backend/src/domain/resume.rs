@@ -19,9 +19,18 @@ pub struct ResumeRecord {
     pub id: Uuid,
     pub student_id: Uuid,
     pub student_name: String,
+    /// 学生头像相对路径，None = 未设置。
+    pub student_avatar_url: Option<String>,
     pub student_no: Option<String>,
     pub major: Option<String>,
     pub grade: Option<String>,
+    // ---- 学生档案补充（管理端/教师端「学生档案」侧栏用）----
+    pub class_name: Option<String>,
+    pub gpa: Option<f64>,
+    pub goal_direction: Option<String>,
+    pub skill_tags: Vec<String>,
+    /// 最近一次霍兰德测评代码（如 `IRC`）；未测评 None。
+    pub holland_code: Option<String>,
     pub title: String,
     /// `draft` / `pending` / `approved` / `needs_revision`
     pub status: String,

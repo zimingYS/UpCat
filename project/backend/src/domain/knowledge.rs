@@ -690,26 +690,10 @@ pub fn is_knowledge_admin(actor: &crate::domain::user::CurrentUser) -> bool {
         .any(|assignment| matches!(assignment.role, Role::Admin))
 }
 
-/// 是否可管理目标学校/校区范围。
-///
-/// 3 角色模型下 `admin` 为全局管理员，可管理所有范围；其余角色不可。
-pub fn can_manage_document_scope(
-    actor: &crate::domain::user::CurrentUser,
-    _school_id: uuid::Uuid,
-    _campus_id: Option<uuid::Uuid>,
-) -> bool {
-    use crate::domain::user::Role;
-    actor
-        .roles
-        .iter()
-        .any(|assignment| matches!(assignment.role, Role::Admin))
-}
-
 /// 文档实体（来自仓储，不含向量）。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DocumentRecord {
     pub id: Uuid,
-    pub school_id: Uuid,
     pub title: String,
     pub category: String,
     pub source_type: String,
@@ -790,17 +774,10 @@ pub struct JobRecord {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct DocumentFilter {
     pub status: Option<DocumentStatus>,
-    pub school_id: Option<Uuid>,
     /// 语料分类 slug；空表示不限。
     pub category: Option<String>,
     pub keyword: Option<String>,
     pub effective_date: Option<NaiveDate>,
-}
-
-/// 授权范围：`None` 表示不按该维度过滤；`Some(vec![])` 表示无任何可见数据。
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct DocumentScope {
-    pub school_ids: Option<Vec<Uuid>>,
 }
 
 /// 检索模式：配置了 Embedding 走向量，否则退化为关键词匹配。

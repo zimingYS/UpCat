@@ -1,21 +1,26 @@
 <template>
-  <div class="cs-page">
-    <header class="board-head">
-      <div>
-        <h1>{{ $t("views.portal.consult.title") }}</h1>
-        <p class="board-sub">{{ $t("views.portal.consult.subtitle") }}</p>
-      </div>
-      <el-button type="primary" :icon="Plus" @click="openCreate">
-        {{ $t("views.portal.consult.newChat") }}
-      </el-button>
-    </header>
+  <div class="admin-shell">
+    <AdminHero :title="$t('views.portal.consult.title')" :subtitle="$t('views.portal.consult.subtitle')">
+      <template #actions>
+        <el-button type="primary" :icon="Plus" @click="openCreate">{{ $t("views.portal.consult.newChat") }}</el-button>
+      </template>
+      <template #stats>
+        <AdminStat :value="sessions.length" label="会话总数" />
+        <AdminStat :value="openCount" label="进行中" tone="primary" />
+      </template>
+      <template #toolbar>
+        <div class="admin-hero__toolbar-left">
+          <span class="hero-count">共 {{ filteredSessions.length }} 位老师</span>
+        </div>
+        <div class="admin-hero__toolbar-right">
+          <el-input v-model="searchKey" class="admin-field" style="width: 240px" :placeholder="$t('views.portal.consult.search')" :prefix-icon="Search" clearable />
+        </div>
+      </template>
+    </AdminHero>
 
     <div class="cs-layout">
       <!-- 左侧：会话列表（真实数据 GET /chat/sessions） -->
       <aside class="cs-list" v-loading="listLoading">
-        <div class="cs-list-search">
-          <el-input v-model="searchKey" size="small" :placeholder="$t('views.portal.consult.search')" :prefix-icon="Search" clearable />
-        </div>
         <div v-if="filteredSessions.length === 0 && !listLoading" class="cs-list-empty">
           {{ $t("views.portal.consult.noSessions") }}
         </div>
@@ -124,6 +129,8 @@ import { computed, nextTick, onMounted, ref, watch } from "vue";
 import { Search, Plus } from "@element-plus/icons-vue";
 import { useI18n } from "vue-i18n";
 import { ElMessage, ElMessageBox } from "element-plus";
+import AdminHero from "@/components/admin/AdminHero.vue";
+import AdminStat from "@/components/admin/AdminStat.vue";
 import { formatChatTime, useConsultChat } from "@/composables/useConsultChat.ts";
 
 const { t } = useI18n();
@@ -153,6 +160,9 @@ const createVisible = ref(false);
 const creating = ref(false);
 const teacherId = ref("");
 const subjectInput = ref("");
+
+const openCount = computed(() => sessions.value.filter((item) => item.status === "open").length);
+
 
 const filteredSessions = computed(() => {
   if (!searchKey.value) return sessions.value;
@@ -222,16 +232,17 @@ onMounted(async () => {
 </script>
 
 <style lang="scss" scoped>
-.cs-page { display: flex; flex-direction: column; gap: 14px; height: 100%; }
-.board-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; h1 { font-size: 22px; font-weight: 700; margin: 0; color: var(--el-text-color-primary); } .board-sub { margin: 4px 0 0; font-size: 13px; color: var(--el-text-color-secondary); } }
-
-.cs-layout { display: grid; grid-template-columns: 280px 1fr; gap: 14px; height: calc(100vh - 160px); min-height: 400px; }
+.hero-count { font-size: 12px; color: var(--el-text-color-secondary); }
+.cs-layout { flex: 1; min-height: 0; display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 12px; }
 
 .cs-list {
-  display: flex; flex-direction: column; gap: 4px; padding: 10px;
-  background: var(--el-bg-color); border: 1px solid var(--el-border-color-light); border-radius: 12px; overflow-y: auto;
+  display: flex; flex-direction: column; gap: 4px; padding: 10px; min-height: 0; overflow-y: auto;
+  background: color-mix(in srgb, var(--el-bg-color) 76%, transparent);
+  border: 1px solid color-mix(in srgb, var(--el-border-color) 45%, transparent);
+  border-radius: 20px;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.03), 0 18px 40px -28px rgba(16, 24, 40, 0.22);
+  backdrop-filter: saturate(180%) blur(18px);
 }
-.cs-list-search { margin-bottom: 6px; }
 .cs-list-empty { padding: 24px 8px; text-align: center; font-size: 12px; line-height: 1.7; color: var(--el-text-color-secondary); }
 .cs-item {
   display: flex; align-items: center; gap: 10px; padding: 10px; border: 1px solid transparent; border-radius: 10px;
@@ -244,7 +255,12 @@ onMounted(async () => {
 }
 
 .cs-chat {
-  display: flex; flex-direction: column; background: var(--el-bg-color); border: 1px solid var(--el-border-color-light); border-radius: 12px; overflow: hidden;
+  display: flex; flex-direction: column; min-height: 0; overflow: hidden;
+  background: color-mix(in srgb, var(--el-bg-color) 76%, transparent);
+  border: 1px solid color-mix(in srgb, var(--el-border-color) 45%, transparent);
+  border-radius: 20px;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.03), 0 18px 40px -28px rgba(16, 24, 40, 0.22);
+  backdrop-filter: saturate(180%) blur(18px);
 }
 .cs-chat-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 16px; border-bottom: 1px solid var(--el-border-color-lighter); h3 { margin: 0; font-size: 15px; font-weight: 600; } p { margin: 2px 0 0; font-size: 12px; color: var(--el-text-color-secondary); } }
 .cs-chat-body { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 12px; }

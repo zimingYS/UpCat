@@ -2,6 +2,10 @@
 //!
 //! 权限：写操作仅管理员或教师（教师只能改自己创建的文章）；读列表允许管理员与教师
 //! （含草稿 / 下架），学生端只展示 `published`（由 `published_only` 参数收窄）。
+//!
+//! 知识库联动：文章发布时正文同步为知识库语料文档（`documents.source_type='article'`），
+//! 已发布文章编辑后自动重入库，下架 / 删除时语料同步移除。同步失败只记日志，
+//! 不阻断文章主流程（知识库页可手动补）。
 
 use std::sync::Arc;
 
@@ -11,17 +15,33 @@ use crate::domain::article::{
     ARTICLE_STATUSES, ArticleFilter, ArticleInput, ArticleRecord, ArticleRepo, ArticleStats,
     MIN_CONTENT_CHARS,
 };
-use crate::domain::ports::RepoError;
+use crate::domain::knowledge::DocumentRecord;
+use crate::domain::ports::{
+    DocumentHasher, DocumentStorage, KnowledgeRepo, NewDocument, RepoError,
+};
 use crate::domain::user::CurrentUser;
 use crate::error::AppError;
 
 pub struct ArticleService {
     repo: Arc<dyn ArticleRepo>,
+    documents: Arc<dyn KnowledgeRepo>,
+    storage: Arc<dyn DocumentStorage>,
+    hasher: Arc<dyn DocumentHasher>,
 }
 
 impl ArticleService {
-    pub fn new(repo: Arc<dyn ArticleRepo>) -> Self {
-        Self { repo }
+    pub fn new(
+        repo: Arc<dyn ArticleRepo>,
+        documents: Arc<dyn KnowledgeRepo>,
+        storage: Arc<dyn DocumentStorage>,
+        hasher: Arc<dyn DocumentHasher>,
+    ) -> Self {
+        Self {
+            repo,
+            documents,
+            storage,
+            hasher,
+        }
     }
 
     /// 文章列表。管理员可见全部状态；其他角色强制只看已发布。
@@ -65,10 +85,23 @@ impl ArticleService {
         } else {
             "draft"
         };
-        self.repo
-            .create(actor.user_id, &actor.username, &input, status)
+        let id = self
+            .repo
+            // 署名留空：列表/详情 SQL 按 笔名 > 账号显示名 > 账号名 回退，
+            // 教师发文时自然展示真实姓名（users.display_name），满足「发布连接到具体老师」。
+            .create(actor.user_id, "", &input, status)
             .await
-            .map_err(map_repo_error)
+            .map_err(map_repo_error)?;
+        if publish {
+            let record = self
+                .repo
+                .find(id)
+                .await
+                .map_err(map_repo_error)?
+                .ok_or_else(|| AppError::not_found("文章不存在"))?;
+            self.kb_sync_publish(&record, actor).await;
+        }
+        Ok(id)
     }
 
     /// 更新文章（不改变状态；发布走 `change_status`）。教师只能改自己创建的。
@@ -91,7 +124,14 @@ impl ArticleService {
         if record.status == "published" {
             ensure_publishable(&input)?;
         }
-        self.repo.update(id, &input).await.map_err(map_repo_error)
+        self.repo.update(id, &input).await.map_err(map_repo_error)?;
+        // 已发布文章内容变化 → 同步刷新知识库语料（归档 + 重入库，入库完成自动重新发布）
+        if record.status == "published" {
+            if let Some(updated) = self.repo.find(id).await.map_err(map_repo_error)? {
+                self.kb_sync_publish(&updated, actor).await;
+            }
+        }
+        Ok(())
     }
 
     /// 状态流转：`published` / `offline` / `draft`。教师只能改自己创建的。
@@ -127,7 +167,13 @@ impl ArticleService {
         self.repo
             .change_status(id, status)
             .await
-            .map_err(map_repo_error)
+            .map_err(map_repo_error)?;
+        // 发布 → 建语料；下架 / 退回草稿 → 移除语料（资讯中心与知识库同频）
+        match status {
+            "published" => self.kb_sync_publish(&record, actor).await,
+            _ => self.kb_sync_remove(id).await,
+        }
+        Ok(())
     }
 
     pub async fn delete(&self, actor: &CurrentUser, id: Uuid) -> Result<(), AppError> {
@@ -139,12 +185,141 @@ impl ArticleService {
             .map_err(map_repo_error)?
             .ok_or_else(|| AppError::not_found("文章不存在"))?;
         require_owner_or_admin(actor, record.author_id)?;
-        self.repo.delete(id).await.map_err(map_repo_error)
+        // 先删语料文档（document_chunks 对 documents 为 RESTRICT，必须先清片段链），
+        // 再删文章本体；语料行带 ON DELETE CASCADE，正常已随上一步移除。
+        self.kb_sync_remove_inner(id)
+            .await
+            .map_err(map_repo_error)?;
+        self.repo.delete(id).await.map_err(map_repo_error)?;
+        // 存储文件顺手清理（best-effort）
+        let key = format!("articles/{}.md", id);
+        let _ = self.storage.delete(&key).await;
+        Ok(())
+    }
+
+    /// 阅读计数：学生端打开已发布文章详情时 +1，返回累计阅读量。
+    pub async fn record_view(&self, id: Uuid) -> Result<i64, AppError> {
+        let record = self
+            .repo
+            .find(id)
+            .await
+            .map_err(map_repo_error)?
+            .ok_or_else(|| AppError::not_found("文章不存在"))?;
+        if record.status != "published" {
+            return Err(AppError::not_found("文章不存在"));
+        }
+        self.repo.increment_views(id).await.map_err(map_repo_error)
     }
 
     pub async fn stats(&self, actor: &CurrentUser) -> Result<ArticleStats, AppError> {
         require_admin_or_teacher(actor)?;
         self.repo.stats().await.map_err(map_repo_error)
+    }
+
+    // ---- 知识库联动（尽力而为：失败只记日志，不阻断文章主流程） ----
+
+    /// 文章正文的 Markdown 字节（语料切分输入）。
+    fn corpus_bytes(record: &ArticleRecord) -> Vec<u8> {
+        let md = if record.summary.is_empty() {
+            format!("# {}\n\n{}", record.title, record.content)
+        } else {
+            format!(
+                "# {}\n\n> {}\n\n{}",
+                record.title, record.summary, record.content
+            )
+        };
+        md.into_bytes()
+    }
+
+    /// 发布 / 更新已发布文章时同步语料：无则新建（入库任务完成自动发布），
+    /// 有则覆盖文件并归档 + 重入库。
+    async fn kb_sync_publish(&self, record: &ArticleRecord, actor: &CurrentUser) {
+        let bytes = Self::corpus_bytes(record);
+        let result = match self.documents.find_by_article(record.id).await {
+            Ok(Some(doc)) => self.kb_refresh_existing(&doc, record, &bytes).await,
+            Ok(None) => self.kb_create_corpus(record, actor, &bytes).await,
+            Err(err) => Err(err),
+        };
+        if let Err(err) = result {
+            tracing::warn!(
+                article_id = %record.id,
+                error = ?err,
+                "文章语料同步失败（可在知识库页手动重入库）"
+            );
+        }
+    }
+
+    /// 新建语料文档 + 入库任务（任务成功后由 ingestion 自动发布）。
+    async fn kb_create_corpus(
+        &self,
+        record: &ArticleRecord,
+        actor: &CurrentUser,
+        bytes: &[u8],
+    ) -> Result<(), RepoError> {
+        let storage_key = format!("articles/{}.md", record.id);
+        self.storage.put(&storage_key, bytes).await.map_err(kb_storage_error)?;
+
+        let command = NewDocument {
+            article_id: Some(record.id),
+            title: record.title.clone(),
+            category: record
+                .category
+                .clone()
+                .unwrap_or_else(|| "general".to_string()),
+            document_no: None,
+            issuing_authority: format!("就业指导教师 · {}", record.author_name),
+            version_label: None,
+            original_file_name: format!("{}.md", record.id),
+            storage_key,
+            file_hash: self.hasher.sha256_hex(bytes),
+            mime_type: "text/markdown".to_string(),
+            file_ext: "md".to_string(),
+            size_bytes: bytes.len() as i64,
+            effective_from: None,
+            effective_to: None,
+            uploaded_by: actor.user_id,
+        };
+        self.documents.create_with_job(&command, 3).await.map(|_| ())
+    }
+
+    /// 已有语料：覆盖文件 + 归档 + 重入库（入库成功后自动重新发布）。
+    async fn kb_refresh_existing(
+        &self,
+        doc: &DocumentRecord,
+        record: &ArticleRecord,
+        bytes: &[u8],
+    ) -> Result<(), RepoError> {
+        self.storage
+            .put(&doc.storage_key, bytes)
+            .await
+            .map_err(kb_storage_error)?;
+
+        // 已发布语料须先归档才能重入库；首次还在待审核则直接重排任务
+        if doc.publish_status.as_str() == "published" {
+            self.documents.apply_archive(doc.id, record.author_id).await?;
+        }
+        match self.documents.create_reprocess_job(doc.id, 3).await {
+            Ok(_) => Ok(()),
+            // 上一次入库还在进行中：文件已覆盖，运行中的任务完成后内容即最新
+            Err(RepoError::Conflict) => Ok(()),
+            Err(err) => Err(err),
+        }
+    }
+
+    /// 下架 / 退回草稿：移除语料文档（片段随删），存储文件顺手清理。
+    async fn kb_sync_remove(&self, article_id: Uuid) {
+        if let Err(err) = self.kb_sync_remove_inner(article_id).await {
+            tracing::warn!(article_id = %article_id, error = ?err, "文章语料移除失败");
+        }
+    }
+
+    async fn kb_sync_remove_inner(&self, article_id: Uuid) -> Result<(), RepoError> {
+        if let Some(doc) = self.documents.find_by_article(article_id).await? {
+            let key = doc.storage_key.clone();
+            self.documents.delete_document(doc.id).await?;
+            let _ = self.storage.delete(&key).await;
+        }
+        Ok(())
     }
 }
 
@@ -228,6 +403,11 @@ fn map_repo_error(err: RepoError) -> AppError {
             AppError::internal("服务内部错误")
         }
     }
+}
+
+/// 知识库存储写入失败 → 仓储错误（kb_sync_* 内部统一转日志）。
+fn kb_storage_error(_err: crate::domain::ports::StorageError) -> RepoError {
+    RepoError::Database("knowledge storage unavailable".to_string())
 }
 
 #[cfg(test)]

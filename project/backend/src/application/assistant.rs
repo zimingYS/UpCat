@@ -129,7 +129,7 @@ impl AssistantService {
     ) -> Result<PreparedTurn, AppError> {
         let content = validate_content(content)?;
 
-        let session = match session_id {
+        let mut session = match session_id {
             Some(id) => self.owned_session(actor, id).await?,
             None => self
                 .repo
@@ -137,6 +137,17 @@ impl AssistantService {
                 .await
                 .map_err(map_repo_error)?,
         };
+
+        // 前端会先建一个空的「新对话」再带着 session_id 发首条消息，
+        // 因此这里补一次自动命名：只要该会话还没有任何消息，就用首条用户消息做标题。
+        let auto_title = if session.message_count <= 0 {
+            Some(normalize_title(content))
+        } else {
+            None
+        };
+        if let Some(title) = &auto_title {
+            session.title = title.clone();
+        }
 
         self.repo
             .append_message(&NewChatMessage {
@@ -151,7 +162,7 @@ impl AssistantService {
             .await
             .map_err(map_repo_error)?;
         self.repo
-            .touch_session(session.id, None, 1)
+            .touch_session(session.id, auto_title.as_deref(), 1)
             .await
             .map_err(map_repo_error)?;
 

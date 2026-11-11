@@ -27,24 +27,28 @@ impl SqlxJobRepo {
     }
 }
 
-type JobRow = (
-    Uuid,
-    String,
-    String,
-    Option<String>,
-    Option<String>,
-    Option<i32>,
-    Option<i32>,
-    Option<String>,
-    Vec<String>,
-    String,
-    String,
-    Option<DateTime<Utc>>,
-    Option<NaiveDate>,
-    DateTime<Utc>,
-    Uuid,
-    Option<String>,
-);
+/// 列表行（含浏览与投递计数；超过 16 列，元组 FromRow 不支持，改用结构体）。
+#[derive(sqlx::FromRow)]
+pub struct JobRow {
+    pub id: Uuid,
+    pub title: String,
+    pub company: String,
+    pub employment_type: Option<String>,
+    pub location: Option<String>,
+    pub salary_min: Option<i32>,
+    pub salary_max: Option<i32>,
+    pub degree_required: Option<String>,
+    pub skills: Vec<String>,
+    pub description: String,
+    pub status: String,
+    pub published_at: Option<DateTime<Utc>>,
+    pub deadline: Option<NaiveDate>,
+    pub created_at: DateTime<Utc>,
+    pub publisher_id: Uuid,
+    pub publisher_name: Option<String>,
+    pub view_count: i64,
+    pub application_count: i64,
+}
 
 fn pool_or_unavailable(pool: &Option<PgPool>) -> RepoResult<&PgPool> {
     pool.as_ref().ok_or(RepoError::Unavailable)
@@ -58,7 +62,7 @@ fn map_db_error(err: sqlx::Error) -> RepoError {
 }
 
 fn to_record(row: JobRow) -> JobRecord {
-    let (
+    let JobRow {
         id,
         title,
         company,
@@ -75,7 +79,9 @@ fn to_record(row: JobRow) -> JobRecord {
         created_at,
         publisher_id,
         publisher_name,
-    ) = row;
+        view_count,
+        application_count,
+    } = row;
     JobRecord {
         id,
         title,
@@ -94,6 +100,8 @@ fn to_record(row: JobRow) -> JobRecord {
         publisher_id,
         publisher_name,
         tags: Vec::new(),
+        view_count,
+        application_count,
     }
 }
 
@@ -134,7 +142,7 @@ impl JobRepo for SqlxJobRepo {
                AND ($2::text IS NULL OR EXISTS ( \
                     SELECT 1 FROM job_tags jt JOIN tags t ON t.id = jt.tag_id \
                     WHERE jt.job_id = j.id AND t.kind = 'job_category' AND t.slug = $2)) \
-               AND ($3::text IS NULL OR j.status = $3) \
+               AND ($3::text IS NULL OR (($3 = 'expired') AND j.status = 'published' AND j.deadline < CURRENT_DATE) OR (($3 <> 'expired') AND j.status = $3)) \
                AND ($4::uuid IS NULL OR j.publisher_id = $4) \
                AND ($5::uuid IS NULL OR j.publisher_id = $5 OR j.status = $6) \
                AND ($7::text IS NULL OR j.location = $7) \
@@ -166,13 +174,19 @@ impl JobRepo for SqlxJobRepo {
         let rows = sqlx::query_as::<_, JobRow>(
             "SELECT j.id, j.title, j.company, j.employment_type, j.location, j.salary_min, \
                     j.salary_max, j.degree_required, j.skills, j.description, j.status, \
-                    j.published_at, j.deadline, j.created_at, j.publisher_id, u.username \
-             FROM jobs j LEFT JOIN users u ON u.id = j.publisher_id \
+                    j.published_at, j.deadline, j.created_at, j.publisher_id, u.username AS publisher_name, \
+                    j.view_count, COALESCE(ac.cnt, 0) AS application_count \
+             FROM jobs j \
+             LEFT JOIN users u ON u.id = j.publisher_id \
+             LEFT JOIN ( \
+                 SELECT job_id, COUNT(*)::bigint AS cnt FROM applications \
+                 WHERE status <> 'withdrawn' GROUP BY job_id \
+             ) ac ON ac.job_id = j.id \
              WHERE ($1::text IS NULL OR j.title ILIKE '%' || $1 || '%' OR j.company ILIKE '%' || $1 || '%') \
                AND ($2::text IS NULL OR EXISTS ( \
                     SELECT 1 FROM job_tags jt JOIN tags t ON t.id = jt.tag_id \
                     WHERE jt.job_id = j.id AND t.kind = 'job_category' AND t.slug = $2)) \
-               AND ($3::text IS NULL OR j.status = $3) \
+               AND ($3::text IS NULL OR (($3 = 'expired') AND j.status = 'published' AND j.deadline < CURRENT_DATE) OR (($3 <> 'expired') AND j.status = $3)) \
                AND ($7::uuid IS NULL OR j.publisher_id = $7) \
                AND ($8::uuid IS NULL OR j.publisher_id = $8 OR j.status = 'published') \
                AND ($9::text IS NULL OR j.location = $9) \
@@ -239,8 +253,15 @@ impl JobRepo for SqlxJobRepo {
         let row = sqlx::query_as::<_, JobRow>(
             "SELECT j.id, j.title, j.company, j.employment_type, j.location, j.salary_min, \
                     j.salary_max, j.degree_required, j.skills, j.description, j.status, \
-                    j.published_at, j.deadline, j.created_at, j.publisher_id, u.username \
-             FROM jobs j LEFT JOIN users u ON u.id = j.publisher_id WHERE j.id = $1",
+                    j.published_at, j.deadline, j.created_at, j.publisher_id, u.username AS publisher_name, \
+                    j.view_count, COALESCE(ac.cnt, 0) AS application_count \
+             FROM jobs j \
+             LEFT JOIN users u ON u.id = j.publisher_id \
+             LEFT JOIN ( \
+                 SELECT job_id, COUNT(*)::bigint AS cnt FROM applications \
+                 WHERE status <> 'withdrawn' GROUP BY job_id \
+             ) ac ON ac.job_id = j.id \
+             WHERE j.id = $1",
         )
         .bind(id)
         .fetch_optional(pool)
@@ -387,17 +408,46 @@ impl JobRepo for SqlxJobRepo {
         Ok(affected > 0)
     }
 
+    async fn bump_view_count(&self, id: Uuid, published_only: bool) -> RepoResult<()> {
+        let pool = pool_or_unavailable(&self.pool)?;
+        sqlx::query(
+            "UPDATE jobs SET view_count = view_count + 1 \
+             WHERE id = $1 AND ($2 OR status = 'published')",
+        )
+        .bind(id)
+        .bind(!published_only)
+        .execute(pool)
+        .await
+        .map_err(map_db_error)?;
+        Ok(())
+    }
+
     async fn job_stats(
         &self,
         publisher_id: Option<Uuid>,
         visible_to: Option<Uuid>,
     ) -> RepoResult<JobStats> {
         let pool = pool_or_unavailable(&self.pool)?;
-        let (total, published, draft, closed): (i64, i64, i64, i64) = sqlx::query_as(
+        let (total, published, draft, closed, expired, total_views, total_applications): (
+            i64,
+            i64,
+            i64,
+            i64,
+            i64,
+            i64,
+            i64,
+        ) = sqlx::query_as(
             "SELECT COUNT(*), \
                     COUNT(*) FILTER (WHERE status = $1), \
                     COUNT(*) FILTER (WHERE status = $2), \
-                    COUNT(*) FILTER (WHERE status = 'closed') \
+                    COUNT(*) FILTER (WHERE status = 'closed'), \
+                    COUNT(*) FILTER (WHERE status = 'published' AND deadline < CURRENT_DATE), \
+                    COALESCE(SUM(view_count), 0)::bigint, \
+                    (SELECT COUNT(*)::bigint FROM applications a \
+                     JOIN jobs j2 ON j2.id = a.job_id \
+                     WHERE a.status <> 'withdrawn' \
+                       AND ($3::uuid IS NULL OR j2.publisher_id = $3) \
+                       AND ($4::uuid IS NULL OR j2.publisher_id = $4 OR j2.status = 'published')) \
              FROM jobs \
              WHERE ($3::uuid IS NULL OR publisher_id = $3) \
                AND ($4::uuid IS NULL OR publisher_id = $4 OR status = 'published')",
@@ -414,6 +464,9 @@ impl JobRepo for SqlxJobRepo {
             published,
             draft,
             closed,
+            expired,
+            total_applications,
+            total_views,
         })
     }
 

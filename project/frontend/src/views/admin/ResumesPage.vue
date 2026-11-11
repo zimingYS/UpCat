@@ -1,353 +1,510 @@
 <template>
-  <div class="admin-page">
-    <header class="page-head">
-      <div>
-        <h1>简历审核</h1>
-        <p class="page-sub">审核学生提交的简历：通过后进入投递推荐池，退回需写明修改意见</p>
-      </div>
-      <el-button :loading="loading" @click="reload">刷新</el-button>
-    </header>
+  <div class="admin-shell">
+    <AdminHero
+      title="简历审核"
+      subtitle="审核学生提交的结构化简历，通过或批注退回；结论以站内通知实时触达学生。"
+    >
+      <template #actions>
+        <el-button :loading="loading" @click="reload">
+          <el-icon><Refresh /></el-icon>刷新
+        </el-button>
+      </template>
 
-    <div class="stat-cards">
-      <div class="stat-card">
-        <span class="stat-num">{{ stats.total }}</span><span class="stat-label">简历总数</span>
-      </div>
-      <div class="stat-card">
-        <span class="stat-num stat-pending">{{ stats.pending }}</span><span class="stat-label">待审核</span>
-      </div>
-      <div class="stat-card">
-        <span class="stat-num">{{ stats.approved }}</span><span class="stat-label">已通过</span>
-      </div>
-      <div class="stat-card">
-        <span class="stat-num">{{ stats.needs_revision }}</span><span class="stat-label">需修改</span>
-      </div>
-    </div>
+      <template #stats>
+        <AdminStat :value="stats.pending" label="待审核" tone="warn" />
+        <AdminStat :value="stats.approved" label="已通过" tone="ok" />
+        <AdminStat :value="stats.needs_revision" label="需修改" tone="danger" />
+        <AdminStat :value="queueTotal" label="当前筛选" tone="muted" />
+      </template>
+    </AdminHero>
 
-    <div class="filter-bar">
-      <el-input
-        v-model="keyword"
-        placeholder="搜索学生 / 学号 / 简历标题"
-        :prefix-icon="Search"
-        clearable
-        class="filter-search"
-        @input="onSearchInput"
-        @clear="onSearchClear"
-        @keyup.enter="reload"
-      />
-      <el-select v-model="statusFilter" clearable placeholder="状态筛选" @change="reload">
-        <el-option label="待审核" value="pending" />
-        <el-option label="已通过" value="approved" />
-        <el-option label="需修改" value="needs_revision" />
-        <el-option label="草稿" value="draft" />
-      </el-select>
-      <span class="filter-tip">共 {{ total }} 份</span>
-    </div>
-
-    <div v-loading="loading" class="resume-layout">
-      <!-- 左侧：待审优先的简历列表 -->
-      <aside class="resume-list">
-        <p v-if="!resumes.length" class="list-empty">当前筛选下没有简历</p>
-        <button
-          v-for="item in resumes"
-          :key="item.id"
-          type="button"
-          class="resume-item"
-          :class="{ active: current?.id === item.id }"
-          @click="select(item)"
-        >
-          <div class="item-top">
-            <span class="item-name">{{ item.student_name }}</span>
-            <el-tag :type="statusTagType(item.status)" size="small" effect="light">
-              {{ statusText(item.status) }}
-            </el-tag>
+    <div class="review-grid">
+      <!-- 左：审核队列 -->
+      <aside class="queue-panel">
+        <div class="panel-head">
+          <b>审核队列</b>
+          <span class="queue-head-right">
+            <small>共 {{ queueTotal }} 份</small>
+            <select v-model.number="queuePageSize" class="queue-size" @change="onQueueSizeChange">
+              <option :value="6">显示 6</option>
+              <option :value="10">显示 10</option>
+              <option :value="20">显示 20</option>
+            </select>
+          </span>
+        </div>
+        <div class="queue-tabs">
+          <button
+            v-for="tab in statusTabs"
+            :key="tab.key"
+            type="button"
+            class="queue-tab"
+            :class="{ active: statusFilter === tab.key }"
+            @click="switchTab(tab.key)"
+          >
+            {{ tab.label }}
+            <i v-if="tab.key" class="tab-count">{{ tabCount(tab.key) }}</i>
+          </button>
+        </div>
+        <input
+          v-model="keyword"
+          type="text"
+          class="queue-search"
+          placeholder="搜索学生姓名 / 简历标题"
+          @input="onSearchInput"
+        />
+        <div class="queue-list">
+          <div v-if="!listLoading && !resumes.length" class="queue-empty">
+            {{ statusFilter === "pending" ? "没有待审核的简历" : "没有符合条件的简历" }}
           </div>
-          <span class="item-title">{{ item.title }}</span>
-          <div class="item-meta">
-            <span>{{ item.student_no || "未填学号" }}</span>
-            <span>{{ formatTime(item.updated_at) }}</span>
-          </div>
-        </button>
+          <button
+            v-for="r in resumes"
+            :key="r.id"
+            type="button"
+            class="queue-item"
+            :class="{ active: selectedId === r.id }"
+            @click="selectResume(r.id)"
+          >
+            <span class="avatar">
+              <UserAvatar :name="initialOf(r.student_name)" :avatar-url="r.student_avatar_url || ''" :size="36" />
+            </span>
+            <span class="queue-item-main">
+              <span class="queue-name">
+                {{ r.student_name }}
+                <i class="status-chip" :class="r.status">{{ statusLabel(r.status) }}</i>
+              </span>
+              <span class="queue-title">{{ r.title }}</span>
+              <span class="queue-sub">
+                {{ r.grade || "—" }} · {{ r.major || "—" }}
+                · {{ r.content?.sections?.length ?? 0 }} 节 · 项目 {{ projectCount(r) }} 个
+              </span>
+            </span>
+            <small class="queue-time">{{ dayText(r.updated_at) }}</small>
+          </button>
+        </div>
+        <div v-if="queueTotal > queuePageSize" class="queue-pager">
+          <el-pagination
+            v-model:current-page="queuePage"
+            :page-size="queuePageSize"
+            :total="queueTotal"
+            layout="prev, pager, next"
+            small
+            background
+            @current-change="fetchList"
+          />
+        </div>
       </aside>
 
-      <!-- 右侧：详情 + 审核 -->
-      <div class="resume-detail">
-        <div v-if="!current" class="detail-empty">
-          <el-empty description="从左侧选择一份简历查看详情" :image-size="90" />
+      <!-- 中：简历预览 -->
+      <section class="preview-panel">
+        <div class="preview-head">
+          <div v-if="current">
+            <p class="preview-name">
+              <span class="preview-avatar">
+                <UserAvatar :name="initialOf(current.student_name)" :avatar-url="current.student_avatar_url || ''" :size="40" />
+              </span>
+              {{ current.student_name }}
+              <span class="preview-meta">
+                · {{ current.grade || "—" }} · {{ current.major || "—" }}
+              </span>
+              <i class="status-chip" :class="current.status">{{ statusLabel(current.status) }}</i>
+            </p>
+            <p class="preview-sub">
+              {{ current.title }} · 第 {{ current.version }} 版
+              <template v-if="current.updated_at">· 提交于 {{ formatTime(current.updated_at) }}</template>
+            </p>
+          </div>
+          <div v-else class="preview-placeholder">选择左侧简历预览</div>
+          <div v-if="current" class="review-actions">
+            <el-button
+              v-if="current.status === 'pending'"
+              type="success"
+              :loading="reviewing"
+              @click="review('approved')"
+            >通过</el-button>
+            <el-button
+              v-if="current.status === 'pending'"
+              type="warning"
+              :loading="reviewing"
+              @click="review('needs_revision')"
+            >批注退回</el-button>
+            <span v-else class="reviewed-hint">
+              {{ lastReviewText }}
+            </span>
+          </div>
         </div>
+        <div v-if="current" class="resume-sheet">
+          <ResumePaper
+            :name="current.student_name"
+            :student-no="current.student_no || ''"
+            :major="current.major || ''"
+            :grade="current.grade || ''"
+            :content="current.content"
+          />
+        </div>
+        <div v-else class="preview-empty">
+          <div class="preview-empty-inner">从左侧选择一份简历开始审核</div>
+        </div>
+      </section>
 
-        <template v-else>
-          <div class="detail-card">
-            <div class="detail-head">
-              <div>
-                <h2>{{ current.title }}</h2>
-                <p class="detail-sub">
-                  {{ current.student_name }}
-                  <span v-if="current.student_no">· 学号 {{ current.student_no }}</span>
-                  <span v-if="current.major">· {{ current.major }}</span>
-                  <span v-if="current.grade">· {{ current.grade }}</span>
-                </p>
-              </div>
-              <el-tag :type="statusTagType(current.status)" effect="light">
-                {{ statusText(current.status) }}
-              </el-tag>
+      <!-- 右：学生档案 -->
+      <aside class="profile-panel">
+        <div class="panel-head"><b>学生档案</b></div>
+        <template v-if="current">
+          <div class="profile-list">
+            <div class="profile-row"><small>学号</small><b>{{ current.student_no || "—" }}</b></div>
+            <div class="profile-row">
+              <small>年级班级</small>
+              <b>{{ current.grade || "—" }} · {{ current.class_name || "—" }}</b>
             </div>
-            <div class="detail-meta">
-              <span>来源：{{ current.source === "upload" ? "上传解析" : "在线填写" }}</span>
-              <span>版本：v{{ current.version }}</span>
-              <span>{{ current.is_primary ? "主简历" : "备用简历" }}</span>
-              <span>更新时间：{{ formatTime(current.updated_at) }}</span>
+            <div class="profile-row"><small>专业</small><b>{{ current.major || "—" }}</b></div>
+            <div class="profile-row"><small>GPA</small><b>{{ current.gpa ?? "—" }}</b></div>
+            <div class="profile-row">
+              <small>目标方向</small>
+              <b>
+                <i v-if="current.goal_direction" class="mini-tag job">{{ current.goal_direction }}</i>
+                <template v-else>—</template>
+              </b>
+            </div>
+            <div class="profile-row">
+              <small>测评类型</small>
+              <b>{{ current.holland_code || "未测评" }}</b>
             </div>
           </div>
-
-          <div class="detail-card">
-            <h3 class="card-title">简历正文</h3>
-            <div v-if="sections.length" class="section-list">
-              <section v-for="(section, idx) in sections" :key="idx" class="section-block">
-                <h4 class="section-title">{{ section.title }}</h4>
-                <ul class="section-items">
-                  <li v-for="(line, i) in section.items" :key="i" style="white-space: pre-wrap;">{{ formatItem(line) }}</li>
-                </ul>
-              </section>
+          <div class="skill-block">
+            <small>技能标签</small>
+            <div class="skill-tags">
+              <template v-if="current.skill_tags.length">
+                <span v-for="tag in current.skill_tags.slice(0, 8)" :key="tag" class="skill-tag">{{ tag }}</span>
+                <span v-if="current.skill_tags.length > 8" class="skill-more">+{{ current.skill_tags.length - 8 }}</span>
+              </template>
+              <span v-else class="skill-none">未填写</span>
             </div>
-            <p v-else class="detail-empty-text">该简历没有结构化正文（可能是上传文件未解析）。</p>
           </div>
-
-          <div class="detail-card">
-            <h3 class="card-title">审核记录</h3>
-            <p v-if="!reviews.length" class="detail-empty-text">暂无审核记录。</p>
-            <el-timeline v-else>
-              <el-timeline-item
-                v-for="entry in reviews"
-                :key="entry.round"
-                :timestamp="formatTime(entry.created_at)"
-                placement="top"
-                :type="entry.verdict === 'approved' ? 'success' : 'warning'"
-              >
-                <div class="review-line">
-                  <strong>第 {{ entry.round }} 轮 · {{ verdictText(entry.verdict) }}</strong>
-                  <span class="reviewer">{{ entry.reviewer_name }}</span>
-                </div>
-                <p class="review-comment">{{ entry.comment || "（未填写意见）" }}</p>
-              </el-timeline-item>
-            </el-timeline>
-          </div>
-
-          <!-- 审核操作：仅 pending 可审 -->
-          <div class="detail-card audit-card">
-            <h3 class="card-title">审核操作</h3>
-            <template v-if="current.status === 'pending'">
-              <el-input
-                v-model="comment"
-                type="textarea"
-                :rows="3"
-                maxlength="500"
-                show-word-limit
-                placeholder="填写审核意见：退回时必须说明需要修改的具体问题"
-              />
-              <div class="audit-actions">
-                <el-button type="success" :loading="auditing" @click="submitReview('approved')">
-                  通过
-                </el-button>
-                <el-button type="danger" plain :loading="auditing" @click="submitReview('needs_revision')">
-                  退回修改
-                </el-button>
-              </div>
-            </template>
-            <p v-else class="detail-empty-text">
-              当前状态为「{{ statusText(current.status) }}」，不可再次审核。
-              <span v-if="current.review_comment">最近意见：{{ current.review_comment }}</span>
+          <div v-if="current.review_comment" class="review-history">
+            <small>最近审核意见（第 {{ current.review_round }} 轮）</small>
+            <p>{{ current.review_comment }}</p>
+            <p class="review-meta">
+              {{ current.reviewer_name || "管理员" }} · {{ formatTime(current.reviewed_at || "") }}
             </p>
           </div>
         </template>
-      </div>
-    </div>
-
-    <div class="pager">
-      <el-pagination
-        v-model:current-page="page"
-        :page-size="pageSize"
-        :total="total"
-        layout="total, prev, pager, next"
-        background
-        @current-change="onPageChange"
-      />
+        <div v-else class="profile-empty">暂无选中简历</div>
+      </aside>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
-import { ElMessage } from "element-plus";
-import { Search } from "@element-plus/icons-vue";
-import { resumeApi, type ResumeItem, type ResumeSection, type ResumeStats, type ReviewEntry } from "@/api/admin/resumes.ts";
+import { Refresh } from "@element-plus/icons-vue";
+import { ElMessage, ElMessageBox } from "element-plus";
+import {
+  resumeApi,
+  type ResumeItem,
+  type ResumeStats,
+} from "@/api/admin/resumes.ts";
+import ResumePaper from "@/components/resume/ResumePaper.vue";
+import AdminHero from "@/components/admin/AdminHero.vue";
+import AdminStat from "@/components/admin/AdminStat.vue";
+import UserAvatar from "@/components/user/UserAvatar.vue";
 
 const loading = ref(false);
-const auditing = ref(false);
+const listLoading = ref(false);
+const reviewing = ref(false);
+
 const resumes = ref<ResumeItem[]>([]);
-const total = ref(0);
-const page = ref(1);
-const pageSize = 10;
+const stats = ref<ResumeStats>({
+  total: 0,
+  pending: 0,
+  approved: 0,
+  needs_revision: 0,
+  draft: 0,
+});
+
+const statusFilter = ref<"" | "pending" | "approved" | "needs_revision">("");
 const keyword = ref("");
-const statusFilter = ref("");
-const stats = ref<ResumeStats>({ total: 0, pending: 0, approved: 0, needs_revision: 0, draft: 0 });
-const current = ref<ResumeItem | null>(null);
-const reviews = ref<ReviewEntry[]>([]);
-const comment = ref("");
+const selectedId = ref("");
+/** 队列分页：默认一屏 6 份，可调 10 / 20 */
+const queuePage = ref(1);
+const queuePageSize = ref(6);
+const queueTotal = ref(0);
+let searchTimer: number | undefined;
 
-let searchTimer: ReturnType<typeof setTimeout> | null = null;
+const statusTabs = [
+  { key: "", label: "全部" },
+  { key: "pending", label: "待审核" },
+  { key: "approved", label: "已通过" },
+  { key: "needs_revision", label: "需修改" },
+] as const;
 
-const sections = computed<ResumeSection[]>(() => current.value?.content?.sections ?? []);
-
-const formatItem = (item: unknown): string => {
-  if (typeof item === "string") return item;
-  if (item && typeof item === "object") {
-    const o = item as Record<string, unknown>;
-    if (o.school) return `${o.school ?? ""} ${o.major ?? ""} · ${o.degree ?? ""}（${o.range ?? ""}）· GPA ${o.gpa ?? ""}`;
-    if (o.org) return `${o.org ?? ""} · ${o.role ?? ""}（${o.range ?? ""}）\n${o.desc ?? ""}`;
-    if (o.name) {
-      const stack = Array.isArray(o.stack) ? o.stack.join(" / ") : "";
-      return `${o.name ?? ""} · ${o.role ?? ""}（${o.range ?? ""}）\n${o.desc ?? ""}${stack ? "\n技术栈：" + stack : ""}`;
-    }
-    try { return JSON.stringify(o); } catch { return String(o); }
-  }
-  return String(item);
+const tabCount = (key: string): number => {
+  if (key === "pending") return stats.value.pending;
+  if (key === "approved") return stats.value.approved;
+  if (key === "needs_revision") return stats.value.needs_revision;
+  return stats.value.total;
 };
 
-const statusText = (status: string): string =>
-  ({ draft: "草稿", pending: "待审核", approved: "已通过", needs_revision: "需修改" })[status] ?? status;
+const current = computed(() => resumes.value.find((r) => r.id === selectedId.value) ?? null);
 
-const statusTagType = (status: string): "success" | "warning" | "danger" | "info" =>
-  status === "approved" ? "success" : status === "pending" ? "warning" : status === "needs_revision" ? "danger" : "info";
-
-const verdictText = (verdict: string): string =>
-  verdict === "approved" ? "通过" : verdict === "needs_revision" ? "退回修改" : verdict;
-
-const formatTime = (value: string | null): string => {
-  if (!value) return "—";
-  return value.replace("T", " ").slice(0, 16);
-};
-
-const fetchStats = async (): Promise<void> => {
-  try {
-    stats.value = await resumeApi.stats();
-  } catch {
-    // 统计失败保留上一次数字
-  }
-};
+const lastReviewText = computed(() => {
+  const r = current.value;
+  if (!r) return "";
+  if (r.status === "approved") return "已通过审核";
+  if (r.status === "needs_revision") return "已退回修改";
+  if (r.status === "draft") return "学生尚未提交审核";
+  return "等待审核";
+});
 
 const fetchList = async (): Promise<void> => {
-  loading.value = true;
+  listLoading.value = true;
   try {
-    const data = await resumeApi.list({
-      keyword: keyword.value.trim() || undefined,
-      status: statusFilter.value || undefined,
-      page: page.value,
-      page_size: pageSize
-    });
-    resumes.value = data.items;
-    total.value = data.total;
-    // 选中项不在新列表里时，自动切到第一条，避免详情停留在已过滤掉的简历
-    if (!current.value || !data.items.some((i) => i.id === current.value?.id)) {
-      const first = data.items[0] ?? null;
-      if (first) await select(first);
-      else {
-        current.value = null;
-        reviews.value = [];
-      }
+    const [list, stat] = await Promise.all([
+      resumeApi.list({
+        keyword: keyword.value.trim() || undefined,
+        status: statusFilter.value || undefined,
+        page: queuePage.value,
+        page_size: queuePageSize.value,
+      }),
+      resumeApi.stats(),
+    ]);
+    // 翻页/删除导致当前页越界时回退一页
+    if (!list.items.length && queuePage.value > 1) {
+      queuePage.value -= 1;
+      listLoading.value = false;
+      await fetchList();
+      return;
     }
+    resumes.value = list.items;
+    queueTotal.value = list.total;
+    stats.value = stat;
+    if (list.items.length && !list.items.some((r) => r.id === selectedId.value)) {
+      selectedId.value = list.items[0]?.id ?? "";
+    }
+  } catch {
+    // 保留上一次数据
   } finally {
-    loading.value = false;
+    listLoading.value = false;
   }
 };
 
-const reload = async (): Promise<void> => {
-  page.value = 1;
-  await Promise.all([fetchList(), fetchStats()]);
+const switchTab = (key: "" | "pending" | "approved" | "needs_revision"): void => {
+  statusFilter.value = key;
+  queuePage.value = 1;
+  void fetchList();
 };
 
-const onPageChange = async (value: number): Promise<void> => {
-  page.value = value;
-  await fetchList();
+/** 修改每屏条数后回到第一页 */
+const onQueueSizeChange = (): void => {
+  queuePage.value = 1;
+  void fetchList();
 };
 
 const onSearchInput = (): void => {
-  if (searchTimer) clearTimeout(searchTimer);
-  searchTimer = setTimeout(() => {
-    page.value = 1;
+  window.clearTimeout(searchTimer);
+  searchTimer = window.setTimeout(() => {
+    queuePage.value = 1;
     void fetchList();
   }, 300);
 };
 
-const onSearchClear = (): void => {
-  if (searchTimer) clearTimeout(searchTimer);
-  page.value = 1;
-  void fetchList();
+const selectResume = (id: string): void => {
+  selectedId.value = id;
 };
 
-const select = async (item: ResumeItem): Promise<void> => {
-  current.value = item;
-  comment.value = "";
+const review = async (verdict: "approved" | "needs_revision"): Promise<void> => {
+  const r = current.value;
+  if (!r) return;
   try {
-    reviews.value = await resumeApi.reviews(item.id);
+    const { value } = await ElMessageBox.prompt(
+      verdict === "approved"
+        ? `通过 ${r.student_name} 的《${r.title}》（可附通过评语）`
+        : `退回 ${r.student_name} 的《${r.title}》，请填写修改批注`,
+      verdict === "approved" ? "通过审核" : "批注退回",
+      {
+        confirmButtonText: verdict === "approved" ? "确认通过" : "确认退回",
+        cancelButtonText: "取消",
+        inputType: "textarea",
+        inputPlaceholder:
+          verdict === "approved" ? "评语可选（学生将收到站内通知）" : "修改意见必填（学生将收到站内通知）",
+        inputValidator: (input: string) =>
+          verdict === "approved" || (input?.trim().length ?? 0) > 0
+            ? true
+            : "退回时必须填写修改意见",
+      },
+    );
+    reviewing.value = true;
+    await resumeApi.review(r.id, verdict, (value ?? "").trim());
+    ElMessage.success(verdict === "approved" ? "已通过，学生将收到站内通知" : "已退回，学生将收到站内通知");
+    await fetchList();
   } catch {
-    reviews.value = [];
-  }
-};
-
-const submitReview = async (verdict: "approved" | "needs_revision"): Promise<void> => {
-  if (!current.value) return;
-  if (verdict === "needs_revision" && !comment.value.trim()) {
-    ElMessage.warning("退回简历时必须填写修改意见");
-    return;
-  }
-  auditing.value = true;
-  try {
-    const updated = await resumeApi.review(current.value.id, verdict, comment.value.trim());
-    ElMessage.success(verdict === "approved" ? "已通过" : "已退回，等待学生修改");
-    // 用审核接口返回的最新记录刷新详情与列表，避免再发一次详情请求
-    current.value = updated;
-    reviews.value = await resumeApi.reviews(updated.id);
-    comment.value = "";
-    await Promise.all([fetchList(), fetchStats()]);
+    // 用户取消
   } finally {
-    auditing.value = false;
+    reviewing.value = false;
   }
 };
 
-onMounted(async () => {
-  await reload();
-});
+const reload = async (): Promise<void> => {
+  loading.value = true;
+  await fetchList();
+  loading.value = false;
+};
+
+// ---- 展示辅助 ----
+
+const initialOf = (name: string): string => name.trim().charAt(0).toUpperCase() || "?";
+
+const statusLabel = (status: string): string =>
+  ({
+    draft: "草稿",
+    pending: "待审核",
+    approved: "已通过",
+    needs_revision: "需修改",
+  })[status] ?? status;
+
+const projectCount = (r: ResumeItem): number =>
+  r.content?.sections?.find((s) => /项目|project/i.test(s.title))?.items.length ?? 0;
+
+const dayText = (iso: string): string => {
+  const d = new Date(iso);
+  const today = new Date();
+  const sameDay = d.toDateString() === today.toDateString();
+  return sameDay
+    ? "今天"
+    : `${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+
+const formatTime = (iso: string): string => {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) || !iso
+    ? "—"
+    : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+};
+
+onMounted(reload);
 </script>
 
-<style lang="scss" scoped>
-.admin-page { display: flex; flex-direction: column; gap: 12px; }
-.page-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; h1 { margin: 0; font-size: 22px; font-weight: 700; color: var(--el-text-color-primary); } .page-sub { margin: 4px 0 0; font-size: 13px; color: var(--el-text-color-secondary); } }
-.stat-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
-.stat-card { padding: 16px; background: var(--el-bg-color); border: 1px solid var(--el-border-color-light); border-radius: 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.03); .stat-num { display: block; font-size: 28px; font-weight: 700; color: var(--el-text-color-primary); } .stat-pending { color: var(--el-color-warning); } .stat-label { display: block; margin-top: 4px; font-size: 13px; color: var(--el-text-color-secondary); } }
-.filter-bar { display: flex; align-items: center; gap: 12px; padding: 12px 16px; background: var(--el-bg-color); border: 1px solid var(--el-border-color-light); border-radius: 14px; .filter-search { width: 280px; } }
-.filter-tip { margin-left: auto; font-size: 12px; color: var(--el-text-color-secondary); }
-.resume-layout { display: grid; grid-template-columns: 300px 1fr; gap: 12px; align-items: start; }
-.resume-list { display: flex; flex-direction: column; gap: 6px; padding: 10px; background: var(--el-bg-color); border: 1px solid var(--el-border-color-light); border-radius: 14px; max-height: 74vh; overflow-y: auto; }
-.list-empty { margin: 8px 4px; font-size: 12px; color: var(--el-text-color-secondary); }
-.resume-item { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; text-align: left; background: transparent; border: 1px solid transparent; border-radius: 10px; cursor: pointer; transition: background 0.15s, border-color 0.15s; &:hover { background: var(--el-fill-color-light); } &.active { background: var(--el-color-primary-light-9); border-color: var(--el-color-primary-light-7); } }
-.item-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.item-name { font-size: 14px; font-weight: 600; color: var(--el-text-color-primary); }
-.item-title { font-size: 12px; color: var(--el-text-color-regular); }
-.item-meta { display: flex; justify-content: space-between; font-size: 11px; color: var(--el-text-color-secondary); }
-.resume-detail { display: flex; flex-direction: column; gap: 12px; }
-.detail-card { padding: 16px; background: var(--el-bg-color); border: 1px solid var(--el-border-color-light); border-radius: 16px; }
-.detail-empty { padding: 40px 16px; background: var(--el-bg-color); border: 1px solid var(--el-border-color-light); border-radius: 16px; }
-.detail-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; h2 { margin: 0; font-size: 17px; font-weight: 700; color: var(--el-text-color-primary); } }
-.detail-sub { margin: 6px 0 0; font-size: 13px; color: var(--el-text-color-secondary); }
-.detail-meta { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 12px; font-size: 12px; color: var(--el-text-color-secondary); }
-.card-title { margin: 0 0 10px; font-size: 14px; font-weight: 600; color: var(--el-text-color-primary); }
-.section-block { margin-bottom: 14px; }
-.section-title { margin: 0 0 6px; font-size: 13px; font-weight: 600; color: var(--el-color-primary); }
-.section-items { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.8; color: var(--el-text-color-regular); }
-.detail-empty-text { margin: 0; font-size: 13px; color: var(--el-text-color-secondary); }
-.review-line { display: flex; align-items: center; gap: 10px; font-size: 13px; }
-.reviewer { font-size: 12px; color: var(--el-text-color-secondary); }
-.review-comment { margin: 6px 0 0; font-size: 13px; color: var(--el-text-color-regular); }
-.audit-actions { display: flex; gap: 10px; margin-top: 12px; }
-.pager { display: flex; justify-content: flex-end; }
+<style scoped lang="scss">
+/* 三栏等高，撑满页头之外的全部剩余高度 */
+.review-grid {
+  flex: 1; min-height: 0;
+  display: grid; grid-template-columns: 300px minmax(0, 1fr) 248px; gap: 12px; align-items: stretch;
+}
+
+.queue-panel, .profile-panel {
+  display: flex; flex-direction: column; min-height: 0;
+  background: color-mix(in srgb, var(--el-bg-color) 76%, transparent);
+  border: 1px solid color-mix(in srgb, var(--el-border-color) 45%, transparent);
+  border-radius: 20px; padding: 14px;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.03), 0 18px 40px -28px rgba(16, 24, 40, 0.22);
+  backdrop-filter: saturate(180%) blur(18px);
+}
+.profile-panel { overflow-y: auto; }
+.queue-head-right { display: flex; align-items: center; gap: 8px; }
+.queue-size {
+  padding: 2px 6px; border-radius: 7px; font-size: 11.5px; outline: none; cursor: pointer;
+  border: 1px solid var(--el-border-color); background: var(--el-fill-color-blank); color: var(--el-text-color-regular);
+}
+.panel-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 10px;
+  b { font-size: 15px; } small { color: var(--el-text-color-secondary); } }
+
+.queue-tabs { display: flex; gap: 4px; flex-wrap: wrap; margin-bottom: 10px;
+  padding: 3px; border-radius: 12px;
+  background: color-mix(in srgb, var(--el-fill-color-light) 82%, transparent);
+  border: 1px solid color-mix(in srgb, var(--el-border-color) 30%, transparent);
+}
+.queue-tab {
+  display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 10px;
+  border: 0; border-radius: 8px; font-size: 12px; font-weight: 500; cursor: pointer;
+  background: transparent; color: var(--el-text-color-regular);
+  transition: background 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
+  .tab-count { font-style: normal; font-size: 11px; color: var(--el-text-color-secondary); }
+  &:hover { color: var(--el-color-primary); }
+  &.active { color: var(--el-color-primary); background: color-mix(in srgb, var(--el-bg-color) 96%, transparent);
+    box-shadow: 0 1px 2px rgba(16, 24, 40, 0.06), 0 4px 10px -6px rgba(16, 24, 40, 0.24);
+    .tab-count { color: var(--el-color-primary); } }
+}
+.queue-search {
+  width: 100%; padding: 7px 12px; border-radius: 9px; font-size: 13px; outline: none;
+  border: 1px solid var(--el-border-color); background: var(--el-fill-color-blank); color: var(--el-text-color-primary);
+  &:focus { border-color: var(--el-color-primary); }
+}
+
+.queue-list {
+  display: flex; flex-direction: column; margin-top: 8px;
+  flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+  &::-webkit-scrollbar { width: 6px; }
+  &::-webkit-scrollbar-thumb { border-radius: 3px; background: var(--el-border-color); }
+}
+.queue-pager { flex: 0 0 auto; display: flex; justify-content: center; padding-top: 8px; }
+.queue-empty { padding: 30px 0; text-align: center; font-size: 13px; color: var(--el-text-color-placeholder); }
+.queue-item {
+  display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; cursor: pointer;
+  padding: 10px 8px; border: none; border-radius: 10px; background: transparent; color: inherit;
+  &:hover { background: var(--el-fill-color-light); }
+  &.active { background: var(--el-color-primary-light-9); }
+}
+.avatar {
+  flex-shrink: 0; width: 36px; height: 36px; border-radius: 50%; display: inline-flex;
+  align-items: center; justify-content: center; overflow: hidden;
+}
+.preview-avatar { display: inline-flex; vertical-align: middle; margin-right: 8px; }
+.queue-item-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.queue-name { display: flex; align-items: center; gap: 6px; font-size: 13.5px; font-weight: 600; color: var(--el-text-color-primary); }
+.queue-title { font-size: 11.5px; color: var(--el-text-color-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.queue-sub { font-size: 11px; color: var(--el-text-color-placeholder); }
+.queue-time { flex-shrink: 0; font-size: 11px; color: var(--el-text-color-placeholder); }
+
+.status-chip {
+  padding: 1px 7px; border-radius: 6px; font-size: 10.5px; font-weight: 700; font-style: normal;
+  &.pending { color: var(--el-color-warning); background: var(--el-color-warning-light-9); }
+  &.approved { color: var(--el-color-success); background: var(--el-color-success-light-9); }
+  &.needs_revision { color: var(--el-color-danger); background: var(--el-color-danger-light-9); }
+  &.draft { color: var(--el-text-color-secondary); background: var(--el-fill-color); }
+}
+
+.preview-panel {
+  background: color-mix(in srgb, var(--el-bg-color) 76%, transparent);
+  border: 1px solid color-mix(in srgb, var(--el-border-color) 45%, transparent);
+  border-radius: 20px; padding: 16px 18px; min-height: 0;
+  display: flex; flex-direction: column; overflow: hidden;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.03), 0 18px 40px -28px rgba(16, 24, 40, 0.22);
+  backdrop-filter: saturate(180%) blur(18px);
+}
+.preview-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+.preview-name { display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 700; color: var(--el-text-color-primary); }
+.preview-meta { font-size: 12.5px; font-weight: 500; color: var(--el-text-color-secondary); }
+.preview-sub { margin-top: 3px; font-size: 12.5px; color: var(--el-text-color-secondary); }
+.preview-placeholder, .preview-empty { flex: 1; display: flex; align-items: center; justify-content: center; color: var(--el-text-color-placeholder); font-size: 13px; min-height: 0; }
+.review-actions { flex-shrink: 0; display: flex; align-items: center; gap: 8px; }
+.reviewed-hint { font-size: 12.5px; color: var(--el-text-color-secondary); }
+
+.resume-sheet {
+  margin-top: 14px; background: var(--el-fill-color-blank); border: 1px solid var(--el-border-color-lighter);
+  border-radius: 12px; padding: 12px 20px;
+  flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+  &::-webkit-scrollbar { width: 6px; }
+  &::-webkit-scrollbar-thumb { border-radius: 3px; background: var(--el-border-color); }
+}
+
+.profile-list { display: flex; flex-direction: column; gap: 8px; }
+.profile-row { display: flex; flex-direction: column; gap: 2px;
+  small { font-size: 11px; color: var(--el-text-color-secondary); }
+  b { font-size: 13px; color: var(--el-text-color-primary); } }
+.mini-tag { padding: 1px 7px; border-radius: 6px; font-size: 10.5px; font-weight: 700; font-style: normal;
+  &.job { color: var(--el-color-primary); background: var(--el-color-primary-light-9); } }
+.skill-block { margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--el-border-color);
+  small { font-size: 11px; color: var(--el-text-color-secondary); } }
+.skill-tags { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+.skill-tag { padding: 1px 8px; border-radius: 6px; font-size: 11px; background: var(--el-color-primary-light-9); color: var(--el-color-primary); }
+.skill-more { font-size: 11px; color: var(--el-text-color-secondary); }
+.skill-none { font-size: 12px; color: var(--el-text-color-placeholder); }
+.review-history { margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--el-border-color);
+  small { font-size: 11px; color: var(--el-text-color-secondary); }
+  p { margin-top: 6px; font-size: 12.5px; color: var(--el-text-color-regular); line-height: 1.6; }
+  .review-meta { font-size: 11px; color: var(--el-text-color-placeholder); } }
+.profile-empty { padding: 40px 0; text-align: center; font-size: 12.5px; color: var(--el-text-color-placeholder); }
+
+@media (max-width: 1200px) {
+  .review-grid { grid-template-columns: 1fr; }
+}
 </style>

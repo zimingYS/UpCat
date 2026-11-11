@@ -1,19 +1,19 @@
 <template>
-  <div class="resume-page">
-    <header class="board-head">
-      <div class="head-info">
-        <h1>{{ $t("views.portal.resume.title") }}</h1>
-        <p class="board-sub">
-          在线编辑与文件上传双通道，AI 自动解析为结构化简历，投递时一键引用、
-          <span class="stat-pill">简历 {{ resumes.length }} 份</span>
-          <span class="stat-pill warn">待审核 {{ pendingCount }} 份</span>
-          <span class="stat-pill">默认：{{ defaultResume?.title ?? "—" }}</span>
-        </p>
-      </div>
-      <div class="head-actions">
-        <el-button type="primary" @click="handleCreate"><el-icon><Plus /></el-icon>新建在线简历</el-button>
-      </div>
-    </header>
+  <div class="admin-shell is-flow">
+    <AdminHero
+      title="我的简历"
+      subtitle="在线编辑与文件上传双通道，AI 自动解析为结构化简历，投递时一键引用。"
+    >
+      <template #actions>
+        <el-button type="primary" :icon="Plus" @click="handleCreate">新建在线简历</el-button>
+      </template>
+      <template #stats>
+        <AdminStat :value="resumes.length" label="简历总数" />
+        <AdminStat :value="pendingCount" label="待审核" tone="warn" />
+        <AdminStat :value="approvedCount" label="已通过" tone="ok" />
+        <AdminStat :value="defaultResume ? '已设置' : '未设置'" label="默认简历" tone="muted" />
+      </template>
+    </AdminHero>
 
     <div class="resume-layout">
       <!-- 左侧：简历列表 -->
@@ -311,6 +311,8 @@
 import { ref, computed, onMounted } from "vue";
 import { Plus, Delete, CircleCheckFilled, WarningFilled, Clock, UploadFilled, Loading, Printer, Promotion, Download, MagicStick } from "@element-plus/icons-vue";
 import { ElMessage, ElMessageBox } from "element-plus";
+import AdminHero from "@/components/admin/AdminHero.vue";
+import AdminStat from "@/components/admin/AdminStat.vue";
 import html2canvas from "html2canvas-pro";
 import { jsPDF } from "jspdf";
 import { useI18n } from "vue-i18n";
@@ -415,6 +417,7 @@ const current = computed(() => resumes.value.find(r => r.id === selectedId.value
 const mode = ref<"edit" | "preview">("edit");
 
 const pendingCount = computed(() => resumes.value.filter(r => r.status === "pending").length);
+const approvedCount = computed(() => resumes.value.filter(r => r.status === "approved").length);
 const defaultResume = computed(() => resumes.value.find(r => r.isDefault));
 
 const loadResumes = async () => {
@@ -702,9 +705,6 @@ const doUpload = async (file: File) => {
 </script>
 
 <style lang="scss" scoped>
-.resume-page { display: flex; flex-direction: column; gap: 14px; }
-
-/* ---------- 顶栏 ---------- */
 .board-head {
   display: flex;
   align-items: flex-start;
@@ -729,9 +729,10 @@ const doUpload = async (file: File) => {
 /* ---------- 布局 ---------- */
 .resume-layout {
   display: grid;
-  grid-template-columns: 300px 1fr;
-  gap: 14px;
-  align-items: start;
+  grid-template-columns: 300px minmax(0, 1fr);
+  gap: 12px;
+  flex: 1;
+  min-height: 0;
 }
 
 /* ---------- 左侧列表 ---------- */
@@ -739,10 +740,17 @@ const doUpload = async (file: File) => {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  align-self: start;
+  position: sticky;
+  top: 0;
+  max-height: calc(100vh - 120px);
+  overflow-y: auto;
   padding: 12px;
-  background: var(--el-bg-color);
-  border: 1px solid var(--el-border-color-light);
-  border-radius: 14px;
+  background: color-mix(in srgb, var(--el-bg-color) 76%, transparent);
+  border: 1px solid color-mix(in srgb, var(--el-border-color) 45%, transparent);
+  border-radius: 20px;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.03), 0 18px 40px -28px rgba(16, 24, 40, 0.22);
+  backdrop-filter: saturate(180%) blur(18px);
 }
 .list-head {
   display: flex;
@@ -829,9 +837,11 @@ const doUpload = async (file: File) => {
 /* ---------- 右侧详情 ---------- */
 .resume-detail {
   padding: 16px 20px;
-  background: var(--el-bg-color);
-  border: 1px solid var(--el-border-color-light);
-  border-radius: 14px;
+  background: color-mix(in srgb, var(--el-bg-color) 76%, transparent);
+  border: 1px solid color-mix(in srgb, var(--el-border-color) 45%, transparent);
+  border-radius: 20px;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.03), 0 18px 40px -28px rgba(16, 24, 40, 0.22);
+  backdrop-filter: saturate(180%) blur(18px);
 }
 
 .detail-toolbar {

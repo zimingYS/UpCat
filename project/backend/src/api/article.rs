@@ -37,6 +37,8 @@ pub struct ArticleDto {
     pub category_name: Option<String>,
     pub author_id: Uuid,
     pub author_name: String,
+    /// 阅读量（学生端打开详情 +1）
+    pub views_count: i64,
     pub published_at: Option<DateTime<Utc>>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
@@ -56,6 +58,8 @@ pub struct ArticleStatsDto {
     pub published: i64,
     pub draft: i64,
     pub offline: i64,
+    /// 全部文章累计阅读
+    pub total_views: i64,
 }
 
 #[derive(Deserialize)]
@@ -108,6 +112,7 @@ fn to_dto(record: ArticleRecord) -> ArticleDto {
         category_name: record.category_name,
         author_id: record.author_id,
         author_name: record.author_name,
+        views_count: record.views_count,
         published_at: record.published_at,
         created_at: record.created_at,
         updated_at: record.updated_at,
@@ -169,6 +174,7 @@ pub async fn article_stats(
             published: stats.published,
             draft: stats.draft,
             offline: stats.offline,
+            total_views: stats.total_views,
         },
         &request_id,
         "请求成功",
@@ -285,4 +291,58 @@ pub async fn delete_article(
         .await
         .map_err(|e| e.into_api(request_id.clone()))?;
     Ok(Json(ApiResponse::ok((), &request_id, "删除成功")))
+}
+
+// ---- 学生端资讯中心（登录即可读，只出已发布） ----
+
+/// `GET /articles`：已发布文章列表（分类 / 关键词 / 分页），供学生端资讯中心。
+pub async fn list_published_articles(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    context: AuthContext,
+    Query(query): Query<ArticleListQuery>,
+) -> Result<Json<ApiResponse<ArticleListDto>>, ApiError> {
+    let (page, page_size) = page_params(query.page, query.page_size);
+    let filter = ArticleFilter {
+        keyword: query.keyword.filter(|k| !k.trim().is_empty()),
+        status: Some("published".to_string()),
+        category: query.category.filter(|c| !c.trim().is_empty()),
+        page,
+        page_size,
+    };
+    let (items, total) = state
+        .article
+        .list(&context.user, filter, true)
+        .await
+        .map_err(|e| e.into_api(request_id.clone()))?;
+    Ok(Json(ApiResponse::ok(
+        ArticleListDto {
+            items: items.into_iter().map(to_dto).collect(),
+            total,
+            page,
+            page_size,
+        },
+        &request_id,
+        "请求成功",
+    )))
+}
+
+/// `POST /articles/{id}/read`：阅读计数 +1（仅已发布文章），返回累计阅读量。
+pub async fn record_article_view(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    context: AuthContext,
+    Path(id): Path<Uuid>,
+) -> Result<Json<ApiResponse<i64>>, ApiError> {
+    let _ = &context;
+    let views = state
+        .article
+        .record_view(id)
+        .await
+        .map_err(|e| e.into_api(request_id.clone()))?;
+    Ok(Json(ApiResponse::ok(
+        views,
+        &request_id,
+        "阅读记录成功",
+    )))
 }

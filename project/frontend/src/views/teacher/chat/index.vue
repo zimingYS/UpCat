@@ -1,17 +1,24 @@
 <template>
-  <div class="tc-page">
-    <header class="board-head">
-      <div>
-        <h1>{{ $t("views.teacher.chat.title") }}</h1>
-        <p class="board-sub">{{ $t("views.teacher.chat.subtitle") }}</p>
-      </div>
-    </header>
+  <div class="admin-shell">
+    <AdminHero :title="$t('views.teacher.chat.title')" :subtitle="$t('views.teacher.chat.subtitle')">
+      <template #stats>
+        <AdminStat :value="sessions.length" label="会话总数" />
+        <AdminStat :value="openCount" label="进行中" tone="primary" />
+        <AdminStat :value="unreadCount" label="未读消息" tone="warn" />
+      </template>
+      <template #toolbar>
+        <div class="admin-hero__toolbar-left">
+          <span class="hero-count">共 {{ filteredSessions.length }} 位学生</span>
+        </div>
+        <div class="admin-hero__toolbar-right">
+          <el-input v-model="searchKey" class="admin-field" style="width: 240px" :placeholder="$t('views.teacher.chat.search')" :prefix-icon="Search" clearable />
+        </div>
+      </template>
+    </AdminHero>
+
     <div class="tc-layout">
       <!-- 左侧：学生会话列表（真实数据 GET /chat/sessions） -->
       <aside class="tc-list" v-loading="listLoading">
-        <div class="tc-list-search">
-          <el-input v-model="searchKey" size="small" :placeholder="$t('views.teacher.chat.search')" :prefix-icon="Search" clearable />
-        </div>
         <div v-if="filteredSessions.length === 0 && !listLoading" class="tc-list-empty">
           {{ $t("views.teacher.chat.noSessions") }}
         </div>
@@ -110,6 +117,8 @@ import { Search } from "@element-plus/icons-vue";
 import { useI18n } from "vue-i18n";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { formatChatTime, useConsultChat } from "@/composables/useConsultChat.ts";
+import AdminHero from "@/components/admin/AdminHero.vue";
+import AdminStat from "@/components/admin/AdminStat.vue";
 
 const { t } = useI18n();
 
@@ -142,6 +151,9 @@ const filteredSessions = computed(() => {
       item.last_message_preview.toLowerCase().includes(key)
   );
 });
+
+const openCount = computed(() => sessions.value.filter((item) => item.status === "open").length);
+const unreadCount = computed(() => sessions.value.reduce((sum, item) => sum + (item.unread || 0), 0));
 
 const statusText = (status: string): string =>
   status === "open" ? t("views.teacher.chat.statusOpen") : t("views.teacher.chat.statusClosed");
@@ -182,14 +194,26 @@ onMounted(async () => {
 </script>
 
 <style lang="scss" scoped>
-.tc-page { display: flex; flex-direction: column; gap: 14px; height: 100%; }
-.board-head { h1 { font-size: 22px; font-weight: 700; margin: 0; color: var(--el-text-color-primary); } .board-sub { margin: 4px 0 0; font-size: 13px; color: var(--el-text-color-secondary); } }
-.tc-layout { display: grid; grid-template-columns: 240px 1fr 240px; gap: 14px; height: calc(100vh - 160px); min-height: 400px; }
-.tc-list { display: flex; flex-direction: column; gap: 4px; padding: 10px; background: var(--el-bg-color); border: 1px solid var(--el-border-color-light); border-radius: 12px; overflow-y: auto; }
-.tc-list-search { margin-bottom: 6px; }
+.hero-count { font-size: 12px; color: var(--el-text-color-secondary); }
+.tc-layout { flex: 1; min-height: 0; display: grid; grid-template-columns: 260px minmax(0, 1fr) 240px; gap: 12px; }
+.tc-list {
+  display: flex; flex-direction: column; gap: 4px; padding: 10px; min-height: 0; overflow-y: auto;
+  background: color-mix(in srgb, var(--el-bg-color) 76%, transparent);
+  border: 1px solid color-mix(in srgb, var(--el-border-color) 45%, transparent);
+  border-radius: 20px;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.03), 0 18px 40px -28px rgba(16, 24, 40, 0.24);
+  backdrop-filter: saturate(180%) blur(18px);
+}
 .tc-list-empty { padding: 24px 8px; text-align: center; font-size: 12px; line-height: 1.7; color: var(--el-text-color-secondary); }
 .tc-item { display: flex; align-items: center; gap: 8px; padding: 8px; border: 1px solid transparent; border-radius: 10px; background: transparent; text-align: left; cursor: pointer; .tc-item-body { flex: 1; min-width: 0; } .tc-item-head { display: flex; justify-content: space-between; .tc-name { font-size: 13px; font-weight: 600; } .tc-time { font-size: 11px; color: var(--el-text-color-secondary); } } .tc-item-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 2px; .tc-preview { font-size: 12px; color: var(--el-text-color-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; } .tc-badge { background: var(--el-color-danger); color: #fff; font-size: 11px; border-radius: 10px; padding: 0 6px; margin-left: 4px; } } &:hover { background: color-mix(in srgb, var(--el-color-primary) 6%, transparent); } &.active { background: color-mix(in srgb, var(--el-color-primary) 12%, transparent); border-color: var(--el-color-primary); } }
-.tc-chat { display: flex; flex-direction: column; background: var(--el-bg-color); border: 1px solid var(--el-border-color-light); border-radius: 12px; overflow: hidden; }
+.tc-chat {
+  display: flex; flex-direction: column; min-height: 0; overflow: hidden;
+  background: color-mix(in srgb, var(--el-bg-color) 76%, transparent);
+  border: 1px solid color-mix(in srgb, var(--el-border-color) 45%, transparent);
+  border-radius: 20px;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.03), 0 18px 40px -28px rgba(16, 24, 40, 0.24);
+  backdrop-filter: saturate(180%) blur(18px);
+}
 .tc-chat-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--el-border-color-lighter); h3 { margin: 0; font-size: 15px; font-weight: 600; } p { margin: 2px 0 0; font-size: 12px; color: var(--el-text-color-secondary); } }
 .tc-chat-body { flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
 .tc-empty-inline { margin: auto; font-size: 13px; color: var(--el-text-color-secondary); }
@@ -197,6 +221,6 @@ onMounted(async () => {
 .tc-chat-input { display: flex; gap: 8px; padding: 10px; border-top: 1px solid var(--el-border-color-lighter); align-items: flex-end; .el-button { flex-shrink: 0; } }
 .tc-closed { padding: 12px; text-align: center; font-size: 12px; color: var(--el-text-color-secondary); border-top: 1px solid var(--el-border-color-lighter); background: var(--el-fill-color-lighter); }
 .tc-empty { flex: 1; display: flex; align-items: center; justify-content: center; font-size: 14px; color: var(--el-text-color-secondary); }
-.tc-info { padding: 14px; background: var(--el-bg-color); border: 1px solid var(--el-border-color-light); border-radius: 12px; overflow-y: auto; h3 { margin: 0 0 10px; font-size: 15px; font-weight: 600; } .tc-info-item { display: flex; justify-content: space-between; font-size: 13px; padding: 4px 0; span:first-child { color: var(--el-text-color-secondary); } } .tc-info-section { margin-top: 12px; h4 { margin: 0 0 6px; font-size: 13px; font-weight: 600; color: var(--el-text-color-secondary); } p { margin: 0; font-size: 13px; line-height: 1.6; color: var(--el-text-color-regular); } } }
-@media (max-width: 900px) { .tc-layout { grid-template-columns: 1fr; height: auto; } }
+.tc-info { padding: 14px; min-height: 0; overflow-y: auto; background: color-mix(in srgb, var(--el-bg-color) 76%, transparent); border: 1px solid color-mix(in srgb, var(--el-border-color) 45%, transparent); border-radius: 20px; box-shadow: 0 1px 2px rgba(16, 24, 40, 0.03), 0 18px 40px -28px rgba(16, 24, 40, 0.24); backdrop-filter: saturate(180%) blur(18px); h3 { margin: 0 0 10px; font-size: 15px; font-weight: 600; } .tc-info-item { display: flex; justify-content: space-between; font-size: 13px; padding: 4px 0; span:first-child { color: var(--el-text-color-secondary); } } .tc-info-section { margin-top: 12px; h4 { margin: 0 0 6px; font-size: 13px; font-weight: 600; color: var(--el-text-color-secondary); } p { margin: 0; font-size: 13px; line-height: 1.6; color: var(--el-text-color-regular); } } }
+@media (max-width: 1200px) { .tc-layout { grid-template-columns: 1fr; } }
 </style>
