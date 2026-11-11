@@ -1,0 +1,271 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 1220" width="1440" height="1220" font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, Arial, sans-serif">
+  <rect x="0" y="0" width="1440" height="1220" fill="#ffffff"/>
+
+  <text x="40" y="44" font-size="26" font-weight="700" fill="#0f172a">升学猫 UpCat · 功能结构图</text>
+  <text x="40" y="70" font-size="13" fill="#64748b">三端角色（学生 / 教师 / 管理员）· 页面路由与业务域 · 公共支撑能力 · 落地状态如实标注</text>
+  <text x="1400" y="44" font-size="12" fill="#94a3b8" text-anchor="end">依据代码核对 · 2026-11-10</text>
+
+  <!-- 图例 -->
+  <rect x="40" y="90" width="12" height="12" rx="3" fill="#eff6ff" stroke="#2563eb"/><text x="58" y="101" font-size="12" fill="#475569">已落地（默认，不另标）</text>
+  <rect x="220" y="90" width="12" height="12" rx="3" fill="#fef3c7" stroke="#f59e0b"/><text x="238" y="101" font-size="12" fill="#475569">部分落地</text>
+  <rect x="330" y="90" width="12" height="12" rx="3" fill="#f1f5f9" stroke="#94a3b8" stroke-dasharray="3 2"/><text x="348" y="101" font-size="12" fill="#475569">规划中</text>
+  <rect x="430" y="90" width="12" height="12" rx="3" fill="#f0fdfa" stroke="#0f766e"/><text x="448" y="101" font-size="12" fill="#475569">公共能力</text>
+  <text x="560" y="101" font-size="12" fill="#94a3b8">功能域按角色组织；仅对有明确差距的模块加状态徽标，逐项口径见文末</text>
+
+  <!-- ========== 学生端 ========== -->
+  <rect x="40" y="136" width="440" height="844" rx="14" fill="#f8fafc" stroke="#bfdbfe"/>
+  <rect x="40" y="136" width="440" height="56" rx="14" fill="#2563eb"/>
+  <rect x="40" y="176" width="440" height="16" fill="#2563eb"/>
+  <text x="60" y="163" font-size="17" font-weight="700" fill="#ffffff">学生端</text>
+  <text x="60" y="183" font-size="11" fill="#dbeafe">portal: student · 默认落地 /home · 升学与求职主线</text>
+
+  <!-- 学生 1 -->
+  <rect x="56" y="204" width="408" height="68" rx="8" fill="#eff6ff" stroke="#bfdbfe"/>
+  <rect x="56" y="204" width="4" height="68" rx="2" fill="#2563eb"/>
+  <text x="72" y="230" font-size="14.5" font-weight="700" fill="#1e293b">首页工作台</text>
+  <text x="72" y="248" font-size="11" fill="#64748b">/home · GET /me/dashboard</text>
+  <text x="72" y="265" font-size="11.5" fill="#475569">个人看板 · 公告 · 快捷入口</text>
+  <rect x="398" y="214" width="50" height="20" rx="10" fill="#fef3c7" stroke="#f59e0b"/><text x="423" y="228" font-size="11" fill="#92400e" text-anchor="middle">部分</text>
+
+  <!-- 学生 2 -->
+  <rect x="56" y="280" width="408" height="68" rx="8" fill="#eff6ff" stroke="#bfdbfe"/>
+  <rect x="56" y="280" width="4" height="68" rx="2" fill="#2563eb"/>
+  <text x="72" y="306" font-size="14.5" font-weight="700" fill="#1e293b">院校专业库</text>
+  <text x="72" y="324" font-size="11" fill="#64748b">/schools · /schools/:id · /institutions</text>
+  <text x="72" y="341" font-size="11.5" fill="#475569">院校 / 专业 / 分数线 · 收藏 · 冲稳保</text>
+
+  <!-- 学生 3 -->
+  <rect x="56" y="356" width="408" height="68" rx="8" fill="#eff6ff" stroke="#bfdbfe"/>
+  <rect x="56" y="356" width="4" height="68" rx="2" fill="#2563eb"/>
+  <text x="72" y="382" font-size="14.5" font-weight="700" fill="#1e293b">升学规划</text>
+  <text x="72" y="400" font-size="11" fill="#64748b">/plan · /plan/targets · /plan/generate</text>
+  <text x="72" y="417" font-size="11.5" fill="#475569">目标管理 · AI 方案生成 · 备考打卡</text>
+
+  <!-- 学生 4 -->
+  <rect x="56" y="432" width="408" height="68" rx="8" fill="#eff6ff" stroke="#bfdbfe"/>
+  <rect x="56" y="432" width="4" height="68" rx="2" fill="#2563eb"/>
+  <text x="72" y="458" font-size="14.5" font-weight="700" fill="#1e293b">职位广场</text>
+  <text x="72" y="476" font-size="11" fill="#64748b">/jobs · /jobs/:id · GET /jobs/facets</text>
+  <text x="72" y="493" font-size="11.5" fill="#475569">已发布职位 · 分面筛选 · 分类标签</text>
+
+  <!-- 学生 5 -->
+  <rect x="56" y="508" width="408" height="68" rx="8" fill="#eff6ff" stroke="#bfdbfe"/>
+  <rect x="56" y="508" width="4" height="68" rx="2" fill="#2563eb"/>
+  <text x="72" y="534" font-size="14.5" font-weight="700" fill="#1e293b">AI 智能助手</text>
+  <text x="72" y="552" font-size="11" fill="#64748b">/ai · /api/v1/ai/chat/stream（SSE）</text>
+  <text x="72" y="569" font-size="11.5" fill="#475569">逐 token · 意图路由 · 执行轨迹 · 知识溯源</text>
+
+  <!-- 学生 6 -->
+  <rect x="56" y="584" width="408" height="68" rx="8" fill="#eff6ff" stroke="#bfdbfe"/>
+  <rect x="56" y="584" width="4" height="68" rx="2" fill="#2563eb"/>
+  <text x="72" y="610" font-size="14.5" font-weight="700" fill="#1e293b">简历中心</text>
+  <text x="72" y="628" font-size="11" fill="#64748b">/resume · /me/resumes</text>
+  <text x="72" y="645" font-size="11.5" fill="#475569">多版本编辑 · 上传 · 审核批注 · 导出</text>
+  <rect x="398" y="594" width="50" height="20" rx="10" fill="#fef3c7" stroke="#f59e0b"/><text x="423" y="608" font-size="11" fill="#92400e" text-anchor="middle">部分</text>
+
+  <!-- 学生 7 -->
+  <rect x="56" y="660" width="408" height="68" rx="8" fill="#eff6ff" stroke="#bfdbfe"/>
+  <rect x="56" y="660" width="4" height="68" rx="2" fill="#2563eb"/>
+  <text x="72" y="686" font-size="14.5" font-weight="700" fill="#1e293b">投递与面试</text>
+  <text x="72" y="704" font-size="11" fill="#64748b">/applications · /interview</text>
+  <text x="72" y="721" font-size="11.5" fill="#475569">进程跟踪 · 面试安排与反馈 · Offer</text>
+  <rect x="398" y="670" width="50" height="20" rx="10" fill="#fef3c7" stroke="#f59e0b"/><text x="423" y="684" font-size="11" fill="#92400e" text-anchor="middle">部分</text>
+
+  <!-- 学生 8 -->
+  <rect x="56" y="736" width="408" height="68" rx="8" fill="#eff6ff" stroke="#bfdbfe"/>
+  <rect x="56" y="736" width="4" height="68" rx="2" fill="#2563eb"/>
+  <text x="72" y="762" font-size="14.5" font-weight="700" fill="#1e293b">职业测评与去向</text>
+  <text x="72" y="780" font-size="11" fill="#64748b">/assessment · /direction · /me/destination</text>
+  <text x="72" y="797" font-size="11.5" fill="#475569">霍兰德测评 · 毕业去向登记与确认</text>
+  <rect x="398" y="746" width="50" height="20" rx="10" fill="#fef3c7" stroke="#f59e0b"/><text x="423" y="760" font-size="11" fill="#92400e" text-anchor="middle">部分</text>
+
+  <!-- 学生 9 -->
+  <rect x="56" y="812" width="408" height="68" rx="8" fill="#eff6ff" stroke="#bfdbfe"/>
+  <rect x="56" y="812" width="4" height="68" rx="2" fill="#2563eb"/>
+  <text x="72" y="838" font-size="14.5" font-weight="700" fill="#1e293b">资讯与咨询</text>
+  <text x="72" y="856" font-size="11" fill="#64748b">/news · /consult · /chat/sessions</text>
+  <text x="72" y="873" font-size="11.5" fill="#475569">已发布文章 · 师生会话 · 双向已读水位</text>
+
+  <!-- 学生 10 -->
+  <rect x="56" y="888" width="408" height="68" rx="8" fill="#eff6ff" stroke="#bfdbfe"/>
+  <rect x="56" y="888" width="4" height="68" rx="2" fill="#2563eb"/>
+  <text x="72" y="914" font-size="14.5" font-weight="700" fill="#1e293b">个人中心</text>
+  <text x="72" y="932" font-size="11" fill="#64748b">/profile · GET/PATCH /me</text>
+  <text x="72" y="949" font-size="11.5" fill="#475569">档案 · 技能 · 目标方向 · 口令修改</text>
+
+  <!-- ========== 教师端 ========== -->
+  <rect x="500" y="136" width="440" height="844" rx="14" fill="#f8fafc" stroke="#ddd6fe"/>
+  <rect x="500" y="136" width="440" height="56" rx="14" fill="#7c3aed"/>
+  <rect x="500" y="176" width="440" height="16" fill="#7c3aed"/>
+  <text x="520" y="163" font-size="17" font-weight="700" fill="#ffffff">教师端</text>
+  <text x="520" y="183" font-size="11" fill="#ede9fe">portal: teacher · 默认落地 /teacher/board · 指导与审核主线</text>
+
+  <rect x="516" y="204" width="408" height="68" rx="8" fill="#f5f3ff" stroke="#ddd6fe"/>
+  <rect x="516" y="204" width="4" height="68" rx="2" fill="#7c3aed"/>
+  <text x="532" y="230" font-size="14.5" font-weight="700" fill="#1e293b">教师工作台</text>
+  <text x="532" y="248" font-size="11" fill="#64748b">/teacher/board · /me/dashboard</text>
+  <text x="532" y="265" font-size="11.5" fill="#475569">统计概览 · 待办与快捷入口</text>
+
+  <rect x="516" y="280" width="408" height="68" rx="8" fill="#f5f3ff" stroke="#ddd6fe"/>
+  <rect x="516" y="280" width="4" height="68" rx="2" fill="#7c3aed"/>
+  <text x="532" y="306" font-size="14.5" font-weight="700" fill="#1e293b">学生管理</text>
+  <text x="532" y="324" font-size="11" fill="#64748b">/teacher/students · /admin/students（只读视图）</text>
+  <text x="532" y="341" font-size="11.5" fill="#475569">名单筛选 · 学籍档案 · 升学就业进展</text>
+
+  <rect x="516" y="356" width="408" height="68" rx="8" fill="#f5f3ff" stroke="#ddd6fe"/>
+  <rect x="516" y="356" width="4" height="68" rx="2" fill="#7c3aed"/>
+  <text x="532" y="382" font-size="14.5" font-weight="700" fill="#1e293b">简历审核</text>
+  <text x="532" y="400" font-size="11" fill="#64748b">/teacher/resumes · /teacher/resumes/:id/review</text>
+  <text x="532" y="417" font-size="11.5" fill="#475569">待审优先 · 通过 / 退回 · 审核链时间线</text>
+
+  <rect x="516" y="432" width="408" height="68" rx="8" fill="#f5f3ff" stroke="#ddd6fe"/>
+  <rect x="516" y="432" width="4" height="68" rx="2" fill="#7c3aed"/>
+  <text x="532" y="458" font-size="14.5" font-weight="700" fill="#1e293b">职位管理</text>
+  <text x="532" y="476" font-size="11" fill="#64748b">/teacher/jobs · /teacher/jobs/:id</text>
+  <text x="532" y="493" font-size="11.5" fill="#475569">本人职位 CRUD · 上架 / 下架 · 标签</text>
+
+  <rect x="516" y="508" width="408" height="68" rx="8" fill="#f5f3ff" stroke="#ddd6fe"/>
+  <rect x="516" y="508" width="4" height="68" rx="2" fill="#7c3aed"/>
+  <text x="532" y="534" font-size="14.5" font-weight="700" fill="#1e293b">资讯文章</text>
+  <text x="532" y="552" font-size="11" fill="#64748b">/teacher/articles · /teacher/articles/:id</text>
+  <text x="532" y="569" font-size="11.5" fill="#475569">草稿 / 发布 / 下架 · 服务层按角色收窄</text>
+
+  <rect x="516" y="584" width="408" height="68" rx="8" fill="#f5f3ff" stroke="#ddd6fe"/>
+  <rect x="516" y="584" width="4" height="68" rx="2" fill="#7c3aed"/>
+  <text x="532" y="610" font-size="14.5" font-weight="700" fill="#1e293b">分析报告</text>
+  <text x="532" y="628" font-size="11" fill="#64748b">/teacher/reports · /admin/reports</text>
+  <text x="532" y="645" font-size="11.5" fill="#475569">rule 引擎聚合 · 状态查询（llm 引擎预留）</text>
+  <rect x="858" y="594" width="50" height="20" rx="10" fill="#fef3c7" stroke="#f59e0b"/><text x="883" y="608" font-size="11" fill="#92400e" text-anchor="middle">部分</text>
+
+  <rect x="516" y="660" width="408" height="68" rx="8" fill="#f5f3ff" stroke="#ddd6fe"/>
+  <rect x="516" y="660" width="4" height="68" rx="2" fill="#7c3aed"/>
+  <text x="532" y="686" font-size="14.5" font-weight="700" fill="#1e293b">师生咨询</text>
+  <text x="532" y="704" font-size="11" fill="#64748b">/teacher/chat · /chat/sessions · /chat/messages</text>
+  <text x="532" y="721" font-size="11.5" fill="#475569">会话 · 消息落库 · 双向已读水位 · 实时推送</text>
+
+  <rect x="516" y="736" width="408" height="68" rx="8" fill="#f5f3ff" stroke="#ddd6fe"/>
+  <rect x="516" y="736" width="4" height="68" rx="2" fill="#7c3aed"/>
+  <text x="532" y="762" font-size="14.5" font-weight="700" fill="#1e293b">去向确认</text>
+  <text x="532" y="780" font-size="11" fill="#64748b">/teacher/destinations · /review</text>
+  <text x="532" y="797" font-size="11.5" fill="#475569">学生毕业去向登记审核与确认</text>
+
+  <rect x="516" y="812" width="408" height="68" rx="8" fill="#f5f3ff" stroke="#ddd6fe"/>
+  <rect x="516" y="812" width="4" height="68" rx="2" fill="#7c3aed"/>
+  <text x="532" y="838" font-size="14.5" font-weight="700" fill="#1e293b">个人中心</text>
+  <text x="532" y="856" font-size="11" fill="#64748b">/teacher/profile · /me</text>
+  <text x="532" y="873" font-size="11.5" fill="#475569">档案 · 角色信息 · 口令修改</text>
+
+  <rect x="516" y="888" width="408" height="68" rx="8" fill="#f5f3ff" stroke="#ddd6fe"/>
+  <rect x="516" y="888" width="4" height="68" rx="2" fill="#7c3aed"/>
+  <text x="532" y="914" font-size="14.5" font-weight="700" fill="#1e293b">实时通知</text>
+  <text x="532" y="932" font-size="11" fill="#64748b">顶栏铃铛 · /ws/notifications</text>
+  <text x="532" y="949" font-size="11.5" fill="#475569">咨询 / 审核 / 公告事件定向推送</text>
+
+  <!-- ========== 管理端 ========== -->
+  <rect x="960" y="136" width="440" height="844" rx="14" fill="#f8fafc" stroke="#99f6e4"/>
+  <rect x="960" y="136" width="440" height="56" rx="14" fill="#0f766e"/>
+  <rect x="960" y="176" width="440" height="16" fill="#0f766e"/>
+  <text x="980" y="163" font-size="17" font-weight="700" fill="#ffffff">管理端</text>
+  <text x="980" y="183" font-size="11" fill="#ccfbf1">portal: admin · 默认落地 /admin/dashboard · 平台运维主线</text>
+
+  <rect x="976" y="204" width="408" height="68" rx="8" fill="#f0fdfa" stroke="#99f6e4"/>
+  <rect x="976" y="204" width="4" height="68" rx="2" fill="#0f766e"/>
+  <text x="992" y="230" font-size="14.5" font-weight="700" fill="#1e293b">数据大盘</text>
+  <text x="992" y="248" font-size="11" fill="#64748b">/admin/dashboard · /admin/overview</text>
+  <text x="992" y="265" font-size="11.5" fill="#475569">四组实时聚合 · 近 6 月趋势（ECharts）</text>
+
+  <rect x="976" y="280" width="408" height="68" rx="8" fill="#f0fdfa" stroke="#99f6e4"/>
+  <rect x="976" y="280" width="4" height="68" rx="2" fill="#0f766e"/>
+  <text x="992" y="306" font-size="14.5" font-weight="700" fill="#1e293b">账号与学生名单</text>
+  <text x="992" y="324" font-size="11" fill="#64748b">/admin/users · /admin/students</text>
+  <text x="992" y="341" font-size="11.5" fill="#475569">增删改查 · 启停 · 学籍只读视图</text>
+
+  <rect x="976" y="356" width="408" height="68" rx="8" fill="#f0fdfa" stroke="#99f6e4"/>
+  <rect x="976" y="356" width="4" height="68" rx="2" fill="#0f766e"/>
+  <text x="992" y="382" font-size="14.5" font-weight="700" fill="#1e293b">院校与标签体系</text>
+  <text x="992" y="400" font-size="11" fill="#64748b">/admin/schools · /admin/tags · /admin/institutions</text>
+  <text x="992" y="417" font-size="11.5" fill="#475569">院校 / 专业 / 分数线 · 标签启停</text>
+
+  <rect x="976" y="432" width="408" height="68" rx="8" fill="#f0fdfa" stroke="#99f6e4"/>
+  <rect x="976" y="432" width="4" height="68" rx="2" fill="#0f766e"/>
+  <text x="992" y="458" font-size="14.5" font-weight="700" fill="#1e293b">职位管理</text>
+  <text x="992" y="476" font-size="11" fill="#64748b">/admin/jobs · /admin/jobs/:id/publish</text>
+  <text x="992" y="493" font-size="11.5" fill="#475569">全站职位 · 草稿/发布/关闭 · 分类标签</text>
+
+  <rect x="976" y="508" width="408" height="68" rx="8" fill="#f0fdfa" stroke="#99f6e4"/>
+  <rect x="976" y="508" width="4" height="68" rx="2" fill="#0f766e"/>
+  <text x="992" y="534" font-size="14.5" font-weight="700" fill="#1e293b">知识库与 RAG</text>
+  <text x="992" y="552" font-size="11" fill="#64748b">/admin/knowledge · /admin/documents</text>
+  <text x="992" y="569" font-size="11.5" fill="#475569">上传 / 切分 / 发布 / 检索 · 向量一键补齐</text>
+
+  <rect x="976" y="584" width="408" height="68" rx="8" fill="#f0fdfa" stroke="#99f6e4"/>
+  <rect x="976" y="584" width="4" height="68" rx="2" fill="#0f766e"/>
+  <text x="992" y="610" font-size="14.5" font-weight="700" fill="#1e293b">资讯文章</text>
+  <text x="992" y="628" font-size="11" fill="#64748b">/admin/articles · /publish · /offline</text>
+  <text x="992" y="645" font-size="11.5" fill="#475569">全流程 CRUD · 状态机 · 分类绑定</text>
+
+  <rect x="976" y="660" width="408" height="68" rx="8" fill="#f0fdfa" stroke="#99f6e4"/>
+  <rect x="976" y="660" width="4" height="68" rx="2" fill="#0f766e"/>
+  <text x="992" y="686" font-size="14.5" font-weight="700" fill="#1e293b">简历审核</text>
+  <text x="992" y="704" font-size="11" fill="#64748b">/admin/resumes · /admin/resumes/:id/review</text>
+  <text x="992" y="721" font-size="11.5" fill="#475569">待审优先 · 审核链 · 事务防并发</text>
+
+  <rect x="976" y="736" width="408" height="68" rx="8" fill="#f0fdfa" stroke="#99f6e4"/>
+  <rect x="976" y="736" width="4" height="68" rx="2" fill="#0f766e"/>
+  <text x="992" y="762" font-size="14.5" font-weight="700" fill="#1e293b">分析报告</text>
+  <text x="992" y="780" font-size="11" fill="#64748b">/admin/reports · /admin/reports/generate</text>
+  <text x="992" y="797" font-size="11.5" fill="#475569">rule 引擎 · 状态机（llm 引擎预留）</text>
+  <rect x="1318" y="746" width="50" height="20" rx="10" fill="#fef3c7" stroke="#f59e0b"/><text x="1343" y="760" font-size="11" fill="#92400e" text-anchor="middle">部分</text>
+
+  <rect x="976" y="812" width="408" height="68" rx="8" fill="#f0fdfa" stroke="#99f6e4"/>
+  <rect x="976" y="812" width="4" height="68" rx="2" fill="#0f766e"/>
+  <text x="992" y="838" font-size="14.5" font-weight="700" fill="#1e293b">智能体运行监控</text>
+  <text x="992" y="856" font-size="11" fill="#64748b">/admin/monitor · /admin/agent-runs</text>
+  <text x="992" y="873" font-size="11.5" fill="#475569">agent_runs 只读 · 节点链路时间线</text>
+
+  <rect x="976" y="888" width="408" height="68" rx="8" fill="#f0fdfa" stroke="#99f6e4"/>
+  <rect x="976" y="888" width="4" height="68" rx="2" fill="#0f766e"/>
+  <text x="992" y="914" font-size="14.5" font-weight="700" fill="#1e293b">平台设置与运维</text>
+  <text x="992" y="932" font-size="11" fill="#64748b">/admin/settings · /admin/health · /admin/cache</text>
+  <text x="992" y="949" font-size="11.5" fill="#475569">API Key · 健康探针 · 缓存清理 · 系统信息</text>
+
+  <!-- ========== 公共支撑能力 ========== -->
+  <text x="40" y="1018" font-size="16" font-weight="700" fill="#0f766e">公共支撑能力（三端共享）</text>
+  <rect x="40" y="1032" width="1360" height="92" rx="12" fill="#f0fdfa" stroke="#99f6e4"/>
+
+  <rect x="56" y="1044" width="214" height="68" rx="8" fill="#ffffff" stroke="#99f6e4"/>
+  <text x="70" y="1068" font-size="13" font-weight="700" fill="#115e59">认证与会话</text>
+  <text x="70" y="1088" font-size="11" fill="#334155">验证码 · Argon2id · 不透明令牌</text>
+  <text x="70" y="1104" font-size="11" fill="#334155">三端 portal 守卫 + 后端兜底</text>
+
+  <rect x="282" y="1044" width="214" height="68" rx="8" fill="#ffffff" stroke="#99f6e4"/>
+  <text x="296" y="1068" font-size="13" font-weight="700" fill="#115e59">实时通信</text>
+  <text x="296" y="1088" font-size="11" fill="#334155">WS 一次性 ticket · 90s 心跳</text>
+  <text x="296" y="1104" font-size="11" fill="#334155">SSE 流式 · 通知铃铛</text>
+
+  <rect x="508" y="1044" width="214" height="68" rx="8" fill="#ffffff" stroke="#99f6e4"/>
+  <text x="522" y="1068" font-size="13" font-weight="700" fill="#115e59">AI 对话链路</text>
+  <text x="522" y="1088" font-size="11" fill="#334155">Rust SSE 代理 · LangGraph 编排</text>
+  <text x="522" y="1104" font-size="11" fill="#334155">RAG 融合 · 执行轨迹回放</text>
+
+  <rect x="734" y="1044" width="214" height="68" rx="8" fill="#ffffff" stroke="#99f6e4"/>
+  <text x="748" y="1068" font-size="13" font-weight="700" fill="#115e59">数据与检索</text>
+  <text x="748" y="1088" font-size="11" fill="#334155">SQLx 迁移 · pgvector HNSW</text>
+  <text x="748" y="1104" font-size="11" fill="#334155">RRF 融合 · Redis 热点缓存</text>
+
+  <rect x="960" y="1044" width="214" height="68" rx="8" fill="#ffffff" stroke="#99f6e4"/>
+  <text x="974" y="1068" font-size="13" font-weight="700" fill="#115e59">可视化与内容</text>
+  <text x="974" y="1088" font-size="11" fill="#334155">ECharts 看板 · AntV G6 执行图</text>
+  <text x="974" y="1104" font-size="11" fill="#334155">Markdown 渲染 · 三语言</text>
+
+  <rect x="1186" y="1044" width="214" height="68" rx="8" fill="#ffffff" stroke="#99f6e4"/>
+  <text x="1200" y="1068" font-size="13" font-weight="700" fill="#115e59">工程与交付</text>
+  <text x="1200" y="1088" font-size="11" fill="#334155">Compose 五容器 · 健康检查</text>
+  <text x="1200" y="1104" font-size="11" fill="#334155">一键安装 · 离线构建缓存</text>
+
+  <!-- 状态口径 -->
+  <rect x="40" y="1140" width="1360" height="60" rx="10" fill="#f8fafc" stroke="#e2e8f0"/>
+  <text x="56" y="1162" font-size="12" font-weight="700" fill="#475569">落地状态口径（不把目标能力当作已实现）</text>
+  <text x="56" y="1181" font-size="11" fill="#64748b">部分：学生工作台仅回填 profile；学生端简历 / 投递 / 面试 / Offer 业务流；PDF/Word 结构化解析　｜　规划：多 Agent 动作卡片、报告 llm 引擎</text>
+  <text x="56" y="1196" font-size="11" fill="#94a3b8">权威口径：readme/README.md §6、project/docs/项目介绍.md「落地状态」、rebuild/08 §0；页面来源 frontend/src/router/index.ts，接口来源 backend/src/api/router.rs</text>
+</svg>
