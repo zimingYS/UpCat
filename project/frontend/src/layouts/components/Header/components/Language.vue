@@ -33,7 +33,7 @@ const i18n = useI18n();
 const globalStore = useGlobalStore();
 const language = computed(() => globalStore.language);
 
-const languageList = ref<any>([]);
+const languageList = ref<{ label: string; value: string }[]>([]);
 
 onMounted(() => {
   handleSwitchLanguage();

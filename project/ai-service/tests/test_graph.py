@@ -54,8 +54,8 @@ async def retriever_hit(query: str, limit: int) -> list[dict]:
         {
             "chunk_id": "c1",
             "document_id": "d1",
-            "document_title": "学生宿舍管理规定",
-            "excerpt": "宿舍熄灯时间为 23:00，周末延长至 23:30。",
+            "document_title": "推免材料清单",
+            "excerpt": "推免申请需提交成绩单、专业排名证明与两封副教授以上推荐信。",
             "score": 0.87,
             "heading_path": "第三章",
             "category": "policy",
@@ -68,9 +68,11 @@ async def retriever_down(_query: str, _limit: int) -> list[dict]:
 
 
 class ClassifyTest(unittest.TestCase):
-    def test_campus_keywords(self) -> None:
-        self.assertEqual(classify_with_reason("宿舍几点熄灯？")[0], "campus")
-        self.assertEqual(classify_with_reason("奖学金怎么申请")[0], "campus")
+    def test_out_of_scope_questions_fall_back_to_general(self) -> None:
+        # 校内行政事务不设独立意图：不触发直答，按通用咨询走完整检索链路，
+        # 由基础规则里的服务边界条款收口。
+        self.assertEqual(classify_with_reason("宿舍几点熄灯？")[0], "general")
+        self.assertEqual(classify_with_reason("奖学金怎么申请")[0], "general")
 
     def test_career_keywords(self) -> None:
         self.assertEqual(classify_with_reason("简历要写几页")[0], "career")
@@ -118,7 +120,7 @@ class GraphTest(unittest.TestCase):
         )
         self.assertEqual(state["intent"], "study")
         self.assertEqual(len(state["citations"]), 1)
-        self.assertIn("[1]《学生宿舍管理规定》", state["context"])
+        self.assertIn("[1]《推免材料清单》", state["context"])
         nodes = [item["node"] for item in state["node_stats"]]
         self.assertEqual(nodes, ["router", "retrieve_knowledge", "compose_prompt"])
         self.assertIn("对等的资料来源", state["system_prompt"])
@@ -188,7 +190,7 @@ class GraphTest(unittest.TestCase):
         route_stat = ended[0]
         self.assertEqual(route_stat["detail"]["route"], "study")
         self.assertIn("绩点", route_stat["detail"]["reason"])
-        self.assertEqual(events[4][1][0]["title"], "学生宿舍管理规定")
+        self.assertEqual(events[4][1][0]["title"], "推免材料清单")
         final = events[-1][1]
         self.assertEqual(final["intent"], "study")
 

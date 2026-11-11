@@ -12,7 +12,7 @@ interface ILoginUser {
   password: string;
   securityCode: string;
   codeKey: string;
-  captchaPicture: any;
+  captchaPicture: string;
 }
 
 /** 登录表单逻辑：表单数据、校验规则、登录提交、验证码获取 */
@@ -33,11 +33,11 @@ export function useLoginForm() {
     captchaPicture: ""
   });
 
-  const loginRules: any = reactive<FormRules<ILoginUser>>({
+  const loginRules = reactive<FormRules<ILoginUser>>({
     loginName: [
       { required: true, message: t("menu.login.rules.loginName.required"), trigger: "blur" },
       {
-        validator: (_rule: any, value: any, callback: any) => {
+        validator: (_rule: unknown, value: string, callback: (error?: Error) => void) => {
           if (!/^[a-zA-Z0-9]+$/.test(value)) {
             callback(new Error(t("menu.login.rules.loginName.validator")));
           } else {
@@ -51,7 +51,7 @@ export function useLoginForm() {
       { required: true, message: t("menu.login.rules.password.required"), trigger: "blur" },
       { min: 6, max: 20, message: t("menu.login.rules.password.validator1"), trigger: "blur" },
       {
-        validator: (_rule: any, value: any, callback: any) => {
+        validator: (_rule: unknown, value: string, callback: (error?: Error) => void) => {
           if (!/^(?=.*\d)(?=.*[a-zA-Z]).+$/.test(value)) {
             callback(new Error(t("menu.login.rules.password.validator2")));
           } else {
@@ -79,7 +79,7 @@ export function useLoginForm() {
   /** 登录 —— 调用 Rust 后端 */
   const handleLogin = () => {
     if (!loginFormRef.value) return;
-    (loginFormRef.value as any).validate(async (valid: any, fields: any) => {
+    loginFormRef.value.validate(async (valid: boolean, fields?: unknown) => {
       const { loginName, password, securityCode, codeKey } = loginForm;
       if (valid) {
         try {

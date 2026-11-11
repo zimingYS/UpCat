@@ -171,7 +171,7 @@
               type="success"
               @click="publishJob(selected)"
             >上架</el-button>
-            <el-button size="small" @click="goApplicants(selected)">查看投递</el-button>
+            <el-button size="small" @click="goApplicants()">查看投递</el-button>
           </div>
         </template>
         <div v-else class="detail-empty">左侧选择职位查看详情</div>
@@ -523,7 +523,7 @@ const removeJob = async (job: Job): Promise<void> => {
   }
 };
 
-const goApplicants = (_job: Job): void => {
+const goApplicants = (): void => {
   view.value = "applications";
   fetchApplications();
 };

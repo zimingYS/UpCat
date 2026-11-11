@@ -410,7 +410,6 @@ const loadSkillOptions = async () => {
 };
 
 const onTabChange = async (key: string | number) => {
-  const k = String(key);
   if (key === "fav" && !favorites.value.length) {
     try {
       favorites.value = (await institutionApi.favorites()) ?? [];

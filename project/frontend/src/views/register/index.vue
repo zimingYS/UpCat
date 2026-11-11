@@ -148,7 +148,7 @@ interface IRegisterUser {
   confirmPassword: string;
   securityCode: string;
   codeKey: string;
-  captchaPicture: any;
+  captchaPicture: string;
 }
 
 const registerForm = reactive<IRegisterUser>({
@@ -161,11 +161,11 @@ const registerForm = reactive<IRegisterUser>({
   captchaPicture: ""
 });
 
-const registerRules: any = reactive<FormRules<IRegisterUser>>({
+const registerRules = reactive<FormRules<IRegisterUser>>({
   loginName: [
     { required: true, message: t("menu.register.rules.loginName.required"), trigger: "blur" },
     {
-      validator: (_rule: any, value: any, callback: any) => {
+      validator: (_rule: unknown, value: string, callback: (error?: Error) => void) => {
         if (!/^[a-zA-Z0-9]+$/.test(value)) {
           callback(new Error(t("menu.register.rules.loginName.validator")));
         } else {
@@ -179,7 +179,7 @@ const registerRules: any = reactive<FormRules<IRegisterUser>>({
     { required: true, message: t("menu.register.rules.password.required"), trigger: "blur" },
     { min: 6, max: 20, message: t("menu.register.rules.password.validator1"), trigger: "blur" },
     {
-      validator: (_rule: any, value: any, callback: any) => {
+      validator: (_rule: unknown, value: string, callback: (error?: Error) => void) => {
         if (!/^(?=.*\d)(?=.*[a-zA-Z]).+$/.test(value)) {
           callback(new Error(t("menu.register.rules.password.validator2")));
         } else {
@@ -192,7 +192,7 @@ const registerRules: any = reactive<FormRules<IRegisterUser>>({
   confirmPassword: [
     { required: true, message: t("menu.register.rules.confirmPassword.required"), trigger: "blur" },
     {
-      validator: (_rule: any, value: any, callback: any) => {
+      validator: (_rule: unknown, value: string, callback: (error?: Error) => void) => {
         if (value !== registerForm.password) {
           callback(new Error(t("menu.register.rules.confirmPassword.validator")));
         } else {
@@ -224,7 +224,7 @@ onMounted(() => {
 /** 注册 —— 调用 Rust 后端 */
 const handleRegister = () => {
   if (!registerFormRef.value) return;
-  (registerFormRef.value as any).validate(async (valid: any, fields: any) => {
+  registerFormRef.value.validate(async (valid: boolean, fields?: unknown) => {
     const { loginName, displayName, password, securityCode, codeKey } = registerForm;
     if (valid) {
       try {

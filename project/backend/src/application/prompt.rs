@@ -71,7 +71,7 @@ impl PromptService {
         }
         if category == "intent" && !slug.starts_with("intent_") {
             return Err(AppError::validation(
-                "领域提示的标识需以 intent_ 开头（如 intent_campus）",
+                "领域提示的标识需以 intent_ 开头（如 intent_study）",
             ));
         }
 

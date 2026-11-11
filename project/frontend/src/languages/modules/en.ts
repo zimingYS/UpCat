@@ -73,90 +73,16 @@ export default {
         }
       }
     },
-    home: {
-      auth: "Console",
-      title: "Workbench",
-      welcome: "Welcome to UpCat"
-    },
-    hall: {
-      title: "Service Hall",
-      searchPlaceholder: "Search affairs, regulations, notices…",
-      categoryAll: "All",
-      hotTitle: "Popular services",
-      startApply: "Start a request"
-    },
-    mine: {
-      title: "My Requests",
-      tabs: { all: "All", processing: "In review", approved: "Approved", rejected: "Rejected" },
-      empty: "No applications yet",
-      viewDetail: "View detail"
-    },
     ai: {
-      title: "AI Service Advisor",
-      placeholder: "Ask a service question…",
+      title: "AI Study & Career Advisor",
+      placeholder: "Ask about study or career planning…",
       newConversation: "New chat",
       clearHistory: "Clear history",
       confirmAction: "Confirm",
       cancelAction: "Cancel",
       feedbackLike: "Helpful",
       feedbackDislike: "Not helpful",
-      quickQuestions: ["When does the dorm lights out?", "I need repair", "Any class tomorrow?", "How to take leave?", "Scholarship requirements", "Reissue student ID", "How to get enrollment cert.?", "Where is the cafeteria?"]
-    },
-    notice: {
-      title: "Notices",
-      unread: "Unread",
-      readAll: "Mark all read",
-      viewDetail: "View detail",
-      publishBy: "Published by"
-    },
-    regulation: {
-      title: "Regulation Library",
-      searchPlaceholder: "Search regulations…",
-      categoryAll: "All categories",
-      effectiveAt: "Effective date",
-      viewCount: "Views",
-      download: "Download"
-    },
-    repair: {
-      title: "Repair Service"
-    },
-    schedule: {
-      title: "My Schedule",
-      today: "Today",
-      week: "This Week",
-      weekNum: "Week {n}",
-      period: "Period",
-      courses: "Courses",
-      events: "Events",
-      import: "Import",
-      refresh: "Refresh",
-      empty: "No courses scheduled",
-      noCourse: "None",
-      loadFail: "Failed to load schedule",
-      importSuccess: "Imported successfully",
-      importFail: "Import failed"
-    },
-    notification: {
-      title: "My Notifications",
-      all: "All",
-      unread: "Unread",
-      readAll: "Mark all read",
-      empty: "No notifications",
-      loadFail: "Failed to load notifications",
-      readFail: "Failed to mark read",
-      typeRepair: "Repair",
-      typeWorkflow: "Workflow",
-      typeAnnouncement: "Notice",
-      typeSchedule: "Schedule",
-      typeSystem: "System"
-    },
-    todo: {
-      title: "Todo",
-      today: "Today",
-      week: "This week",
-      month: "This month",
-      overdue: "Overdue",
-      empty: "No todos"
+      quickQuestions: ["How to pick a grad school?", "What documents for recommendation admission?", "How to check admission score lines?", "How to write a strong resume?", "When does autumn recruitment start?", "Balancing internship and exam prep?", "Common interview questions?", "Is a cross-major application harder?"]
     },
     profile: {
       title: "Profile",
@@ -226,10 +152,6 @@ export default {
         consult: "Messages",
         profile: "Profile"
       },
-      searchPlaceholder: "Search affairs, regulations, notices…",
-      navLogin: "Login",
-      navRegister: "Register",
-      navConsole: "Console",
       navLogout: "Logout",
       notification: {
         title: "Notifications",
@@ -237,67 +159,6 @@ export default {
         connected: "Live updates connected",
         offline: "Live updates offline"
       },
-      menu: [
-        { key: "workbench", icon: "HomeFilled", label: "Workbench" },
-        { key: "hall", icon: "OfficeBuilding", label: "Service Hall" },
-        { key: "apply", icon: "EditPen", label: "New Request" },
-        { key: "mine", icon: "Document", label: "My Requests" },
-        { key: "ai", icon: "ChatDotRound", label: "AI Advisor" },
-        { key: "notice", icon: "Bell", label: "Notices" },
-        { key: "regulation", icon: "Reading", label: "Regulation Library" },
-        { key: "todo", icon: "Calendar", label: "Todo" },
-        { key: "profile", icon: "User", label: "Profile" }
-      ],
-      welcome: {
-        greeting: "Good afternoon",
-        dateWeather: "Sat, Oct 31, 2026 · Cloudy 20℃",
-        summary: "AI-powered study planning, smart school matching, and one-stop career guidance — your future starts here.",
-        stats: { processing: "In review", todoToday: "Due today", unreadNotice: "Unread" }
-      },
-      quickTitle: "Start a request",
-      quickApply: [
-        { title: "AI Ask", desc: "Smart service consult", dept: "AI Assistant", count: 0 },
-        { title: "Leave request", desc: "On-campus", dept: "Student Office", count: 25 },
-        { title: "Enrollment cert.", desc: "Academic", dept: "Academic Office", count: 18 },
-        { title: "Dorm repair", desc: "Life service", dept: "Logistics", count: 32 },
-        { title: "Lost & found", desc: "Life service", dept: "Student Office", count: 12 },
-        { title: "Scholarship", desc: "Student", dept: "Student Affairs", count: 20 }
-      ],
-      myApplyTitle: "My requests",
-      myApplyTabs: ["All", "In review", "Approved", "Rejected"],
-      myApplyList: [
-        { name: "Leave request", step: "Submitted", status: "In review", statusType: "warning", time: "10-31 11:42" },
-        { name: "Enrollment cert.", step: "Completed", status: "Approved", statusType: "success", time: "10-30 18:40" },
-        { name: "Dorm repair", step: "Logistics handling", status: "In review", statusType: "warning", time: "10-30 09:09" },
-        { name: "Aid loan request", step: "Submitted", status: "In review", statusType: "warning", time: "10-29 08:22" },
-        { name: "Diploma reissue", step: "Submitted", status: "Rejected", statusType: "danger", time: "10-28 09:45" }
-      ],
-      aiTitle: "AI Service Advisor",
-      aiPlaceholder: "Ask a service question…",
-      aiHot: ["What materials for leave?", "How to get enrollment cert.?", "How to submit dorm repair?", "Scholarship review cycle?"],
-      hotTitle: "Popular services",
-      hotList: [
-        { name: "Leave request", cycle: "3 workdays" },
-        { name: "Enrollment cert.", cycle: "1 workday" },
-        { name: "Dorm repair", cycle: "2 workdays" },
-        { name: "Scholarship", cycle: "15-day cycle" }
-      ],
-      noticeTitle: "Latest notices",
-      noticeMore: "All notices",
-      noticeList: [
-        { title: "Fall 2026 enrollment info verification & cert. arrangement", dept: "Academic Office", date: "2026-10-28", read: 91 },
-        { title: "Travel reimbursement materials & centralized review", dept: "Finance Office", date: "2026-09-22", read: 10 },
-        { title: "Fall dorm utility inspection & repair guide", dept: "Logistics", date: "2026-09-19", read: 29 }
-      ],
-      todoTitle: "My todos",
-      todoMore: "Todo center",
-      todoList: [
-        { title: "Submit leave request attachment", tag: "Due today", important: true },
-        { title: "Confirm enrollment cert. pickup time", tag: "Due tomorrow", important: false },
-        { title: "Supplement scholarship materials", tag: "Overdue", important: true }
-      ],
-      guestHint: "Log in to view and handle your campus affairs",
-      footer: "© 2026 UpCat · AI-powered smart study & career platform"
     }
   },
   button: {
@@ -1109,21 +970,6 @@ export default {
           confirmDelete: "Confirm delete announcement \"{title}\"? This action is irreversible.", deleteSuccess: "Deleted successfully"
         }
       },
-      repair: {
-        title: "Repair Management", statusFilter: "Status", categoryFilter: "Category",
-        dateFrom: "Submit Start Date", dateTo: "Submit End Date",
-        table: { ticketNo: "Ticket No.", category: "Category", location: "Location", status: "Status", createdAt: "Submitted At", operation: "Operation" },
-        btn: { accept: "Accept", startProcess: "Start Processing", requestConfirm: "Request Confirm", reject: "Return", confirmReject: "Confirm Return" },
-        dialog: { reject: "Return Ticket", detail: "Ticket Detail" },
-        form: { ticketNo: "Ticket No.", rejectReason: "Return Reason", status: "Status", category: "Category", location: "Location", createdAt: "Submitted At", updatedAt: "Updated At", description: "Description" },
-        placeholder: { rejectReason: "Please enter return reason (required)" },
-        label: { flowHistory: "Flow History", statusChange: "Status changed to [{action}]", noFlow: "No flow records" },
-        msg: {
-          accept: "Accept", startProcess: "Start Processing", requestConfirm: "Request Student Confirm",
-          confirmAction: "Confirm action [{action}] on ticket {ticketNo}?", actionConfirm: "Action Confirm",
-          actionSuccess: "{action} successful", reqRejectReason: "Please enter return reason", rejected: "Returned"
-        }
-      },
       user: {
         title: "User Management", add: "Add User",
         searchPlaceholder: "Username/Display Name/Student No.", roleFilter: "Role Filter",
@@ -1137,21 +983,6 @@ export default {
           confirmAdd: "Confirm add user {username}?", addConfirm: "Add Confirm", addSuccess: "Added successfully",
           confirmToggle: "Confirm {action} account {username}?", accountStatus: "Account Status", toggleSuccess: "{action} successful",
           confirmDelete: "Confirm delete account {username} ({displayName})? This action is irreversible and will be logged.", deleteSuccess: "Deleted successfully"
-        }
-      },
-      workflow: {
-        title: "Workflow Templates", add: "Add Template",
-        searchPlaceholder: "Workflow name", statusFilter: "Status Filter",
-        table: { name: "Name", code: "Code", department: "Department", cycle: "Cycle", materialCount: "Materials", status: "Status", operation: "Operation" },
-        dialog: { edit: "Edit Template", add: "Add Template" },
-        form: { name: "Name", code: "Code", department: "Department", cycle: "Cycle", process: "Process", materials: "Materials" },
-        placeholder: { name: "e.g. Leave Application", department: "e.g. Academic Affairs", cycle: "e.g. 3 business days", process: "One step per line", materials: "One material per line" },
-        msg: {
-          reqName: "Please enter name", reqCode: "Please enter code", reqDepartment: "Please enter department",
-          editSuccess: "Edited successfully", addSuccess: "Added successfully",
-          confirmPublish: "Confirm publish workflow \"{name}\"?", publishConfirm: "Publish Confirm", publishSuccess: "Published successfully",
-          confirmWithdraw: "Confirm withdraw workflow \"{name}\"?", withdrawConfirm: "Withdraw Confirm", withdrawSuccess: "Withdrawn successfully",
-          confirmDelete: "Confirm delete workflow \"{name}\"?", deleteSuccess: "Deleted successfully"
         }
       },
       semester: {
@@ -1425,99 +1256,11 @@ export default {
         op: { edit: "Edit", preview: "Preview", more: "More" }
       }
     },
-    repair: {
-      title: "Repair",
-      tab: { submit: "Submit Repair", mine: "My Repairs" },
-      form: { category: "Category", campus: "Campus", building: "Building", room: "Room", location: "Location Detail", description: "Description", attachment: "Attachment" },
-      placeholder: { category: "Select category", campus: "Select campus", building: "e.g. Dorm Building 5", room: "e.g. 302", location: "e.g. Bathroom, Balcony", description: "Describe the issue in detail for maintenance staff" },
-      btn: { selectImage: "Select Image", submit: "Submit", reset: "Reset", confirmComplete: "Confirm Complete" },
-      tip: { attachment: "Upload up to 3 photos of the issue (effective after backend integration)" },
-      table: { ticketNo: "Ticket No.", category: "Category", location: "Location", status: "Status", createdAt: "Submitted At", operation: "Operation" },
-      dialog: { detail: "Ticket Detail" },
-      detailForm: { ticketNo: "Ticket No.", category: "Category", building: "Building", room: "Room", location: "Location Detail", description: "Description", status: "Status", createdAt: "Submitted At" },
-      label: { flowHistory: "Flow History", noFlow: "No flow records" },
-      msg: {
-        reqCategory: "Please select category", reqCampus: "Please select campus", reqBuilding: "Please enter building", reqRoom: "Please enter room", reqDescription: "Please describe the issue",
-        loadCategoryFail: "Failed to load categories, please check backend service",
-        confirmSubmit: "Confirm submit repair ticket?", submitConfirm: "Submit Confirm", submitSuccess: "Repair submitted successfully", submitFail: "Submit failed, please try again later",
-        loadFlowFail: "Failed to load flow history",
-        confirmCancel: "Confirm cancel ticket {ticketNo}?", cancelTitle: "Cancel Ticket", cancelSuccess: "Cancelled", cancelFail: "Cancel failed",
-        confirmComplete: "Confirm repair is completed?", completeTitle: "Confirm Complete", completeSuccess: "Confirmed complete", completeFail: "Confirm failed"
-      }
-    },
-    mine: {
-      title: "My Applications",
-      table: { index: "No.", type: "Type", title: "Title", status: "Status", createdAt: "Submitted At", operation: "Operation" },
-      btn: { viewDetail: "View Detail" },
-      empty: "No application records",
-      dialog: { detail: "Application Detail" },
-      form: { applyNo: "Application No.", type: "Type", title: "Title", status: "Status", createdAt: "Submitted At", content: "Content" },
-      label: { flowHistory: "Process History", operator: "Operator:" },
-      statusFilter: { all: "All" },
-      msg: { loadListFail: "Failed to load application list", loadDetailFail: "Failed to load detail" }
-    },
-    home: {
-      welcome: "Welcome, ", student: "",
-      card: { schedule: "Today's Schedule", todo: "My To-Do", repair: "Repair Overview", notice: "Campus Notice" },
-      empty: { noClass: "No classes today", noNotice: "No notices" },
-      todo: { uncompleted: "Uncompleted", pendingConfirm: "Pending Confirm" },
-      repair: { pending: "Pending", processing: "Processing", pendingConfirm: "Pending Confirm" },
-      quick: { ai: "AI Advisor", schedule: "Schedule", repair: "Repair", hall: "Service Hall" },
-      label: { section: "Section {start}-{end}" },
-      msg: { loadFail: "Failed to load home data" }
-    },
-    profile: {
-      label: { studentNo: "Student No.:" },
-      tab: { basic: "Basic Info", courses: "My Courses", tickets: "My Tickets", chats: "Chat History", feedback: "Feedback" },
-      form: { nickname: "Nickname" },
-      placeholder: { nickname: "Enter nickname" },
-      table: {
-        course: { index: "No.", name: "Course Name", teacher: "Teacher", credit: "Credit", location: "Location", time: "Time" },
-        ticket: { ticketNo: "Ticket No.", title: "Title", type: "Type", status: "Status", createdAt: "Created At" },
-        chat: { index: "No.", topic: "Topic", msgCount: "Messages", lastTime: "Last Time" },
-        feedback: { index: "No.", question: "Question", rating: "Rating", remark: "Remark", time: "Time" }
-      },
-      empty: { noCourse: "No courses", noTicket: "No tickets", noChat: "No chat records", noFeedback: "No feedback records" },
-      msg: { reqNickname: "Please enter nickname", loadFail: "Failed to load profile", loadDataFail: "Failed to load data", saveSuccess: "Saved successfully", saveFail: "Save failed" }
-    },
-    regulation: {
-      title: "Regulation Library",
-      placeholder: "Search regulations by keyword",
-      table: { title: "Title", publisher: "Publisher", version: "Version", effectiveDate: "Effective Date", status: "Status", operation: "Operation" },
-      btn: { viewOriginal: "View Original", askAi: "Ask AI" },
-      empty: "No regulations",
-      dialog: { detail: "Regulation Detail" },
-      label: { basicInfo: "Basic Info", contentPreview: "Content Preview", relatedClauses: "Related Clauses" },
-      form: { title: "Title", publisher: "Publisher", docNo: "Doc No.", version: "Version", effectiveDate: "Effective Date" },
-      category: { all: "All", studentStatus: "Student Status", exam: "Exam Management", scholarship: "Scholarship", dorm: "Dormitory", leave: "Leave Policy", graduation: "Graduation" },
-      statusText: { effective: "Valid", repealed: "Repealed", draft: "Draft" },
-      msg: { loadFail: "Failed to load regulations", loadDetailFail: "Failed to load detail", askPrefix: "Question about \"{title}\":" }
-    },
-    notice: {
-      title: "Notice & Announcement",
-      placeholder: { title: "Search by title", publisher: "Publisher", status: "Status" },
-      statusOption: { valid: "Valid", expired: "Expired", draft: "Draft" },
-      table: { title: "Title", publisher: "Publisher", publishTime: "Publish Time", validPeriod: "Valid Period", status: "Status", operation: "Operation" },
-      btn: { view: "View" },
-      empty: "No announcements",
-      dialog: { detail: "Announcement Detail" },
-      label: { publishedAt: "Published at", validUntil: "Valid until", read: "Read" },
-      msg: { loadListFail: "Failed to load announcements", loadDetailFail: "Failed to load detail" }
-    },
-    apply: {
-      result: { success: "Application submitted successfully", applyNo: "Application No.:", estimatedTime: "Estimated processing time:" },
-      btn: { viewProgress: "View Progress", continue: "Continue", selectFile: "Select File", submit: "Submit" },
-      breadcrumb: { hall: "Service Hall", current: "Current Item" },
-      card: { instruction: "Instructions", form: "Application Form" },
-      tab: { intro: "Introduction", process: "Process", materials: "Materials", notice: "Notes" },
-      placeholder: { date: "Select date", start: "Start date", end: "End date", select: "Please select", fileTip: "Supports file upload" },
-      faq: "FAQ", steps: "Progress"
-    },
     ai: {
       btn: { clear: "Clear Messages", submit: "Submit" },
       dialog: { feedback: "Feedback Reason" },
       placeholder: { feedback: "Please tell us what went wrong, we'll try to improve" },
-      msg: { sources: "Sources ({count})", page: "Page {page}", thinking: "AI is thinking...", welcome: "Start a conversation with AI advisor", like: "Like", dislike: "Dislike" },
+      msg: { sources: "Sources ({count})", page: "Page {page}", thinking: "AI is thinking...", welcome: "Start a conversation with the UpCat AI advisor", like: "Like", dislike: "Dislike" },
       session: { title: "Sessions", new: "New Chat", count: "messages", empty: "No sessions", clear: "Clear Chat" },
       studio: {
         name: "Career Agent",
@@ -1564,7 +1307,6 @@ export default {
           school: "School DB Agent",
           career: "Career Agent",
           general: "General Agent",
-          campus: "General Agent",
           chitchat: "General Agent"
         },
         trace: {
@@ -1641,37 +1383,11 @@ export default {
           "What to do after a resume parse fails",
           "Compare my study goal with this week's classes",
           "What to check when several offers arrive",
-          "Backend campus roles and skill gaps",
+          "Backend roles and skill gaps",
           "How to prepare a project review before an interview"
         ],
         when: ["20 min ago", "0 days ago", "1 day ago", "2 days ago", "3 days ago"]
       }
-    },
-    todo: {
-      tab: { today: "Today", week: "This Week", done: "Completed" },
-      title: "To-Do List", add: "Add To-Do", empty: "No to-do items",
-      collapse: { affairs: "Service Items", manual: "Manual Items" },
-      table: { title: "Title", source: "Source", deadline: "Deadline", status: "Status", operation: "Operation" },
-      source: { affairs: "Service Items", manual: "Manual" },
-      tag: { done: "Completed", pending: "Pending" },
-      emptyAffairs: "No service item to-do", emptyManual: "No manual to-do",
-      dialog: { add: "Add To-Do" },
-      form: { title: "Title", deadline: "Deadline" },
-      placeholder: { title: "Enter to-do title", deadline: "Select deadline" },
-      msg: {
-        reqTitle: "Please enter title", reqDeadline: "Please select deadline", loadFail: "Failed to load to-do",
-        addSuccess: "Added successfully", addFail: "Add failed", doneSuccess: "Completed", operationFail: "Operation failed",
-        confirmDelete: "Confirm delete this to-do?", deleteSuccess: "Deleted successfully", deleteFail: "Delete failed"
-      }
-    },
-    hall: {
-      title: "Service Hall", placeholder: "Search services", empty: "No services available",
-      label: { doneCount: "completed" }, btn: { goApply: "Apply" },
-      msg: { loadCategoryFail: "Failed to load categories", loadListFail: "Failed to load services" }
-    },
-    schedule: {
-      label: { section: "Section {n}", sectionRange: "Section {start}-{end}" },
-      weekday: { mon: "Mon", tue: "Tue", wed: "Wed", thu: "Thu", fri: "Fri", sat: "Sat", sun: "Sun" }
     },
     adminIndex: { loading: "Entering admin dashboard..." }
   }

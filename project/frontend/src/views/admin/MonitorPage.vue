@@ -1186,7 +1186,7 @@ const categoryHint = computed(() => {
     case "base":
       return "基础规则全局只有一条生效，会替换现有默认规则";
     case "intent":
-      return "标识需以 intent_ 开头（如 intent_campus），按意图替换侧重说明";
+      return "标识需以 intent_ 开头（如 intent_study），按意图替换侧重说明";
     default:
       return "附加规则按排序叠加在基础规则之后，适合临时禁令";
   }

@@ -446,10 +446,6 @@ const ACTION_LINKS: Record<string, { path: string; i18nKey: string }[]> = {
     { path: "/plan", i18nKey: "views.ai.studio.actions.plan" },
     { path: "/direction", i18nKey: "views.ai.studio.actions.direction" }
   ],
-  campus: [
-    { path: "/news", i18nKey: "views.ai.studio.actions.news" },
-    { path: "/consult", i18nKey: "views.ai.studio.actions.consult" }
-  ],
   general: [
     { path: "/news", i18nKey: "views.ai.studio.actions.news" },
     { path: "/consult", i18nKey: "views.ai.studio.actions.consult" }

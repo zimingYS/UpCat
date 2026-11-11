@@ -1,7 +1,7 @@
 <template>
   <el-icon :size="props.size">
     <component v-if="!props.name.startsWith(SVG_PREFIX)" :is="props.name"></component>
-    <component v-if="props.name.startsWith(SVG_PREFIX)" is="SvgIcon" :name="props.name.slice(SVG_PREFIX.length)" :width="props.size" :height="props.size"></component>
+    <component v-if="props.name.startsWith(SVG_PREFIX)" :is="'SvgIcon'" :name="props.name.slice(SVG_PREFIX.length)" :width="props.size" :height="props.size"></component>
   </el-icon>
 </template>
 

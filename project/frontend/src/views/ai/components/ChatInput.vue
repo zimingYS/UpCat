@@ -41,7 +41,7 @@ const { t } = useI18n();
 /** 输入文本 */
 const inputText = ref<string>("");
 
-/** 快捷问题（走 i18n，覆盖办事引导/规章问答/报修诊断/课表助手等 Agent 场景） */
+/** 快捷问题（走 i18n，覆盖升学规划 / 院校择校 / 求职就业场景） */
 const quickQuestions = computed<string[]>(() => t("menu.ai.quickQuestions") as unknown as string[]);
 
 /** 发送消息 */

@@ -1,14 +1,14 @@
-import type { App } from "vue";
+import type { App, Directive } from "vue";
 import throttle from "./modules/throttle";
 
-const directivesList: any = {
+const directivesList: Record<string, Directive> = {
   throttle
 };
 
 const directives = {
   install: function (app: App<Element>) {
-    Object.keys(directivesList).forEach(key => {
-      app.directive(key, directivesList[key]);
+    Object.entries(directivesList).forEach(([key, directive]) => {
+      app.directive(key, directive);
     });
   }
 };

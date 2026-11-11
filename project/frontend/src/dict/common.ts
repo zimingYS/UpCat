@@ -1,10 +1,3 @@
-export const WEEKDAY_LABELS = ['', '一', '二', '三', '四', '五', '六', '日'] as const
-
-export const CAMPUS_LIST = [
-  { label: '主校区', value: 'c001' },
-  { label: '分校区', value: 'c002' },
-] as const
-
 export const HTTP_ERROR_MSG = {
   GENERIC: '请求失败',
   NETWORK: '网络异常，请稍后重试',

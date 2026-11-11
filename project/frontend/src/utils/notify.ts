@@ -70,12 +70,12 @@ export function notifyConfirm(
   title: string = "温馨提示：",
   confirmButtonText: string = "确定",
   cancelButtonText: string = "取消",
-  type: string = "warning"
+  type: "success" | "info" | "warning" | "error" = "warning"
 ): Promise<boolean> {
   return new Promise((resolve, reject) => {
     ElMessageBox.confirm(message, title, {
       confirmButtonText, cancelButtonText, type, draggable: true, dangerouslyUseHTMLString: true
-    } as any) // any: element-plus MessageBoxOptions 类型兼容
+    })
       .then(() => resolve(true))
       .catch(() => reject(false));
   });

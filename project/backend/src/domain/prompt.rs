@@ -17,7 +17,7 @@ use crate::domain::ports::RepoResult;
 #[derive(Debug, Clone)]
 pub struct PromptTemplate {
     pub id: Uuid,
-    /// 稳定标识（`base` / `intent_campus` / `extra_xxx`），AI 服务按它匹配用途。
+    /// 稳定标识（`base` / `intent_study` / `extra_xxx`），AI 服务按它匹配用途。
     pub slug: String,
     pub title: String,
     /// `base` / `intent` / `extra`
@@ -96,7 +96,7 @@ mod tests {
 
     #[test]
     fn slug_folds_separators() {
-        assert_eq!(normalize_slug("Intent Campus"), "intent_campus");
+        assert_eq!(normalize_slug("Intent Study"), "intent_study");
         assert_eq!(normalize_slug("  extra--rule!! "), "extra_rule");
         assert_eq!(normalize_slug("a/b\\c"), "a_b_c");
     }

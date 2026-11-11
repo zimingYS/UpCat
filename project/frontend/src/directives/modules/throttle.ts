@@ -1,8 +1,7 @@
-// @ts-nocheck
 import type { Directive, DirectiveBinding } from "vue";
 
 interface ElType extends HTMLElement {
-  handleClick: () => any;
+  handleClick: () => void;
   disabled: boolean;
 }
 
@@ -13,7 +12,7 @@ interface ElType extends HTMLElement {
 const throttle: Directive = {
   mounted(el: ElType, binding: DirectiveBinding) {
 
-    const delay = parseInt(binding.arg) || 500;
+    const delay = parseInt(binding.arg ?? "") || 500;
     const handler = binding.value;
     let lastExecTime = 0;
 

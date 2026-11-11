@@ -1,4 +1,4 @@
-//! CampusLife 后端启动入口（装配与编排，不含业务逻辑）。
+//! 升学猫 UpCat 后端启动入口（装配与编排，不含业务逻辑）。
 
 use std::process::ExitCode;
 
@@ -70,7 +70,7 @@ async fn main() -> ExitCode {
     tracing::info!(
         address = %address,
         env = %state.config.app_env,
-        "CampusLife 后端已启动"
+        "升学猫 UpCat 后端已启动"
     );
 
     let (shutdown_tx, shutdown_rx) = tokio::sync::watch::channel(false);
