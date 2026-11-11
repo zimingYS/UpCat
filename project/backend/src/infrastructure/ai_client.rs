@@ -3,19 +3,25 @@
 //! 失败分类受控，且**不透传**上游报文、URL 与密钥；仅在结构化日志记录分类与耗时。
 
 use std::fmt;
+use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 
 use crate::config::AppConfig;
+use crate::domain::api_key::ApiKeyRepo;
 use crate::domain::ports::{ChatMessage, ChatProvider, EmbeddingProvider, ProviderError};
+use crate::infrastructure::runtime_key::RuntimeKey;
 
 /// OpenAI 兼容客户端（Chat + Embedding 共用一个 key）。
+///
+/// 密钥不再在构造时冻结：`key` 每次调用前解析（管理端为准、环境变量兜底、
+/// 60 秒缓存），后台换 key 不用重启进程。
 #[derive(Clone)]
 pub struct OpenAiCompatibleClient {
     base_url: String,
-    api_key: String,
+    key: Arc<RuntimeKey>,
     chat_model: String,
     embedding_model: String,
     dimensions: usize,
@@ -40,16 +46,24 @@ impl fmt::Debug for OpenAiCompatibleClient {
 
 impl OpenAiCompatibleClient {
     /// 从配置构造；AI 配置缺失时仍可构造，调用时返回 `NotConfigured`。
-    pub fn from_config(config: &AppConfig) -> Self {
+    ///
+    /// `repo` 用于运行时按供应商别名回查管理端密钥；传 `None` 时只用环境变量。
+    pub fn from_config(config: &AppConfig, repo: Option<Arc<dyn ApiKeyRepo>>) -> Self {
         let http = reqwest::Client::builder()
             .connect_timeout(Duration::from_secs(config.ai_connect_timeout_seconds))
             .timeout(Duration::from_secs(config.ai_request_timeout_seconds))
             .build()
             .unwrap_or_else(|_| reqwest::Client::new());
 
+        let key = Arc::new(RuntimeKey::new(
+            config.ai_api_key.clone(),
+            repo,
+            crate::config::provider_aliases(&config.ai_base_url),
+        ));
+
         Self {
             base_url: config.ai_base_url.trim_end_matches('/').to_string(),
-            api_key: config.ai_api_key.clone(),
+            key,
             chat_model: config.ai_chat_model.clone(),
             embedding_model: config.ai_embedding_model.clone(),
             dimensions: config.ai_embedding_dimensions as usize,
@@ -59,12 +73,22 @@ impl OpenAiCompatibleClient {
         }
     }
 
+    /// 能力是否启用：只看地址与模型名（密钥在调用时解析，可能是管理端给的）。
     fn embedding_ready(&self) -> bool {
-        !self.base_url.is_empty() && !self.api_key.is_empty() && !self.embedding_model.is_empty()
+        !self.base_url.is_empty() && !self.embedding_model.is_empty()
     }
 
     fn chat_ready(&self) -> bool {
-        !self.base_url.is_empty() && !self.api_key.is_empty() && !self.chat_model.is_empty()
+        !self.base_url.is_empty() && !self.chat_model.is_empty()
+    }
+
+    /// 取本次调用要用的密钥；空串即「未配置」。
+    async fn resolve_key(&self) -> Result<String, ProviderError> {
+        let key = self.key.get().await;
+        if key.trim().is_empty() {
+            return Err(ProviderError::NotConfigured);
+        }
+        Ok(key)
     }
 
     fn endpoint(&self, path: &str) -> String {
@@ -108,6 +132,7 @@ impl EmbeddingProvider for OpenAiCompatibleClient {
         if !self.embedding_ready() {
             return Err(ProviderError::NotConfigured);
         }
+        let api_key = self.resolve_key().await?;
 
         let mut vectors = Vec::with_capacity(texts.len());
         for batch in texts.chunks(self.batch_size) {
@@ -122,7 +147,7 @@ impl EmbeddingProvider for OpenAiCompatibleClient {
                 let result = self
                     .http
                     .post(self.endpoint("embeddings"))
-                    .bearer_auth(&self.api_key)
+                    .bearer_auth(&api_key)
                     .json(&request)
                     .send()
                     .await;
@@ -235,6 +260,7 @@ impl ChatProvider for OpenAiCompatibleClient {
         if !self.chat_ready() {
             return Err(ProviderError::NotConfigured);
         }
+        let api_key = self.resolve_key().await?;
 
         let request = ChatRequest {
             model: &self.chat_model,
@@ -246,7 +272,7 @@ impl ChatProvider for OpenAiCompatibleClient {
             let result = self
                 .http
                 .post(self.endpoint("chat/completions"))
-                .bearer_auth(&self.api_key)
+                .bearer_auth(&api_key)
                 .json(&request)
                 .send()
                 .await;
@@ -319,10 +345,10 @@ mod tests {
 
     #[tokio::test]
     async fn missing_configuration_returns_not_configured_without_network() {
-        let client = OpenAiCompatibleClient::from_config(&config(&[(
-            "DATABASE_URL",
-            "postgres://demo:demo@127.0.0.1:59999/demo",
-        )]));
+        let client = OpenAiCompatibleClient::from_config(
+            &config(&[("DATABASE_URL", "postgres://demo:demo@127.0.0.1:59999/demo")]),
+            None,
+        );
         assert_eq!(
             client.embed(&["hello".to_string()]).await,
             Err(ProviderError::NotConfigured)
@@ -340,10 +366,13 @@ mod tests {
 
     #[test]
     fn debug_output_redacts_api_key() {
-        let client = OpenAiCompatibleClient::from_config(&config(&[
-            ("DATABASE_URL", "postgres://demo:demo@127.0.0.1:59999/demo"),
-            ("AI_API_KEY", "sk-secret-value"),
-        ]));
+        let client = OpenAiCompatibleClient::from_config(
+            &config(&[
+                ("DATABASE_URL", "postgres://demo:demo@127.0.0.1:59999/demo"),
+                ("AI_API_KEY", "sk-secret-value"),
+            ]),
+            None,
+        );
         let rendered = format!("{client:?}");
         assert!(!rendered.contains("sk-secret-value"));
         assert!(rendered.contains("<redacted>"));

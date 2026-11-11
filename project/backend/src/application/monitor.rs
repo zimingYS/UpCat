@@ -56,6 +56,22 @@ impl AgentRunService {
         let events = parse_node_stats(&record.node_stats);
         Ok((record, events))
     }
+
+    /// 删除单条运行记录（仅清理监控数据，不影响会话与消息）。
+    pub async fn delete(&self, actor: &CurrentUser, id: Uuid) -> Result<(), AppError> {
+        require_admin(actor)?;
+        let deleted = self.repo.delete(id).await.map_err(map_repo_error)?;
+        if !deleted {
+            return Err(AppError::not_found("运行记录不存在"));
+        }
+        Ok(())
+    }
+
+    /// 清空运行记录；`status` 非空时只清该状态，返回删除条数。
+    pub async fn clear(&self, actor: &CurrentUser, status: Option<&str>) -> Result<u64, AppError> {
+        require_admin(actor)?;
+        self.repo.clear(status).await.map_err(map_repo_error)
+    }
 }
 
 fn require_admin(actor: &CurrentUser) -> Result<(), AppError> {

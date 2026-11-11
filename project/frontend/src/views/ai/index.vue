@@ -89,57 +89,38 @@
             <el-icon><ArrowRight /></el-icon>
           </button>
         </div>
-        <p class="tags">{{ tags.join(" · ") }}</p>
+        <div class="hero-meta">
+          <span class="tags">{{ tags.join(" · ") }}</span>
+          <button
+            type="button"
+            class="reroll"
+            :disabled="suggestionsLoading"
+            :title="$t('views.ai.studio.rerollHint')"
+            @click="loadSuggestions(true)"
+          >
+            <el-icon :class="{ rolling: suggestionsLoading }"><RefreshRight /></el-icon>
+            <span>{{ $t("views.ai.studio.reroll") }}</span>
+          </button>
+        </div>
         <div class="chips">
-          <button v-for="prompt in prompts" :key="`chip-${prompt}`" type="button" @click="ask(prompt)">{{ prompt }}</button>
+          <button v-for="prompt in chips" :key="`chip-${prompt}`" type="button" @click="ask(prompt)">{{ prompt }}</button>
         </div>
       </div>
 
-      <div v-else ref="threadBox" class="thread-box">
+      <div v-else ref="threadBox" class="thread-box" @scroll.passive="onThreadScroll">
         <article v-for="msg in messages" :key="msg.id" class="msg" :class="msg.role">
           <TraceCard
             v-if="msg.role === 'assistant' && msg.trace?.nodes?.length"
             :trace="msg.trace"
             :running="msg.phase === 'thinking'"
+            :instant="!msg.phase"
             @open="openCitation($event, msg.trace?.intent)"
-            @settled="startTyping(msg.id)"
+            @navigate="router.push($event)"
           />
-          <!-- 院校卡片：AI 检索到的院校列表 -->
-          <div v-if="msg.role === 'assistant' && msg.schools?.length" class="school-cards">
-            <div class="school-cards-head">
-              <el-icon><School /></el-icon>
-              <b>{{ $t("views.ai.studio.schoolsTitle") }}</b>
-              <small>{{ $t("views.ai.studio.schoolCount", { n: msg.schools.length }) }}</small>
-            </div>
-            <div class="school-cards-list">
-              <article
-                v-for="school in msg.schools"
-                :key="school.id"
-                class="school-card"
-                @click="openSchoolDrawer(school)"
-              >
-                <div class="school-card-info">
-                  <b>{{ school.name }}</b>
-                  <div class="school-card-tags">
-                    <span class="level-chip" :class="`level-${school.level}`">{{ levelLabel(school.level) }}</span>
-                    <span v-if="school.city" class="school-card-city">{{ school.city }}</span>
-                  </div>
-                </div>
-                <div class="school-card-rank">
-                  <template v-if="school.min_rank">
-                    <strong>{{ school.min_rank }}</strong>
-                    <small>{{ $t("views.ai.studio.schoolDrawer.rank") }}</small>
-                  </template>
-                  <el-icon class="school-card-arrow"><ArrowRight /></el-icon>
-                </div>
-              </article>
-            </div>
-          </div>
           <div class="bubble" :class="{ typing: msg.phase === 'typing' }">
             <!-- 助手回答走 Markdown 排版；用户输入保持纯文本换行 -->
-            <ChatMarkdown v-if="msg.role === 'assistant'" :text="msg.content" />
+            <ChatMarkdown v-if="msg.role === 'assistant'" :text="msg.content" :typing="msg.phase === 'typing'" />
             <p v-else class="plain">{{ msg.content }}</p>
-            <i v-if="msg.streaming" class="caret" aria-hidden="true" />
             <template v-if="msg.role === 'assistant'">
               <!-- 历史消息没有实时轨迹，退化为来源标签 -->
               <div v-if="!msg.trace?.nodes?.length && msg.sources?.length" class="source-chips">
@@ -153,15 +134,13 @@
                   <span>{{ source.doc_name }}</span>
                 </button>
               </div>
-              <div v-if="actionsOf(msg).length" class="actions">
-                <button v-for="action in actionsOf(msg)" :key="action.path" type="button" @click="router.push(action.path)">
-                  {{ action.label }}
-                  <el-icon><ArrowRight /></el-icon>
-                </button>
-              </div>
               <!-- 聊天尾巴：这一条到底由谁答的（对话供应商可能与检索向量供应商不同） -->
-              <div v-if="msg.model" class="msg-tail">
-                <span class="tail-chip" :title="tailTitle(msg.model)">
+              <div v-if="msg.model || webCountOf(msg)" class="msg-tail">
+                <span v-if="webCountOf(msg)" class="tail-chip web" :title="$t('views.ai.studio.webToggleTip')">
+                  <el-icon><Search /></el-icon>
+                  <b>{{ $t("views.ai.studio.webTail", { n: webCountOf(msg) }) }}</b>
+                </span>
+                <span v-if="msg.model" class="tail-chip" :title="tailTitle(msg.model)">
                   <i aria-hidden="true" />
                   <b>{{ msg.model.provider }}</b>
                   <span class="tail-dot">·</span>
@@ -179,6 +158,16 @@
       </div>
 
       <form class="composer" @submit.prevent="ask()">
+        <!-- 联网开关状态气泡：切换后短暂弹出，让开关状态一目了然 -->
+        <transition name="bubble-pop">
+          <span v-if="webBubble.visible" class="web-bubble" :class="{ off: !webSearch }">
+            <el-icon>
+              <CircleCheck v-if="webSearch" />
+              <CircleClose v-else />
+            </el-icon>
+            <b>{{ webBubble.text }}</b>
+          </span>
+        </transition>
         <textarea
           v-model="draft"
           :placeholder="$t('views.ai.studio.placeholder')"
@@ -186,6 +175,16 @@
           @keydown="onComposerKey"
         />
         <div class="composer-bar">
+          <button
+            type="button"
+            class="web-toggle"
+            :class="{ on: webSearch }"
+            :title="$t('views.ai.studio.webToggleTip')"
+            @click="toggleWebSearch"
+          >
+            <el-icon><Search /></el-icon>
+            <span>{{ $t("views.ai.studio.webToggle") }}</span>
+          </button>
           <small>{{ $t("views.ai.studio.sendHint") }}</small>
           <button type="submit" :disabled="loading || !draft.trim()">{{ $t("views.ai.studio.send") }}</button>
         </div>
@@ -218,52 +217,22 @@
       </div>
     </el-drawer>
 
-    <!-- 院校详情抽屉 -->
-    <el-drawer v-model="schoolDrawerVisible" size="480px" :title="$t('views.ai.studio.schoolDrawer.title')">
-      <div v-if="activeSchool" class="school-drawer-body">
-        <div class="school-drawer-head">
-          <h2>{{ activeSchool.name }}</h2>
-          <div class="school-drawer-tags">
-            <span class="level-chip" :class="`level-${activeSchool.level}`">{{ levelLabel(activeSchool.level) }}</span>
-            <span
-              v-for="tag in activeSchool.tags"
-              :key="tag.id"
-              class="school-tag-chip"
-              :style="{ color: tag.color, borderColor: tag.color }"
-            >{{ tag.name }}</span>
-          </div>
-        </div>
-        <div class="school-drawer-meta">
-          <div class="meta-row">
-            <span>{{ $t("views.ai.studio.schoolDrawer.location") }}</span>
-            <b>{{ activeSchool.province || "—" }}{{ activeSchool.city ? ` ${activeSchool.city}` : "" }}</b>
-          </div>
-          <div class="meta-row">
-            <span>{{ $t("views.ai.studio.schoolDrawer.rank") }}</span>
-            <b>{{ activeSchool.min_rank ?? "—" }}</b>
-          </div>
-        </div>
-        <button class="school-drawer-btn" @click="goSchoolDetail">
-          {{ $t("views.ai.studio.schoolDrawer.viewDetail") }}
-          <el-icon><ArrowRight /></el-icon>
-        </button>
-      </div>
-    </el-drawer>
-  </div>
+ </div>
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
 import { useI18n } from "vue-i18n";
-import { ArrowLeft, ArrowRight, Delete, Document, Opportunity, Plus, School } from "@element-plus/icons-vue";
+import { ArrowLeft, ArrowRight, CircleCheck, CircleClose, Delete, Document, Opportunity, Plus, RefreshRight, Search } from "@element-plus/icons-vue";
 import useUserStore from "@/stores/modules/user.ts";
 import avatar from "@/assets/images/logo/UpCat.jpg";
 import ChatMarkdown from "./components/ChatMarkdown.vue";
 import TraceCard from "./components/TraceCard.vue";
 import { formatTime, useChatSession } from "./composables/useChatSession";
 import { useSseStream } from "./composables/useSseStream";
-import type { ChatCitation, ChatMessage, ChatSource, ModelBadge, SchoolCard } from "@/api/ai.ts";
+import { getSuggestionsApi } from "@/api/ai.ts";
+import type { ChatCitation, ChatMessage, ChatSource, ModelBadge } from "@/api/ai.ts";
 
 const { tm } = useI18n();
 const router = useRouter();
@@ -284,14 +253,61 @@ const {
   clearAllSessions,
   confirmAction
 } = useChatSession();
-const { loading, sendMessage, startTyping } = useSseStream();
+const { loading, sendMessage } = useSseStream();
 
 const displayName = computed(() => userStore.displayName || userStore.loginName || "student");
+/** 智能联网搜索开关：开启时回答前先抓取最新网页信息（时效性问题更准） */
+const webSearch = ref(true);
+
+/** 开关状态气泡：切换后弹出 2.2s，让"联网是否生效"一眼可见 */
+const webBubble = ref({ visible: false, text: "" });
+let webBubbleTimer: number | null = null;
+const toggleWebSearch = () => {
+  webSearch.value = !webSearch.value;
+  webBubble.value.text = labelOf(webSearch.value ? "views.ai.studio.webOn" : "views.ai.studio.webOff");
+  webBubble.value.visible = true;
+  if (webBubbleTimer !== null) window.clearTimeout(webBubbleTimer);
+  webBubbleTimer = window.setTimeout(() => {
+    webBubble.value.visible = false;
+    webBubbleTimer = null;
+  }, 2200);
+};
 const asList = (key: string) => {
   const value = tm(key);
   return Array.isArray(value) ? value.map((item) => String(item)) : [];
 };
-const prompts = computed(() => asList("views.ai.studio.prompts"));
+/** AI 推荐的候选问题：接口返回前/失败时用 i18n 静态候选兜底，页面永不空白 */
+const liveSuggestions = ref<string[]>([]);
+const suggestionsLoading = ref(false);
+/** 静态兜底候选（同时也是接口不可用时的降级内容） */
+const fallbackPrompts = computed(() => asList("views.ai.studio.prompts"));
+/** 4 张卡片取前一半 */
+const prompts = computed(() =>
+  liveSuggestions.value.length >= 4 ? liveSuggestions.value.slice(0, 4) : fallbackPrompts.value
+);
+/** 4 个胶囊取后一半：与卡片不重复，一屏能看到 8 个不同方向 */
+const chips = computed(() =>
+  liveSuggestions.value.length > 4 ? liveSuggestions.value.slice(4, 8) : fallbackPrompts.value
+);
+/**
+ * 拉取候选问题。`refresh=true` 跳过服务端缓存（「换一批」）。
+ * 失败静默：保持当前内容（或静态兜底），不打断空态页。
+ */
+const loadSuggestions = async (refresh = false) => {
+  if (suggestionsLoading.value) return;
+  suggestionsLoading.value = true;
+  try {
+    const data = await getSuggestionsApi(refresh);
+    const items = Array.isArray(data?.items)
+      ? data.items.map((item) => String(item).trim()).filter(Boolean)
+      : [];
+    if (items.length >= 4) liveSuggestions.value = items.slice(0, 8);
+  } catch {
+    /* 推荐是锦上添花：失败保留现有候选 */
+  } finally {
+    suggestionsLoading.value = false;
+  }
+};
 const tags = computed(() => asList("views.ai.studio.tags"));
 const threadWhen = (item: { updated_at: string }) => formatTime(item.updated_at);
 
@@ -333,21 +349,48 @@ const tailTitle = (model: ModelBadge) => {
   return lines.join("\n");
 };
 
+// ---------- 消息区滚动 ----------
+/** 是否贴底：用户在底部附近才自动跟随；往上翻历史时不再强行拉回 */
+let stickBottom = true;
+let scrollRaf = 0;
+
+const onThreadScroll = () => {
+  const box = threadBox.value;
+  if (!box) return;
+  stickBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 96;
+};
+
+/**
+ * 滚动到底：用 rAF 合并，一帧最多读写一次。
+ * 原先每次调用都 nextTick + 读 scrollHeight —— 这是强制同步布局，
+ * 打字时每秒触发 30+ 次，回答越长（DOM 越大）单次越贵，于是越写越卡。
+ */
 const scrollToBottom = () => {
-  nextTick(() => {
-    if (threadBox.value) threadBox.value.scrollTop = threadBox.value.scrollHeight;
+  if (scrollRaf) return;
+  scrollRaf = requestAnimationFrame(() => {
+    scrollRaf = 0;
+    const box = threadBox.value;
+    if (!box || !stickBottom) return;
+    box.scrollTop = box.scrollHeight;
   });
 };
+
+onBeforeUnmount(() => {
+  if (scrollRaf) cancelAnimationFrame(scrollRaf);
+  scrollRaf = 0;
+});
 
 const ask = (text?: string) => {
   const value = (text ?? draft.value).trim();
   if (!value || loading.value) return;
   draft.value = "";
+  stickBottom = true;
   sendMessage(value, {
     messages,
     pendingSet,
     activeSessionId,
     ensureSession: createSession,
+    webSearch: webSearch.value,
     onScroll: scrollToBottom,
     onStreamStart: scrollToBottom,
     onTypingDone: scrollToBottom,
@@ -377,6 +420,11 @@ const openCitation = (citation: ChatCitation, intent?: string) => {
 };
 
 const openSource = (source: ChatSource) => {
+  // 网页来源直接新开标签页；知识库片段进溯源抽屉
+  if (source.url) {
+    window.open(source.url, "_blank", "noopener");
+    return;
+  }
   activeCitation.value = {
     title: source.doc_name,
     snippet: source.snippet,
@@ -408,14 +456,9 @@ const ACTION_LINKS: Record<string, { path: string; i18nKey: string }[]> = {
   ]
 };
 
-const actionsOf = (msg: ChatMessage) => {
-  const intent = msg.trace?.intent;
-  if (!intent) return [];
-  return (ACTION_LINKS[intent] ?? ACTION_LINKS.general ?? []).map((item) => ({
-    path: item.path,
-    label: labelOf(item.i18nKey)
-  }));
-};
+/** 本条回答的网页来源数（联网搜索命中） */
+const webCountOf = (msg: ChatMessage): number =>
+  (msg.trace?.citations ?? []).filter((item) => item.category === "web" && item.url).length;
 
 /** 抽屉里的联动：沿用打开抽屉那条消息的意图 */
 const drawerLinks = computed(() => {
@@ -430,35 +473,10 @@ const goLink = (path: string) => {
   router.push(path);
 };
 
-// ---------- 院校卡片抽屉 ----------
-const schoolDrawerVisible = ref(false);
-const activeSchool = ref<SchoolCard | null>(null);
-
-const levelLabel = (level: string): string => {
-  const map: Record<string, string> = {
-    "985": "985",
-    "211": "211",
-    double_first_class: "双一流",
-    undergraduate: "本科",
-    vocational: "专科",
-    overseas: "海外"
-  };
-  return map[level] ?? level;
-};
-
-const openSchoolDrawer = (school: SchoolCard) => {
-  activeSchool.value = school;
-  schoolDrawerVisible.value = true;
-};
-
-const goSchoolDetail = () => {
-  if (!activeSchool.value) return;
-  schoolDrawerVisible.value = false;
-  void router.push(`/schools/${activeSchool.value.id}`);
-};
-
 onMounted(async () => {
   await loadSessions();
+  // 空态才需要候选问题；已有对话时用户直接看历史，不必多打一次接口
+  if (!messages.value.length) void loadSuggestions();
 });
 </script>
 
@@ -587,6 +605,24 @@ onMounted(async () => {
   box-shadow: 0 10px 24px -18px rgba(16, 24, 40, 0.4);
 }
 .tags { margin-top: 16px; font-size: 12px; }
+/* 候选问题：标签行 + 「换一批」并排，居中不打断视觉节奏 */
+.hero-meta { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 16px; }
+.hero-meta .tags { margin-top: 0; }
+.reroll {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 3px 9px; border-radius: 999px;
+  border: 1px dashed color-mix(in srgb, var(--el-border-color) 70%, transparent);
+  background: transparent; color: var(--el-text-color-secondary);
+  font: inherit; font-size: 12px; cursor: pointer;
+  transition: color 0.2s ease, border-color 0.2s ease;
+}
+.reroll:hover:not(:disabled) {
+  color: var(--el-color-primary);
+  border-color: color-mix(in srgb, var(--el-color-primary) 45%, transparent);
+}
+.reroll:disabled { opacity: 0.55; cursor: default; }
+.reroll .rolling { animation: reroll 0.9s linear infinite; }
+@keyframes reroll { to { transform: rotate(360deg); } }
 .chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 14px; }
 .chips button { border-radius: 999px; padding: 6px 13px; font-size: 13px; }
 .thread-box { flex: 1; overflow: auto; padding: 14px 6px 6px; }
@@ -622,16 +658,7 @@ onMounted(async () => {
   letter-spacing: -0.005em;
   white-space: pre-wrap;
 }
-/* 回答排版交给 Markdown 组件，气泡只负责底色与圆角 */
-.caret {
-  display: inline-block;
-  width: 2px;
-  height: 1.05em;
-  margin-top: 3px;
-  border-radius: 2px;
-  background: var(--el-color-primary);
-  animation: blink 1s steps(1, end) infinite;
-}
+/* 回答排版交给 Markdown 组件，气泡只负责底色与圆角；打字光标内联在正文末尾 */
 
 /* 聊天尾巴：这条回答由哪个供应商/模型产出 */
 .msg-tail {
@@ -672,6 +699,12 @@ onMounted(async () => {
   }
 }
 .tail-dot { opacity: 0.55; }
+/* 联网搜索徽标：这条回答引用了网页来源 */
+.tail-chip.web {
+  .el-icon { font-size: 12px; color: var(--el-color-primary); }
+  b { color: var(--el-color-primary); font-weight: 600; }
+  &:hover { border-color: color-mix(in srgb, var(--el-color-primary) 40%, transparent); }
+}
 .source-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 9px; }
 .source-chips button {
   display: inline-flex; align-items: center; gap: 4px;
@@ -681,15 +714,6 @@ onMounted(async () => {
 }
 .source-chips button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .source-chips button:hover { border-color: color-mix(in srgb, var(--el-color-primary) 55%, transparent); color: var(--el-color-primary); }
-.actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 11px; }
-.actions button {
-  display: inline-flex; align-items: center; gap: 4px;
-  height: 31px; padding: 0 13px; border: 1px solid color-mix(in srgb, var(--el-color-primary) 32%, transparent);
-  border-radius: 999px; background: color-mix(in srgb, var(--el-color-primary) 7%, transparent);
-  color: var(--el-color-primary); font: inherit; font-size: 13px; cursor: pointer;
-  transition: background 0.2s ease, transform 0.2s ease;
-}
-.actions button:hover { background: color-mix(in srgb, var(--el-color-primary) 14%, transparent); transform: translateY(-1px); }
 .pending { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .pending b { flex: 1 1 100%; font-size: 13px; }
 .pending button { height: 30px; padding: 0 12px; border-radius: 9px; background: var(--el-color-primary); color: #fff; }
@@ -697,6 +721,7 @@ onMounted(async () => {
 
 /* 输入区：悬浮玻璃卡片，聚焦时出现柔和光环 */
 .composer {
+  position: relative;
   border: 1px solid color-mix(in srgb, var(--el-border-color) 55%, transparent);
   border-radius: 20px;
   padding: 10px 12px;
@@ -713,14 +738,67 @@ onMounted(async () => {
   width: 100%; border: 0; resize: none; outline: none; background: transparent;
   color: inherit; font: inherit; font-size: 14.5px; line-height: 1.6;
 }
-.composer-bar { display: flex; align-items: center; justify-content: space-between; }
+.composer-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .composer-bar small { color: var(--el-text-color-secondary); font-size: 11.5px; }
-.composer-bar button {
+
+/* 联网搜索开关：输入区左侧的胶囊按钮。开启=浅蓝（有联网），关闭=灰色（仅知识库） */
+.web-toggle {
+  display: inline-flex; align-items: center; gap: 5px;
+  height: 26px; padding: 0 11px;
+  border: 1px solid color-mix(in srgb, var(--el-border-color) 70%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--el-fill-color-light) 60%, transparent);
+  color: var(--el-text-color-secondary);
+  font: inherit; font-size: 12px; cursor: pointer;
+  transition: color 0.2s ease, border-color 0.2s ease, background 0.2s ease;
+
+  .el-icon { font-size: 13px; }
+  &:hover { color: var(--el-text-color-primary); border-color: color-mix(in srgb, var(--el-border-color-darker) 80%, transparent); }
+  &.on {
+    color: var(--el-color-primary);
+    border-color: color-mix(in srgb, var(--el-color-primary) 35%, transparent);
+    background: color-mix(in srgb, var(--el-color-primary) 10%, transparent);
+    &:hover { color: var(--el-color-primary); border-color: color-mix(in srgb, var(--el-color-primary) 45%, transparent); }
+  }
+}
+/* 联网开关状态气泡：开关上方浮出的轻提示 */
+.web-bubble {
+  position: absolute;
+  left: 14px;
+  bottom: calc(100% - 2px);
+  z-index: 20;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 92%;
+  padding: 7px 13px;
+  border: 1px solid color-mix(in srgb, var(--el-color-primary) 35%, transparent);
+  border-radius: 13px;
+  background: color-mix(in srgb, var(--el-bg-color) 92%, transparent);
+  color: var(--el-color-primary);
+  font-size: 12.5px;
+  line-height: 1.5;
+  box-shadow: 0 8px 26px -14px rgba(16, 24, 40, 0.4);
+  backdrop-filter: saturate(180%) blur(14px);
+  pointer-events: none;
+
+  .el-icon { font-size: 14px; flex: none; }
+  b { font-weight: 600; }
+  &.off {
+    color: var(--el-text-color-secondary);
+    border-color: color-mix(in srgb, var(--el-border-color) 60%, transparent);
+    .el-icon { color: var(--el-text-color-secondary); }
+  }
+}
+.bubble-pop-enter-active, .bubble-pop-leave-active { transition: opacity 0.22s ease, transform 0.22s cubic-bezier(0.22, 1, 0.36, 1); }
+.bubble-pop-enter-from, .bubble-pop-leave-to { opacity: 0; transform: translateY(6px) scale(0.96); }
+.composer-bar small { flex: 1; text-align: right; }
+.composer-bar button[type="submit"] {
   height: 30px; padding: 0 14px; border-radius: 999px; background: var(--el-color-primary); color: #fff;
   transition: opacity 0.2s ease, transform 0.2s ease;
 }
-.composer-bar button:hover:not(:disabled) { transform: translateY(-1px); }
-.composer-bar button:disabled { opacity: 0.45; cursor: default; }
+.composer-bar button[type="submit"]:hover:not(:disabled) { transform: translateY(-1px); }
+.composer-bar button[type="submit"]:disabled { opacity: 0.45; cursor: default; }
 
 /* 抽屉 */
 .drawer-body { font-size: 14px; }
@@ -750,142 +828,7 @@ onMounted(async () => {
 }
 .drawer-links button:hover { border-color: var(--el-color-primary); color: var(--el-color-primary); }
 
-/* 院校卡片列表 */
-.school-cards {
-  width: 100%;
-  max-width: min(84%, 800px);
-  margin: 0 0 8px;
-  border: 1px solid color-mix(in srgb, var(--el-border-color) 55%, transparent);
-  border-radius: 18px;
-  background: color-mix(in srgb, var(--el-bg-color) 78%, transparent);
-  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04), 0 10px 30px -18px rgba(16, 24, 40, 0.25);
-  backdrop-filter: saturate(180%) blur(16px);
-  overflow: hidden;
-  animation: msg-in 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-.school-cards-head {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 10px 14px 8px;
-  font-size: 13px;
-  b { font-weight: 600; color: var(--el-text-color-primary); }
-  small { color: var(--el-text-color-secondary); font-size: 12px; }
-  .el-icon { color: var(--el-color-primary); }
-}
-.school-cards-list {
-  padding: 0 10px 10px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.school-card {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 10px 12px;
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--el-fill-color-light) 60%, transparent);
-  border: 1px solid transparent;
-  cursor: pointer;
-  transition: border-color 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
-
-  &:hover {
-    border-color: color-mix(in srgb, var(--el-color-primary) 35%, transparent);
-    transform: translateY(-1px);
-    box-shadow: 0 6px 18px -12px rgba(16, 24, 40, 0.3);
-  }
-}
-.school-card-info {
-  flex: 1;
-  min-width: 0;
-  b { display: block; font-size: 14px; font-weight: 600; color: var(--el-text-color-primary); }
-}
-.school-card-tags {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 4px;
-}
-.level-chip {
-  display: inline-block;
-  padding: 0 8px;
-  border-radius: 8px;
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 18px;
-  background: color-mix(in srgb, var(--el-color-primary) 12%, transparent);
-  color: var(--el-color-primary);
-  &.level-985 { background: color-mix(in srgb, #f56c6c 12%, transparent); color: #f56c6c; }
-  &.level-211 { background: color-mix(in srgb, #e6a23c 12%, transparent); color: #b88200; }
-  &.level-double_first_class { background: color-mix(in srgb, #67c23a 12%, transparent); color: #529b2e; }
-  &.level-overseas { background: color-mix(in srgb, #909399 12%, transparent); color: #737373; }
-}
-.school-card-city { font-size: 12px; color: var(--el-text-color-secondary); }
-.school-card-rank {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-shrink: 0;
-  strong { font-size: 15px; font-weight: 700; color: var(--el-color-danger); }
-  small { font-size: 11px; color: var(--el-text-color-secondary); }
-}
-.school-card-arrow { color: var(--el-text-color-secondary); font-size: 14px; }
-
-/* 院校抽屉 */
-.school-drawer-body { font-size: 14px; }
-.school-drawer-head {
-  h2 { margin: 0; font-size: 20px; font-weight: 700; color: var(--el-text-color-primary); }
-}
-.school-drawer-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 10px;
-}
-.school-tag-chip {
-  padding: 0 8px;
-  border: 1px solid;
-  border-radius: 8px;
-  font-size: 12px;
-  line-height: 20px;
-}
-.school-drawer-meta {
-  margin-top: 18px;
-  padding: 14px;
-  border-radius: 14px;
-  background: var(--el-fill-color-lighter);
-}
-.meta-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 6px 0;
-  font-size: 13px;
-  color: var(--el-text-color-secondary);
-  b { color: var(--el-text-color-primary); font-weight: 600; }
-}
-.school-drawer-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  width: 100%;
-  justify-content: center;
-  margin-top: 20px;
-  padding: 10px 16px;
-  border: 0;
-  border-radius: 14px;
-  background: var(--el-color-primary);
-  color: #fff;
-  font: inherit;
-  font-size: 14px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: opacity 0.2s ease, transform 0.2s ease;
-  &:hover { transform: translateY(-1px); }
-}
-
+/* 院校检索结果抽屉：卡片列表（原消息流内联卡片已收进抽屉） */
 .notice { margin: 9px 0 0; text-align: center; color: var(--el-text-color-secondary); font-size: 11.5px; }
 .new-chat:focus-visible, .thread:focus-visible, .clear-all:focus-visible, .thread-del:focus-visible, .cards button:focus-visible, .chips button:focus-visible, .back:focus-visible, .composer button:focus-visible {
   outline: 2px solid var(--el-color-primary); outline-offset: 1px;
@@ -894,10 +837,6 @@ onMounted(async () => {
 @keyframes msg-in {
   from { opacity: 0; transform: translateY(8px) scale(0.995); }
   to { opacity: 1; transform: translateY(0) scale(1); }
-}
-@keyframes blink {
-  0%, 49% { opacity: 1; }
-  50%, 100% { opacity: 0; }
 }
 @keyframes breathe {
   0%, 100% { opacity: 1; }
@@ -910,7 +849,7 @@ onMounted(async () => {
   .msg { max-width: 88%; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .msg, .caret, .state.busy::before { animation: none; }
-  .new-chat, .thread, .cards button, .chips button, .actions button, .composer { transition: none; }
+  .msg, .state.busy::before { animation: none; }
+  .new-chat, .thread, .cards button, .chips button, .composer { transition: none; }
 }
 </style>

@@ -43,6 +43,29 @@ pub struct InstitutionSummary {
     pub tags: Vec<TagChip>,
 }
 
+/// AI 院校库检索命中（`/internal/tools/schools` 回调专用，字段面向提示词装配）。
+///
+/// 与 [`InstitutionSummary`] 的区别：不携带收藏/标签等 UI 状态，
+/// 但额外带「最近一条有分数的录取记录」——模型回答分数线/位次问题的直接依据。
+#[derive(Debug, Clone)]
+pub struct SchoolHit {
+    pub institution_id: Uuid,
+    pub name: String,
+    pub level: String,
+    pub province: Option<String>,
+    pub city: Option<String>,
+    /// 院校名与提问的 `word_similarity` 相似度（0~1），用于排序与前端展示。
+    pub score: f32,
+    /// 全校近年最低录取位次（最好位次）与对应年份。
+    pub min_rank: Option<i32>,
+    pub min_rank_year: Option<i32>,
+    /// 最近一条有分数的录取记录：专业名 / 考试类型 / 年份 / 最低分。
+    pub latest_major: Option<String>,
+    pub latest_exam_type: Option<String>,
+    pub latest_year: Option<i32>,
+    pub latest_min_score: Option<i32>,
+}
+
 /// 院校列表筛选条件。
 #[derive(Debug, Clone, Default)]
 pub struct InstitutionFilter {
@@ -146,6 +169,10 @@ pub trait InstitutionRepo: Send + Sync {
 
     /// 学生：收藏列表（升序按收藏时间）。
     async fn list_favorites(&self, student_id: Uuid) -> RepoResult<Vec<InstitutionSummary>>;
+
+    /// AI 内网检索：按提问文本在院校名上做 `word_similarity`（院校名出现在问题里即命中），
+    /// 并携带最近的录取位次/分数摘要。无角色校验——调用方必须走内网令牌路由。
+    async fn search_for_ai(&self, query: &str, limit: i64) -> RepoResult<Vec<SchoolHit>>;
 }
 
 /// 院校详情：院校 + 全部专业（专业带最近一年最好位次摘要）。

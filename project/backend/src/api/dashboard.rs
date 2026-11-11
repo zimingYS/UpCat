@@ -31,6 +31,67 @@ pub struct DashboardDataDto {
     pub profile: DashboardProfileDto,
     pub unread_announcement_count: i64,
     pub recent_announcements: Vec<serde_json::Value>,
+    /// 学生看板聚合（个人看板页）。
+    pub board: BoardDto,
+}
+
+/// 个人看板聚合 DTO（字段与设计图卡片一一对应；空值由前端渲染空态）。
+#[derive(Debug, Serialize)]
+pub struct BoardDto {
+    pub targets_total: i64,
+    pub targets_preparing: i64,
+    pub targets_done: i64,
+    pub checkin_days: i64,
+    /// 模考分数点 `{date: "YYYY-MM-DD", score}`（升序）。
+    pub mock_scores: Vec<serde_json::Value>,
+    pub applications_total: i64,
+    /// `(status 原值, 数量)`，前端映射中文文案。
+    pub apps_by_status: Vec<(String, i64)>,
+    pub interviews_total: i64,
+    pub upcoming_interviews: Vec<InterviewTodoDto>,
+    pub offers_total: i64,
+    pub offers_pending_count: i64,
+    pub offers_pending: Vec<OfferTodoDto>,
+    /// 最近一次霍兰德测评；未测评 `None`。
+    pub holland: Option<HollandDto>,
+    /// 当前规划；无规划 `None`。
+    pub plan: Option<PlanSummaryDto>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct InterviewTodoDto {
+    pub id: uuid::Uuid,
+    pub round: i32,
+    pub mode: String,
+    pub scheduled_at: Option<String>,
+    pub job_title: Option<String>,
+    pub company: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct OfferTodoDto {
+    pub id: uuid::Uuid,
+    pub position: String,
+    pub salary: Option<String>,
+    pub expires_at: Option<String>,
+    pub company: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct HollandDto {
+    pub code: String,
+    pub scores: serde_json::Value,
+    pub created_at: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct PlanSummaryDto {
+    pub id: uuid::Uuid,
+    pub title: String,
+    pub version: i32,
+    /// 0-100；打卡天数 ÷ 规划总周数。
+    pub progress: i32,
+    pub phase_title: Option<String>,
 }
 
 fn parse_date_param(
@@ -112,6 +173,7 @@ pub async fn dashboard(
 }
 
 fn to_dashboard_dto(view: DashboardView) -> DashboardDataDto {
+    let board = view.board;
     DashboardDataDto {
         profile: DashboardProfileDto {
             display_name: view.profile.display_name,
@@ -119,6 +181,59 @@ fn to_dashboard_dto(view: DashboardView) -> DashboardDataDto {
         },
         unread_announcement_count: 0,
         recent_announcements: Vec::new(),
+        board: BoardDto {
+            targets_total: board.targets_total,
+            targets_preparing: board.targets_preparing,
+            targets_done: board.targets_done,
+            checkin_days: board.checkin_days,
+            mock_scores: board
+                .mock_scores
+                .iter()
+                .map(|point| {
+                    serde_json::json!({ "date": point.log_date.to_string(), "score": point.score })
+                })
+                .collect(),
+            applications_total: board.applications_total,
+            apps_by_status: board.apps_by_status,
+            interviews_total: board.interviews_total,
+            upcoming_interviews: board
+                .upcoming_interviews
+                .iter()
+                .map(|item| InterviewTodoDto {
+                    id: item.id,
+                    round: item.round,
+                    mode: item.mode.clone(),
+                    scheduled_at: item.scheduled_at.map(|time| time.to_rfc3339()),
+                    job_title: item.job_title.clone(),
+                    company: item.company.clone(),
+                })
+                .collect(),
+            offers_total: board.offers_total,
+            offers_pending_count: board.offers_pending.len() as i64,
+            offers_pending: board
+                .offers_pending
+                .iter()
+                .map(|item| OfferTodoDto {
+                    id: item.id,
+                    position: item.position.clone(),
+                    salary: item.salary.clone(),
+                    expires_at: item.expires_at.map(|time| time.to_rfc3339()),
+                    company: item.company.clone(),
+                })
+                .collect(),
+            holland: board.holland.map(|item| HollandDto {
+                code: item.code,
+                scores: item.scores,
+                created_at: item.created_at.to_rfc3339(),
+            }),
+            plan: board.current_plan.map(|item| PlanSummaryDto {
+                id: item.id,
+                title: item.title,
+                version: item.version,
+                progress: item.progress,
+                phase_title: item.phase_title,
+            }),
+        },
     }
 }
 

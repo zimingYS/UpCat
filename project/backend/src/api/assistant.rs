@@ -8,7 +8,7 @@
 use std::convert::Infallible;
 
 use axum::Json;
-use axum::extract::{Extension, Path, State};
+use axum::extract::{Extension, Path, Query, State};
 use axum::response::sse::{Event, KeepAlive, Sse};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -20,7 +20,6 @@ use uuid::Uuid;
 use crate::api::auth_middleware::AuthContext;
 use crate::config::AppConfig;
 use crate::domain::chat::{ChatMessageRecord, ChatSessionRecord};
-use crate::domain::institution::InstitutionFilter;
 use crate::error::{ApiError, ApiResponse, RequestId};
 use crate::infrastructure::ai_service::TurnFrame;
 use crate::state::AppState;
@@ -44,6 +43,9 @@ pub struct ChatSourceDto {
     pub clause: String,
     pub page: i32,
     pub snippet: String,
+    /// 网页来源链接（联网搜索命中时非空；知识库片段为空串）。
+    #[serde(default)]
+    pub url: String,
 }
 
 /// 消息 DTO（对齐前端 `ChatMessage`）。
@@ -59,6 +61,9 @@ pub struct ChatMessageDto {
     /// 模型来源（聊天尾巴）：`{provider,name,embedding:{provider,name}}`。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub model: Option<Value>,
+    /// 执行轨迹快照 `{intent, nodes, citations}`（历史消息刷新后还原执行过程卡）。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub trace: Option<Value>,
     pub created_at: DateTime<Utc>,
 }
 
@@ -83,6 +88,9 @@ pub struct CreateSessionBody {
 pub struct ChatBody {
     pub session_id: Option<Uuid>,
     pub content: String,
+    /// 智能联网搜索开关（前端输入区切换；缺省开启）。
+    #[serde(default)]
+    pub web_search: Option<bool>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -127,12 +135,61 @@ fn sources_of(record: &ChatMessageRecord) -> Vec<ChatSourceDto> {
                     .to_string(),
                 page: 0,
                 snippet,
+                url: item
+                    .get("url")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .to_string(),
             })
         })
         .collect()
 }
 
+/// 轨迹节点压缩：Python 侧 start/end 成对出现在 node_stats 里，
+/// 这里只保留终态（end/error），同节点取最后一条并维持首次出现顺序——
+/// 与前端实时流的「同节点只展示一次」口径一致。
+fn compact_nodes(nodes: &[Value]) -> Vec<Value> {
+    let mut order: Vec<String> = Vec::new();
+    let mut by_node: std::collections::HashMap<String, Value> = std::collections::HashMap::new();
+    for item in nodes {
+        let Some(node) = item.get("node").and_then(Value::as_str) else {
+            continue;
+        };
+        let status = item.get("status").and_then(Value::as_str).unwrap_or("end");
+        if status == "start" {
+            continue;
+        }
+        if !by_node.contains_key(node) {
+            order.push(node.to_string());
+        }
+        by_node.insert(node.to_string(), item.clone());
+    }
+    order
+        .into_iter()
+        .filter_map(|key| by_node.remove(&key))
+        .collect()
+}
+
+/// 历史消息的执行轨迹：库里只存 `{intent, nodes}`，引用明细在 citations 列，
+/// 读出时合并成前端需要的 `{intent, nodes, citations}`，不重复落库。
+fn trace_of(record: &ChatMessageRecord) -> Option<Value> {
+    let mut trace = record.trace.clone()?;
+    let citations = record
+        .citations
+        .clone()
+        .unwrap_or_else(|| Value::Array(Vec::new()));
+    if let Value::Object(map) = &mut trace {
+        if let Some(Value::Array(nodes)) = map.get("nodes") {
+            let compact = Value::Array(compact_nodes(nodes));
+            map.insert("nodes".to_string(), compact);
+        }
+        map.entry("citations").or_insert(citations);
+    }
+    Some(trace)
+}
+
 fn message_dto(record: ChatMessageRecord) -> ChatMessageDto {
+    let trace = trace_of(&record);
     ChatMessageDto {
         sources: sources_of(&record),
         id: record.id,
@@ -141,6 +198,7 @@ fn message_dto(record: ChatMessageRecord) -> ChatMessageDto {
         pending_action: None,
         feedback: None,
         model: record.model,
+        trace,
         created_at: record.created_at,
     }
 }
@@ -193,6 +251,45 @@ fn friendly_error(code: &str, message: &str) -> String {
         "MODEL_NOT_FOUND" => "模型名称不存在，请检查 LLM_MODEL 配置。".to_string(),
         _ => format!("生成回答失败：{message}（错误码 {code}）"),
     }
+}
+
+// ---------- 首页候选问题 ----------
+
+/// `GET /api/v1/ai/suggestions` 查询参数：`refresh=true` 跳过缓存（前端「换一批」）。
+#[derive(Debug, Deserialize, Default)]
+pub struct SuggestionsQuery {
+    #[serde(default)]
+    pub refresh: bool,
+}
+
+/// 首页候选问题（4 张卡片 + 4 个胶囊由前端各取一半）。
+#[derive(Debug, Serialize)]
+pub struct SuggestionsDto {
+    pub items: Vec<String>,
+}
+
+/// `GET /api/v1/ai/suggestions`（受保护）：按用户画像 + 近期提问生成候选问题。
+///
+/// 生成失败自动回落模板池，接口本身不返回错误——空态页永远有内容可用。
+pub async fn suggestions(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    Query(query): Query<SuggestionsQuery>,
+    context: AuthContext,
+) -> Result<Json<ApiResponse<SuggestionsDto>>, ApiError> {
+    let items = state
+        .suggestion
+        .suggest(
+            context.user.user_id,
+            context.profile.as_ref(),
+            query.refresh,
+        )
+        .await;
+    Ok(Json(ApiResponse::ok(
+        SuggestionsDto { items },
+        &request_id,
+        "请求成功",
+    )))
 }
 
 // ---------- 会话 ----------
@@ -389,70 +486,12 @@ pub async fn chat_stream(
         "trace_id": request_id.as_str(),
         "content": question,
         "history": history,
+        "web_search": body.web_search.unwrap_or(true),
     });
 
-    // 院校卡片预查：用户提问含院校关键词时，查库生成 schools 帧（在首个 chunk 前推送）
-    let schools_payload: Option<Value> = {
-        let q = question.as_str();
-        const KW: &[&str] = &[
-            "院校",
-            "大学",
-            "学校",
-            "211",
-            "985",
-            "双一流",
-            "冲",
-            "稳",
-            "保",
-            "择校",
-            "考研",
-        ];
-        if !KW.iter().any(|kw| q.contains(kw)) {
-            None
-        } else {
-            let level = if q.contains("211") {
-                Some("211".to_string())
-            } else if q.contains("985") {
-                Some("985".to_string())
-            } else if q.contains("双一流") {
-                Some("double_first_class".to_string())
-            } else {
-                None
-            };
-            let filter = InstitutionFilter {
-                keyword: None,
-                province: None,
-                level,
-                tag: None,
-                favorite_only: false,
-                page: 1,
-                page_size: 20,
-            };
-            match state.institution.list(&context.user, filter).await {
-                Ok((schools, _)) if !schools.is_empty() => {
-                    let arr: Vec<Value> = schools
-                        .iter()
-                        .map(|s| {
-                            json!({
-                                "id": s.id,
-                                "name": s.name,
-                                "level": s.level,
-                                "province": s.province,
-                                "city": s.city,
-                                "min_rank": s.min_rank,
-                                "min_rank_year": s.min_rank_year,
-                                "tags": s.tags.iter().map(|t| json!({
-                                    "id": t.id, "name": t.name, "slug": t.slug, "color": t.color
-                                })).collect::<Vec<_>>(),
-                            })
-                        })
-                        .collect();
-                    Some(Value::Array(arr))
-                }
-                _ => None,
-            }
-        }
-    };
+    // 院校卡片不再走「关键词预查 + 常驻按钮」：问院校/分数线时由 AI 图的
+    // school_search 节点按需检索（/internal/tools/schools），结果作为 citation
+    // 下发并在前端抽屉展示——没问到院校就不产生任何院校数据，也不占卡片空间。
 
     let (tx, rx) = mpsc::channel::<Result<Event, Infallible>>(64);
     let state_for_task = state.clone();
@@ -460,23 +499,10 @@ pub async fn chat_stream(
     tokio::spawn(async move {
         let (frame_tx, mut frame_rx) = mpsc::channel::<TurnFrame>(16);
         let sse_tx = tx.clone();
-        let schools_for_pump = schools_payload;
         let pump = tokio::spawn(async move {
-            let mut schools_sent = false;
             while let Some(frame) = frame_rx.recv().await {
                 let body = match frame {
-                    TurnFrame::Chunk(text) => {
-                        if !schools_sent {
-                            schools_sent = true;
-                            if let Some(ref schools) = schools_for_pump {
-                                let s = json!({ "schools": schools }).to_string();
-                                if sse_tx.send(Ok(Event::default().data(s))).await.is_err() {
-                                    break;
-                                }
-                            }
-                        }
-                        json!({ "chunk": text }).to_string()
-                    }
+                    TurnFrame::Chunk(text) => json!({ "chunk": text }).to_string(),
                     TurnFrame::Trace { kind, payload } => json!({ kind: payload }).to_string(),
                 };
                 if sse_tx.send(Ok(Event::default().data(body))).await.is_err() {
@@ -514,9 +540,24 @@ pub async fn chat_stream(
             other => Some(other.clone()),
         };
 
+        // 轨迹只存 {intent, nodes}：引用明细已在 citations 列，避免双写；
+        // 历史消息读取时由 trace_of 合并回来（见 ChatMessageDto）。
+        let trace_core = json!({
+            "intent": outcome.intent.clone(),
+            "nodes": compact_nodes(
+                outcome.node_stats.as_array().map(Vec::as_slice).unwrap_or(&[])
+            ),
+        });
+
         let saved = match state_for_task
             .assistant
-            .finish_turn(session_id, &content, citations_value, model.clone())
+            .finish_turn(
+                session_id,
+                &content,
+                citations_value,
+                model.clone(),
+                Some(trace_core.clone()),
+            )
             .await
         {
             Ok(record) => Some(record),
@@ -557,6 +598,12 @@ pub async fn chat_stream(
             .map(|item| item.created_at)
             .unwrap_or_else(Utc::now);
 
+        // 实时收尾帧带上完整轨迹（含引用），前端用它与内存中的 trace 对齐。
+        let mut trace_frame = trace_core;
+        if let Value::Object(map) = &mut trace_frame {
+            map.insert("citations".to_string(), citations.clone());
+        }
+
         let final_frame = json!({
             "message": {
                 "id": message_id,
@@ -566,6 +613,7 @@ pub async fn chat_stream(
                 "pending_action": null,
                 "feedback": null,
                 "model": model,
+                "trace": trace_frame,
                 "created_at": created_at,
             }
         })

@@ -57,6 +57,30 @@
               <span>{{ $t("views.ai.studio.trace.thinking") }}</span>
             </div>
             <ol v-else class="nodes">
+              <!-- 工具链首项：本次命中的 Agent（升学规划 / 院校库 / 就业辅导…），
+                   它的入口卡只在真的走到该 Agent 时出现，替换原来的常驻按钮 -->
+              <li v-if="agentLabel" class="node agent">
+                <span class="dot end" aria-hidden="true">
+                  <el-icon><Opportunity /></el-icon>
+                </span>
+                <div class="node-main">
+                  <p class="node-title">
+                    <b>{{ agentLabel }}</b>
+                    <em class="node-status tool">{{ $t("views.ai.studio.trace.toolchain") }}</em>
+                  </p>
+                  <div v-if="agentLinks.length" class="tool-links">
+                    <button
+                      v-for="link in agentLinks"
+                      :key="link.path"
+                      type="button"
+                      @click="emit('navigate', link.path)"
+                    >
+                      {{ link.label }}
+                      <el-icon><ArrowRight /></el-icon>
+                    </button>
+                  </div>
+                </div>
+              </li>
               <li v-for="node in shown" :key="node.node" class="node" :class="node.status">
                 <span class="dot" :class="node.status" aria-hidden="true">
                   <el-icon v-if="node.status === 'end'"><Check /></el-icon>
@@ -68,6 +92,23 @@
                     <em class="node-status" :class="node.status">{{ statusText(node.status) }}</em>
                   </p>
                   <small v-if="detailText(node)" class="node-detail">{{ detailText(node) }}</small>
+                  <!-- 院校库节点：同时充当检索结果卡片（只在真实命中时出现） -->
+                  <div v-if="node.node === 'school_search' && schoolHits.length" class="tool-result">
+                    <p class="tool-result-head">
+                      <el-icon><School /></el-icon>
+                      <b>{{ $t("views.ai.studio.trace.schoolHits", { n: schoolHits.length }) }}</b>
+                    </p>
+                    <div v-for="(school, index) in schoolHits.slice(0, 2)" :key="`${node.node}-sch-${index}`" class="tool-school">
+                      <b>{{ school.title }}</b>
+                      <span v-if="school.level" class="lv">{{ levelLabel(school.level) }}</span>
+                      <small v-if="school.min_rank != null">{{ $t("views.ai.studio.trace.rank", { n: school.min_rank }) }}</small>
+                      <small v-else-if="school.latest_min_score != null">{{ school.latest_min_score }}</small>
+                    </div>
+                    <button type="button" class="tool-result-more" @click="sourcesOpen = true">
+                      {{ $t("views.ai.studio.trace.viewSources") }}
+                      <el-icon><ArrowRight /></el-icon>
+                    </button>
+                  </div>
                   <span v-if="node.status === 'start'" class="node-scan" aria-hidden="true" />
                 </div>
                 <small v-if="node.elapsed_ms != null" class="node-time">{{ seconds(node.elapsed_ms) }}</small>
@@ -80,20 +121,68 @@
           </div>
         </div>
 
-        <!-- 向量推演：检索命中的片段与相似度 -->
-        <div v-if="trace.citations.length" class="evidence">
-          <p class="evidence-head">
-            <el-icon><Coin /></el-icon>
-            <b>{{ $t("views.ai.studio.trace.vectorTitle") }}</b>
-            <small>{{ $t("views.ai.studio.trace.vectorSub", { n: trace.citations.length }) }}</small>
-          </p>
-          <button
-            v-for="(item, index) in trace.citations"
-            :key="item.chunk_id ?? index"
-            type="button"
-            class="citation"
-            @click="emit('open', item)"
+        <!-- 检索来源触发行：点击弹出抽屉看全部来源明细（知识库 / 院校库 / 联网） -->
+        <button
+          v-if="trace.citations.length"
+          type="button"
+          class="evidence-trigger"
+          @click="sourcesOpen = true"
+        >
+          <el-icon><Coin /></el-icon>
+          <b>{{ $t("views.ai.studio.sourcesButton", { n: trace.citations.length }) }}</b>
+          <small>
+            <template v-if="kbCount">{{ kbCount }} KB</template>
+            <template v-if="kbCount && schoolCount"> · </template>
+            <template v-if="schoolCount">{{ schoolCount }} 校</template>
+            <template v-if="(kbCount || schoolCount) && webCount"> · </template>
+            <template v-if="webCount">{{ webCount }} web</template>
+          </small>
+          <span class="trigger-hint">{{ $t("views.ai.studio.trace.sourcesHint") }}</span>
+          <el-icon class="chevron"><ArrowRight /></el-icon>
+        </button>
+      </div>
+    </el-collapse-transition>
+
+    <!-- 检索来源抽屉：结构化明细（片段相似度 / 院校位次分数 / 网页直达链接） -->
+    <el-drawer v-model="sourcesOpen" size="460px" :title="$t('views.ai.studio.sourcesDrawerTitle')">
+      <div class="sources-body">
+        <template v-for="(item, index) in trace.citations" :key="item.chunk_id ?? item.school_id ?? item.url ?? index">
+          <!-- 联网网页：直达原文 -->
+          <a
+            v-if="item.category === 'web' && item.url"
+            class="citation web"
+            :href="item.url"
+            target="_blank"
+            rel="noopener noreferrer"
           >
+            <span class="site-chip">
+              <el-icon><Search /></el-icon>
+              {{ item.site || hostOf(item.url) }}
+            </span>
+            <span class="citation-main">
+              <b class="citation-title">{{ item.title }}</b>
+              <p>{{ item.snippet }}</p>
+            </span>
+            <el-icon class="citation-arrow"><TopRight /></el-icon>
+          </a>
+          <!-- 院校库命中：层级徽标 + 位次/分数事实 -->
+          <div v-else-if="item.category === 'school'" class="citation school">
+            <span class="site-chip school-chip">
+              <el-icon><School /></el-icon>
+              {{ levelLabel(item.level) }}
+            </span>
+            <span class="citation-main">
+              <b class="citation-title">{{ item.title }}</b>
+              <small v-if="item.province">{{ item.province }}<template v-if="item.city"> · {{ item.city }}</template></small>
+              <p>{{ item.snippet }}</p>
+            </span>
+            <span class="score">
+              <i class="score-bar" :style="{ width: scorePercent(item) + '%' }" />
+              <b>{{ scorePercent(item) }}%</b>
+            </span>
+          </div>
+          <!-- 知识库片段：点击打开溯源抽屉 -->
+          <button v-else type="button" class="citation" @click="emit('open', item)">
             <span class="score">
               <i class="score-bar" :style="{ width: scorePercent(item) + '%' }" />
               <b>{{ scorePercent(item) }}%</b>
@@ -105,16 +194,16 @@
             </span>
             <el-icon class="citation-arrow"><ArrowRight /></el-icon>
           </button>
-        </div>
+        </template>
       </div>
-    </el-collapse-transition>
+    </el-drawer>
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
-import { ArrowDown, ArrowRight, Check, Close, Coin, RefreshRight, Share } from "@element-plus/icons-vue";
+import { ArrowDown, ArrowRight, Check, Close, Coin, Opportunity, RefreshRight, School, Search, Share, TopRight } from "@element-plus/icons-vue";
 import type { ChatCitation, TraceNode } from "@/api/ai.ts";
 import TraceGraph from "./TraceGraph.vue";
 
@@ -122,12 +211,16 @@ const props = defineProps<{
   trace: { nodes: TraceNode[]; citations: ChatCitation[]; intent?: string };
   /** 流是否还在跑（真实事件尚未收尾） */
   running: boolean;
+  /** 历史消息：节点直接展示终态，不按节拍重播动画 */
+  instant?: boolean;
 }>();
-const emit = defineEmits<{ open: [citation: ChatCitation]; settled: [] }>();
+const emit = defineEmits<{ open: [citation: ChatCitation]; settled: []; navigate: [path: string] }>();
 
 const { t } = useI18n();
 const open = ref(false);
 const graphOpen = ref(false);
+/** 检索来源抽屉 */
+const sourcesOpen = ref(false);
 
 /** 展示列表：一次只让一条"执行中"，前一条落定后下一条才点亮 */
 const shown = ref<TraceNode[]>([]);
@@ -169,7 +262,87 @@ const scorePercent = (item: ChatCitation): number => {
   return Math.max(0, Math.min(100, Math.round(score * 100)));
 };
 
-/** router 展示 route+reason，检索展示 mode+hits */
+/** 知识库片段数 / 院校库数 / 联网网页数（触发行上的分类计数） */
+const kbCount = computed(() => props.trace.citations.filter((item) => item.category !== "web" && item.category !== "school").length);
+const schoolCount = computed(() => props.trace.citations.filter((item) => item.category === "school").length);
+const webCount = computed(() => props.trace.citations.filter((item) => item.category === "web").length);
+
+/** 院校层次入库枚举 → 展示名（与后端 LEVEL_LABELS 对齐） */
+const LEVEL_LABELS: Record<string, string> = {
+  "985": "985",
+  "211": "211",
+  double_first_class: "双一流",
+  undergraduate: "本科",
+  vocational: "专科",
+  overseas: "海外"
+};
+const levelLabel = (level?: string): string => (level ? LEVEL_LABELS[level] ?? level : "");
+
+/** 意图 → Agent 显示名：优先 meta 帧的 intent，运行中回退 router 节点 detail.route */
+const AGENT_KEYS = ["study", "school", "career", "general", "campus", "chitchat"] as const;
+const intentOf = computed(() => {
+  if (props.trace.intent) return props.trace.intent;
+  const route = latestOf("router")?.detail?.route;
+  return typeof route === "string" ? route : "";
+});
+const agentName = computed(() => {
+  const intent = intentOf.value;
+  return (AGENT_KEYS as readonly string[]).includes(intent)
+    ? t(`views.ai.studio.agents.${intent}`)
+    : t("views.ai.studio.en");
+});
+
+/** 工具链行只在意图明确时出现（历史消息同样能还原） */
+const agentLabel = computed(() => (intentOf.value ? agentName.value : ""));
+
+/** Agent 入口卡：随意图出现，替代原先挂在回答下方的常驻按钮 */
+const AGENT_LINKS: Record<string, { path: string; key: string }[]> = {
+  study: [
+    { path: "/plan", key: "views.ai.studio.actions.plan" },
+    { path: "/direction", key: "views.ai.studio.actions.direction" }
+  ],
+  school: [
+    { path: "/schools", key: "views.ai.studio.actions.schools" },
+    { path: "/plan", key: "views.ai.studio.actions.plan" }
+  ],
+  career: [
+    { path: "/jobs", key: "views.ai.studio.actions.jobs" },
+    { path: "/resume", key: "views.ai.studio.actions.resume" },
+    { path: "/interview", key: "views.ai.studio.actions.interview" }
+  ]
+};
+const agentLinks = computed(() =>
+  (AGENT_LINKS[intentOf.value] ?? []).map((item) => ({ path: item.path, label: t(item.key) }))
+);
+
+/** 院校库命中：学校节点卡与来源抽屉共用这份数据 */
+const schoolHits = computed(() => props.trace.citations.filter((item) => item.category === "school"));
+
+/** 从 URL 提取展示域名（site 缺失时兜底） */
+const hostOf = (url: string): string => {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return "";
+  }
+};
+
+/** 搜索后端上报的是引擎代号，展示成用户看得懂的名字 */
+const ENGINE_LABELS: Record<string, string> = {
+  doubao: "火山豆包",
+  so360: "360搜索",
+  sogou: "搜狗",
+  baidu: "百度",
+  bing: "Bing",
+};
+
+const engineText = (provider: string): string =>
+  provider
+    .split("+")
+    .map((name) => ENGINE_LABELS[name] ?? name)
+    .join("+");
+
+/** router 展示 route+reason，检索展示 mode+hits，联网展示 provider+hits */
 const detailText = (node: TraceNode): string => {
   const detail = node.detail;
   if (!detail) return "";
@@ -177,15 +350,32 @@ const detailText = (node: TraceNode): string => {
   if (detail.route) parts.push(`${t("views.ai.studio.trace.intent")}=${detail.route}`);
   if (detail.reason) parts.push(detail.reason);
   if (detail.mode) parts.push(`${t("views.ai.studio.trace.mode")}=${detail.mode}`);
+  if (detail.provider) parts.push(engineText(detail.provider));
   if (detail.hits != null) parts.push(t("views.ai.studio.trace.hits", { n: detail.hits }));
   return parts.join(" · ");
 };
 
 const isRunning = computed(() => props.running || replaying.value);
 
-const nodeCountText = computed(() =>
-  t("views.ai.studio.trace.nodeCount", { n: props.trace.nodes.length })
-);
+/** 顶栏副标题：运行中显示当前步骤（数字不再跳动），跑完显示总节点数与总耗时 */
+const totalElapsed = computed(() => {
+  const ms = props.trace.nodes.reduce((acc, node) => acc + (node.elapsed_ms ?? 0), 0);
+  return seconds(ms);
+});
+
+const nodeCountText = computed(() => {
+  if (isRunning.value) {
+    const label = currentLabel.value;
+    return label
+      ? t("views.ai.studio.trace.nodeRunning", { label })
+      : t("views.ai.studio.trace.nodeRunningFallback");
+  }
+  const n = props.trace.nodes.length;
+  const time = totalElapsed.value;
+  return time
+    ? t("views.ai.studio.trace.nodeCountWithTime", { n, time })
+    : t("views.ai.studio.trace.nodeCount", { n });
+});
 
 const currentLabel = computed(() => {
   for (let i = shown.value.length - 1; i >= 0; i -= 1) {
@@ -287,9 +477,24 @@ const replay = () => {
   startTicker();
 };
 
+/** 历史回显：节点直接以终态铺开，不按节拍重播（回放按钮仍可用） */
+const primeInstant = (): boolean => {
+  if (!props.instant) return false;
+  if (shown.value.length) return true;
+  shown.value = props.trace.nodes.map((node) => ({
+    ...node,
+    status: node.status === "start" ? "end" : node.status
+  }));
+  props.trace.nodes.forEach((node) => seen.add(node.node));
+  queue = [];
+  playing.value = false;
+  return true;
+};
+
 watch(
   () => props.trace.nodes.length,
   () => {
+    if (primeInstant()) return;
     enqueue();
     if (!playing.value && queue.length) {
       playing.value = true;
@@ -303,7 +508,7 @@ watch(
   () => props.running,
   (running) => {
     if (running) {
-      open.value = true;
+      // 默认收起：只在顶栏显示运行中的动效，用户想看过程再手动展开
       if (!playing.value) {
         playing.value = true;
         startTicker();
@@ -321,7 +526,7 @@ watch(
 );
 
 onMounted(() => {
-  startTicker();
+  if (!primeInstant()) startTicker();
 });
 
 onBeforeUnmount(() => {
@@ -597,6 +802,102 @@ onBeforeUnmount(() => {
   word-break: break-all;
 }
 
+/* 工具链首项：Agent 身份 + 随意图出现的入口卡 */
+.node-status.tool {
+  color: var(--el-color-primary);
+  background: color-mix(in srgb, var(--el-color-primary) 10%, transparent);
+}
+
+.node.agent .node-main { padding-bottom: 2px; }
+
+.tool-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 5px;
+
+  button {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    height: 24px;
+    padding: 0 9px;
+    border: 1px solid color-mix(in srgb, var(--el-color-primary) 30%, transparent);
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--el-color-primary) 6%, transparent);
+    color: var(--el-color-primary);
+    font: inherit;
+    font-size: 11.5px;
+    cursor: pointer;
+    transition: background 0.2s ease, border-color 0.2s ease;
+
+    .el-icon { font-size: 11px; }
+    &:hover {
+      border-color: color-mix(in srgb, var(--el-color-primary) 55%, transparent);
+      background: color-mix(in srgb, var(--el-color-primary) 12%, transparent);
+    }
+  }
+}
+
+/* 院校库检索结果卡：节点里直接展示命中院校，点击看全部来源 */
+.tool-result {
+  margin-top: 6px;
+  padding: 8px 9px;
+  border: 1px solid color-mix(in srgb, var(--el-color-primary) 22%, transparent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--el-color-primary) 4%, transparent);
+}
+
+.tool-result-head {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin: 0 0 5px;
+  font-size: 11.5px;
+  color: var(--el-color-primary);
+
+  .el-icon { font-size: 12px; }
+  b { font-weight: 600; }
+}
+
+.tool-school {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 3px 0;
+  font-size: 11.5px;
+
+  & + .tool-school { border-top: 1px dashed color-mix(in srgb, var(--el-border-color) 55%, transparent); }
+  b { font-weight: 600; }
+  .lv {
+    flex: none;
+    padding: 0 5px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--el-color-primary) 10%, transparent);
+    color: var(--el-color-primary);
+    font-size: 10px;
+    font-style: normal;
+  }
+  small { margin-left: auto; color: var(--el-text-color-secondary); font-size: 11px; }
+}
+
+.tool-result-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-top: 6px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--el-color-primary);
+  font: inherit;
+  font-size: 11.5px;
+  cursor: pointer;
+
+  .el-icon { font-size: 11px; }
+  &:hover { text-decoration: underline; }
+}
+
 /* 执行中节点下沿的往复扫光，表示"这一拍还没走完" */
 .node-scan {
   position: absolute;
@@ -635,21 +936,58 @@ onBeforeUnmount(() => {
   color: var(--el-text-color-secondary);
 }
 
-.evidence {
-  margin-top: 10px;
-  padding-top: 10px;
-  border-top: 1px solid color-mix(in srgb, var(--el-border-color) 45%, transparent);
-}
-
-.evidence-head {
+/* 检索来源触发行：一行胶囊按钮，点击弹抽屉看全部来源明细 */
+.evidence-trigger {
   display: flex;
   align-items: center;
-  gap: 6px;
-  margin: 0 0 6px;
-  font-size: 11.5px;
-  color: var(--el-text-color-secondary);
+  gap: 7px;
+  width: 100%;
+  margin-top: 10px;
+  padding: 9px 12px;
+  border: 1px solid color-mix(in srgb, var(--el-color-primary) 26%, transparent);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--el-color-primary) 6%, transparent);
+  color: var(--el-color-primary);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  transition: border-color 0.2s ease, background 0.2s ease, transform 0.2s ease;
 
-  b { font-weight: 600; color: var(--el-text-color-primary); }
+  .el-icon { font-size: 13px; flex: none; }
+  b { font-weight: 600; }
+  small {
+    color: var(--el-text-color-secondary);
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+  }
+  .trigger-hint {
+    margin-left: auto;
+    color: var(--el-text-color-secondary);
+    font-size: 11px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .chevron { color: var(--el-color-primary); }
+
+  &:hover {
+    border-color: color-mix(in srgb, var(--el-color-primary) 55%, transparent);
+    background: color-mix(in srgb, var(--el-color-primary) 10%, transparent);
+    transform: translateY(-1px);
+  }
+}
+
+/* 来源抽屉：结构化明细列表 */
+.sources-body { padding: 0 4px; }
+
+/* 院校库来源：层级徽标蓝底，与普通站点徽标区分 */
+.citation.school {
+  cursor: default;
+  border-color: color-mix(in srgb, var(--el-color-primary) 30%, transparent);
+  background: color-mix(in srgb, var(--el-color-primary) 5%, transparent);
+
+  .school-chip { color: var(--el-color-primary); }
+  small { color: var(--el-text-color-secondary); font-size: 11.5px; display: block; }
 }
 
 .citation {
@@ -724,6 +1062,48 @@ onBeforeUnmount(() => {
 .citation-title { display: block; font-weight: 600; font-size: 12.5px; }
 
 .citation-arrow { flex: none; margin-top: 4px; color: var(--el-text-color-secondary); }
+
+/* 网页来源卡片：站点徽标 + 直达链接，与知识库卡片区分 */
+.citation.web {
+  text-decoration: none;
+  color: inherit;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 10px;
+  border: 1px solid color-mix(in srgb, var(--el-color-primary) 22%, var(--el-border-color));
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--el-color-primary) 4%, transparent);
+  transition: border-color 0.2s ease, transform 0.2s ease;
+
+  & + .citation { margin-top: 6px; }
+  &:hover {
+    border-color: color-mix(in srgb, var(--el-color-primary) 55%, transparent);
+    transform: translateY(-1px);
+  }
+  .citation-arrow { color: var(--el-color-primary); }
+}
+
+.site-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  max-width: 140px;
+  margin-top: 2px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--el-color-primary) 10%, transparent);
+  color: var(--el-color-primary);
+  font-size: 10.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+
+  .el-icon { font-size: 11px; flex: none; }
+}
 
 @keyframes bounce {
   0%, 100% { opacity: 0.35; transform: translateY(0); }

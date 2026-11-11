@@ -1,15 +1,18 @@
 //! API Key 管理 HTTP handler（管理端）。
 //!
 //! 路由：
-//! - `GET    /admin/api-keys`               列表
-//! - `POST   /admin/api-keys`               新建
-//! - `PATCH  /admin/api-keys/{id}`          更新
-//! - `DELETE /admin/api-keys/{id}`          删除
-//! - `POST   /admin/api-keys/{id}/refresh`  刷新余额
-//! - `GET    /admin/api-keys/balance-logs`  余额变动日志
+//! - `GET    /admin/api-keys`                       列表（只含脱敏值）
+//! - `POST   /admin/api-keys`                       新建（立即生效）
+//! - `PATCH  /admin/api-keys/{id}`                  更新（可改密钥，立即生效）
+//! - `DELETE /admin/api-keys/{id}`                  删除（立即生效）
+//! - `GET    /admin/api-keys/{id}/secret`           查看明文（管理员，写审计）
+//! - `POST   /admin/api-keys/{id}/refresh`          刷新余额
+//! - `GET    /admin/api-keys/balance-logs`          余额变动日志（分页）
+//! - `DELETE /admin/api-keys/balance-logs`          清空余额变动日志
+//! - `DELETE /admin/api-keys/balance-logs/{id}`     删除单条余额日志
 
 use axum::Json;
-use axum::extract::{Extension, Path, State};
+use axum::extract::{Extension, Path, Query, State};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -28,9 +31,29 @@ pub struct ApiKeyDto {
     pub masked_key: String,
     pub status: String,
     pub balance: f64,
+    /// `None` = 从未查询过（余额不可信，前端显示「未查询」）。
+    pub balance_checked_at: Option<DateTime<Utc>>,
     pub remark: Option<String>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
+}
+
+/// 余额刷新结果：`warning` 非空表示本次没查到（供应商无接口/密钥失效/网络异常），
+/// 前端据此提示原因，而不是把旧值当成刷新成功。
+#[derive(Serialize)]
+pub struct RefreshBalanceDto {
+    pub key: ApiKeyDto,
+    pub warning: Option<String>,
+}
+
+/// 内网互信令牌状态（只暴露脱敏值与连通性）。
+#[derive(Serialize)]
+pub struct InternalTokenDto {
+    pub masked: String,
+    pub configured: bool,
+    pub active: bool,
+    pub last_checked_at: DateTime<Utc>,
+    pub ai_service_reachable: bool,
 }
 
 #[derive(Serialize)]
@@ -43,6 +66,33 @@ pub struct BalanceLogDto {
     pub balance_after: f64,
     pub remark: Option<String>,
     pub created_at: DateTime<Utc>,
+}
+
+#[derive(Serialize)]
+pub struct BalanceLogListDto {
+    pub items: Vec<BalanceLogDto>,
+    pub total: i64,
+    pub page: u32,
+    pub page_size: u32,
+}
+
+#[derive(Serialize)]
+pub struct ClearBalanceLogsDto {
+    pub deleted: u64,
+}
+
+/// 明文密钥（仅在管理员显式点击「查看」时单条返回）。
+#[derive(Serialize)]
+pub struct RevealedKeyDto {
+    pub id: Uuid,
+    pub provider: String,
+    pub key: String,
+}
+
+#[derive(Deserialize)]
+pub struct BalanceLogsQuery {
+    pub page: Option<u32>,
+    pub page_size: Option<u32>,
 }
 
 #[derive(Deserialize)]
@@ -72,6 +122,7 @@ fn to_dto(record: ApiKeyRecord) -> ApiKeyDto {
         masked_key: record.masked_key,
         status: record.status,
         balance: record.balance,
+        balance_checked_at: record.balance_checked_at,
         remark: record.remark,
         created_at: record.created_at,
         updated_at: record.updated_at,
@@ -126,10 +177,14 @@ pub async fn create_api_key(
         .create(&context.user, cmd)
         .await
         .map_err(|e| e.into_api(request_id.clone()))?;
+    // 让 AI 服务丢掉旧的密钥缓存（失败不影响保存，Python 侧有 TTL 兜底）
+    if let Err(err) = state.ai_service.invalidate_keys().await {
+        tracing::warn!(error = %err, "invalidate ai-service key cache failed");
+    }
     Ok(Json(ApiResponse::ok(
         to_dto(record),
         &request_id,
-        "API Key 已创建",
+        "API Key 已创建并立即生效",
     )))
 }
 
@@ -151,10 +206,13 @@ pub async fn update_api_key(
         .update(&context.user, id, patch)
         .await
         .map_err(|e| e.into_api(request_id.clone()))?;
+    if let Err(err) = state.ai_service.invalidate_keys().await {
+        tracing::warn!(error = %err, "invalidate ai-service key cache failed");
+    }
     Ok(Json(ApiResponse::ok(
         to_dto(record),
         &request_id,
-        "请求成功",
+        "API Key 已保存并立即生效",
     )))
 }
 
@@ -169,7 +227,33 @@ pub async fn delete_api_key(
         .delete(&context.user, id)
         .await
         .map_err(|e| e.into_api(request_id.clone()))?;
-    Ok(Json(ApiResponse::ok((), &request_id, "API Key 已删除")))
+    if let Err(err) = state.ai_service.invalidate_keys().await {
+        tracing::warn!(error = %err, "invalidate ai-service key cache failed");
+    }
+    Ok(Json(ApiResponse::ok((), &request_id, "API Key 已删除，立即生效")))
+}
+
+/// `GET /admin/api-keys/{id}/secret`：管理员查看单条密钥明文（写审计）。
+pub async fn reveal_api_key(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    context: AuthContext,
+    Path(id): Path<Uuid>,
+) -> Result<Json<ApiResponse<RevealedKeyDto>>, ApiError> {
+    let (record, key) = state
+        .api_key
+        .reveal(&context.user, id, Some(request_id.as_str()))
+        .await
+        .map_err(|e| e.into_api(request_id.clone()))?;
+    Ok(Json(ApiResponse::ok(
+        RevealedKeyDto {
+            id: record.id,
+            provider: record.provider,
+            key,
+        },
+        &request_id,
+        "请求成功",
+    )))
 }
 
 pub async fn refresh_api_key(
@@ -177,32 +261,104 @@ pub async fn refresh_api_key(
     Extension(request_id): Extension<RequestId>,
     context: AuthContext,
     Path(id): Path<Uuid>,
-) -> Result<Json<ApiResponse<ApiKeyDto>>, ApiError> {
-    let record = state
+) -> Result<Json<ApiResponse<RefreshBalanceDto>>, ApiError> {
+    let result = state
         .api_key
         .refresh_balance(&context.user, id)
         .await
         .map_err(|e| e.into_api(request_id.clone()))?;
+    let message = if result.warning.is_some() {
+        "余额暂不可查询"
+    } else {
+        "余额已刷新"
+    };
     Ok(Json(ApiResponse::ok(
-        to_dto(record),
+        RefreshBalanceDto {
+            key: to_dto(result.record),
+            warning: result.warning,
+        },
         &request_id,
-        "余额已刷新",
+        message,
     )))
+}
+
+/// `GET /admin/api-keys/internal-token`：内网令牌脱敏展示 + AI 服务连通性。
+///
+/// 之前前端这一块是写死的假数据（`it-****...e8f1`），这里改为读真实配置，
+/// 并用一次 `/health` 探活给出「最后校验」时间。
+pub async fn internal_token_info(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    context: AuthContext,
+) -> Result<Json<ApiResponse<InternalTokenDto>>, ApiError> {
+    crate::application::api_key::ensure_admin(&context.user)
+        .map_err(|e| e.into_api(request_id.clone()))?;
+    let token = state.config.internal_token.trim();
+    let ai_service_reachable = state.ai_service.health().await.is_ok();
+    let dto = InternalTokenDto {
+        masked: crate::domain::api_key::mask_key(token),
+        configured: !token.is_empty(),
+        active: !token.is_empty() && ai_service_reachable,
+        last_checked_at: Utc::now(),
+        ai_service_reachable,
+    };
+    Ok(Json(ApiResponse::ok(dto, &request_id, "请求成功")))
 }
 
 pub async fn list_balance_logs(
     State(state): State<AppState>,
     Extension(request_id): Extension<RequestId>,
     context: AuthContext,
-) -> Result<Json<ApiResponse<Vec<BalanceLogDto>>>, ApiError> {
-    let logs = state
+    Query(query): Query<BalanceLogsQuery>,
+) -> Result<Json<ApiResponse<BalanceLogListDto>>, ApiError> {
+    let page = query.page.unwrap_or(1).max(1);
+    let page_size = query.page_size.unwrap_or(10).clamp(1, 100);
+    let (items, total) = state
         .api_key
-        .balance_logs(&context.user)
+        .balance_logs(&context.user, page, page_size)
         .await
         .map_err(|e| e.into_api(request_id.clone()))?;
     Ok(Json(ApiResponse::ok(
-        logs.into_iter().map(to_log_dto).collect(),
+        BalanceLogListDto {
+            items: items.into_iter().map(to_log_dto).collect(),
+            total,
+            page,
+            page_size,
+        },
         &request_id,
         "请求成功",
+    )))
+}
+
+/// `DELETE /admin/api-keys/balance-logs/{id}`：删除单条余额变动日志。
+pub async fn delete_balance_log(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    context: AuthContext,
+    Path(id): Path<Uuid>,
+) -> Result<Json<ApiResponse<()>>, ApiError> {
+    state
+        .api_key
+        .delete_balance_log(&context.user, id)
+        .await
+        .map_err(|e| e.into_api(request_id.clone()))?;
+    Ok(Json(ApiResponse::ok((), &request_id, "余额记录已删除")))
+}
+
+/// `DELETE /admin/api-keys/balance-logs`：清空全部余额变动日志。
+pub async fn clear_balance_logs(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    context: AuthContext,
+) -> Result<Json<ApiResponse<ClearBalanceLogsDto>>, ApiError> {
+    let deleted = state
+        .api_key
+        .clear_balance_logs(&context.user)
+        .await
+        .map_err(|e| e.into_api(request_id.clone()))?;
+    Ok(Json(ApiResponse::ok(
+        ClearBalanceLogsDto { deleted },
+        &request_id,
+        "余额记录已清空",
     )))
 }

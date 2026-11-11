@@ -46,8 +46,9 @@ async fn main() -> ExitCode {
             }
             maybe_seed_demo(&state, pool).await;
             // API Key 自动同步：表为空时从环境变量导入已有的 DeepSeek / 硅基流动密钥
-            match state.api_key.sync_from_env(&state.config).await {
-                Ok(n) if n > 0 => tracing::info!(imported = n, "从环境变量自动导入 API Key"),
+            // 运行时密钥：逐个供应商幂等播种（管理端为准，环境变量只作首次兜底）
+            match state.api_key.ensure_keys_from_env(&state.config).await {
+                Ok(n) if n > 0 => tracing::info!(seeded = n, "从环境变量导入 API Key 到管理端"),
                 Ok(_) => {}
                 Err(err) => tracing::warn!(error = ?err, "API Key 环境变量同步失败（不影响启动）"),
             }

@@ -97,6 +97,8 @@ pub trait AccountRepo: Send + Sync {
     async fn set_password(&self, user_id: Uuid, password_hash: &str) -> RepoResult<()>;
     /// 读取个人资料扩展列（email/phone/gender/age/bio）。
     async fn profile_extras(&self, user_id: Uuid) -> RepoResult<ProfileExtras>;
+    /// 更新学籍档案（student_profiles 行不存在则创建；只更新 `Some` 字段）。
+    async fn update_student_file(&self, user_id: Uuid, patch: &StudentFilePatch) -> RepoResult<()>;
 }
 
 /// `PATCH /me` 的输入：`None` 表示不改；文本字段 `Some("")` 视为清空。
@@ -122,6 +124,20 @@ pub struct ProfileExtras {
     pub created_at: Option<chrono::DateTime<chrono::Utc>>,
 }
 
+/// 学籍档案写入（学生个人中心「完善学籍档案」抽屉）：
+/// `None` 表示不改；文本字段 `Some("")` 视为清空；skill_tags 为整体替换。
+#[derive(Debug, Clone, Default)]
+pub struct StudentFilePatch {
+    pub student_no: Option<String>,
+    pub grade: Option<String>,
+    pub class_name: Option<String>,
+    pub major: Option<String>,
+    /// GPA 文本（"3.41"），空串清空；入库前由用例层校验数值范围。
+    pub gpa: Option<String>,
+    pub goal_direction: Option<String>,
+    pub skill_tags: Option<Vec<String>>,
+}
+
 #[async_trait]
 pub trait SessionRepo: Send + Sync {
     async fn create(&self, session: &NewSession) -> RepoResult<()>;
@@ -144,6 +160,13 @@ pub trait SchoolRepo: Send + Sync {
     async fn find_name(&self, school_id: Uuid) -> RepoResult<Option<String>>;
     /// 列出全部学校（id + name）。
     async fn list_all(&self) -> RepoResult<Vec<(Uuid, String)>>;
+}
+
+/// 学生看板只读仓储：个人看板页的跨表统计聚合（纯只读）。
+#[async_trait]
+pub trait BoardRepo: Send + Sync {
+    /// 一次查询聚合该学生的看板数据（见 [`crate::domain::dashboard::StudentBoard`]）。
+    async fn student_board(&self, student_id: Uuid) -> RepoResult<crate::domain::dashboard::StudentBoard>;
 }
 
 // ---------------------------------------------------------------------------

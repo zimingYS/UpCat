@@ -364,7 +364,7 @@ impl ResumeRepo for SqlxResumeRepo {
         let id: Uuid = sqlx::query_scalar(
             "INSERT INTO resumes \
              (student_id, title, is_primary, status, source, template, content, version, file_id) \
-             VALUES ($1, $2, false, 'pending', 'upload', 'zh-default', $3, 1, $4) \
+             VALUES ($1, $2, false, 'draft', 'upload', 'zh-default', $3, 1, $4) \
              RETURNING id",
         )
         .bind(student_id)

@@ -20,9 +20,12 @@ import { FullScreen, Minus, Plus } from "@element-plus/icons-vue";
 import type { TraceNode } from "@/api/ai.ts";
 
 /**
- * 执行拓扑（supervisor 分叉视图）：
- *   router 按意图路由到 4 个专家分支，命中分支后串行经过
- *   知识检索 → 装配提示词 → 生成回答。节点状态全部来自真实事件流。
+ * 执行拓扑 v2（三层视图）：
+ *   第一层 意图识别 —— 按意图路由；
+ *   第二层 四个意图分支（命中分支点亮）；
+ *   第三层 真实执行链 —— 知识检索、联网搜索、院校库检索等工具节点
+ *          按实际发生顺序动态插入，串行连到 装配提示词 → 生成回答。
+ * 节点状态全部来自真实事件流；未识别的节点 id 自动落入执行链，不会丢节点。
  * 交互：画布可拖拽平移、滚轮缩放、节点可拖动（interactive 模式）。
  */
 const props = withDefaults(
@@ -42,11 +45,18 @@ const container = ref<HTMLElement | null>(null);
 
 /** 主管线：真实 LangGraph 节点 */
 const ROUTER = "router";
-const PIPELINE = [
-  { id: "retrieve_knowledge", label: "知识检索" },
-  { id: "compose_prompt", label: "装配提示词" },
-  { id: "answer", label: "生成回答" }
-] as const;
+const COMPOSE = "compose_prompt";
+const ANSWER = "answer";
+
+/** 常见节点的中文兜底名（事件缺 label 时使用） */
+const NODE_LABELS: Record<string, string> = {
+  router: "意图识别",
+  retrieve_knowledge: "知识库检索",
+  web_search: "联网搜索",
+  school_search: "院校库检索",
+  compose_prompt: "装配提示词",
+  answer: "生成回答"
+};
 
 /** 意图分支：与 ai-service 的 route 取值一致 */
 const BRANCHES = [
@@ -75,7 +85,10 @@ const PALETTE = () => ({
   danger: cssVar("--el-color-danger", "#f56c6c"),
   dangerFill: cssVar("--el-color-danger-light-9", "#fef0f0"),
   border: cssVar("--el-border-color", "#dcdfe6"),
+  borderLight: cssVar("--el-border-color-lighter", "#e4e7ed"),
   mutedFill: cssVar("--el-fill-color-light", "#f5f7fa"),
+  bg: cssVar("--el-bg-color", "#fff"),
+  textPrimary: cssVar("--el-text-color-primary", "#303133"),
   textMuted: cssVar("--el-text-color-secondary", "#909399")
 });
 
@@ -87,6 +100,24 @@ function statusOf(id: string): Status {
     }
   }
   return "pending";
+}
+
+/** 节点展示名：事件 label 优先，其次内置映射，最后用原始 id */
+function labelOf(node: TraceNode): string {
+  return node.label || NODE_LABELS[node.node] || node.node;
+}
+
+/** 某节点最近一次事件的耗时文本（1.24s / 320ms） */
+function elapsedOf(id: string): string {
+  for (let i = props.nodes.length - 1; i >= 0; i -= 1) {
+    const item = props.nodes[i];
+    if (item?.node === id && item.elapsed_ms && item.elapsed_ms > 0) {
+      return item.elapsed_ms >= 1000
+        ? `${(item.elapsed_ms / 1000).toFixed(2)}s`
+        : `${item.elapsed_ms}ms`;
+    }
+  }
+  return "";
 }
 
 /** 分支状态：意图识别结束后，命中分支视为「路由完成」 */
@@ -111,7 +142,7 @@ const strokeOf = (status: Status): string => {
   if (status === "start") return p.primary;
   if (status === "end") return p.success;
   if (status === "error") return p.danger;
-  return p.border;
+  return p.borderLight;
 };
 
 const textOf = (status: Status): string => {
@@ -122,50 +153,77 @@ const textOf = (status: Status): string => {
   return p.textMuted;
 };
 
-/** 完成度：主管线非 pending 的比例 */
+/** 执行链：按事件首次出现顺序取真实工具节点（排除 router 与分支），
+ *  装配提示词 → 生成回答 固定收尾（事件缺失时显示骨架）。 */
+const CHAIN = computed<string[]>(() => {
+  const tools: string[] = [];
+  for (const node of props.nodes) {
+    if (node.node === ROUTER || BRANCHES.some((b) => b.id === node.node)) continue;
+    if (node.node === COMPOSE || node.node === ANSWER) continue;
+    if (!tools.includes(node.node)) tools.push(node.node);
+  }
+  return [...tools, COMPOSE, ANSWER];
+});
+
+const chainLabel = (id: string): string => {
+  const hit = [...props.nodes].reverse().find((node) => node.node === id);
+  const base = hit?.label || NODE_LABELS[id] || id;
+  const elapsed = elapsedOf(id);
+  return elapsed ? `${base} · ${elapsed}` : base;
+};
+
+/** 完成度：执行链中非 pending 节点占比 */
 const progress = computed(() => {
-  const total = PIPELINE.length + 1;
-  const done = [ROUTER, ...PIPELINE.map((item) => item.id)].filter(
-    (id) => statusOf(id) !== "pending"
-  ).length;
-  return Math.round((done / total) * 100);
+  const chain = CHAIN.value;
+  if (!chain.length) return 0;
+  const done = chain.filter((id) => statusOf(id) !== "pending").length;
+  return Math.round((done / chain.length) * 100);
 });
 
 const buildData = () => {
   const width = container.value?.clientWidth || 480;
   const height = props.height;
-  const routerX = width / 2;
-
-  // 分支行：四个分支均分宽度
-  const branchY = 36;
-  const pipelineY = height - 44;
-  const midY = height / 2 + 12;
-  const branchGap = width / (BRANCHES.length + 1);
+  const routerY = 32;
+  const branchY = Math.round(height * 0.44);
+  const chainY = height - 42;
 
   const routerStatus = statusOf(ROUTER);
   const nodes: NodeData[] = [];
+  const edges: EdgeData[] = [];
+  const p = PALETTE();
 
+  // ---- 第一层：意图识别 ----
   nodes.push({
     id: ROUTER,
     type: "rect",
     data: { label: "意图识别", status: routerStatus },
     style: {
-      x: routerX,
-      y: branchY,
-      size: [104, 38],
-      radius: 12,
+      x: width / 2,
+      y: routerY,
+      size: [128, 36],
+      radius: 18,
       fill: fillOf(routerStatus),
       stroke: strokeOf(routerStatus),
       lineWidth: routerStatus === "pending" ? 1 : 1.6,
-      labelText: "意图识别 · supervisor",
+      lineDash: routerStatus === "pending" ? [5, 4] : undefined,
+      shadowColor:
+        routerStatus === "start"
+          ? colorMix(p.primary, 0.35)
+          : routerStatus === "error"
+            ? colorMix(p.danger, 0.35)
+            : undefined,
+      shadowBlur: routerStatus === "pending" ? 0 : 14,
+      labelText: "意图识别",
       labelPlacement: "center",
       labelFill: textOf(routerStatus),
-      labelFontSize: 11.5,
+      labelFontSize: 12,
       labelFontWeight: 600,
       cursor: props.interactive ? "move" : "default"
     }
   });
 
+  // ---- 第二层：意图分支 ----
+  const branchGap = width / (BRANCHES.length + 1);
   for (const [index, branch] of BRANCHES.entries()) {
     const status = branchStatus(branch.id);
     const active = props.intent === branch.id;
@@ -175,75 +233,106 @@ const buildData = () => {
       data: { label: branch.label, status },
       style: {
         x: branchGap * (index + 1),
-        y: midY,
-        size: [92, 34],
-        radius: 10,
+        y: branchY,
+        size: [92, 32],
+        radius: 16,
         fill: fillOf(status),
         stroke: strokeOf(status),
-        lineWidth: active && status !== "pending" ? 1.8 : 1,
+        lineWidth: active && status !== "pending" ? 1.6 : 1,
+        lineDash: status === "pending" ? [5, 4] : undefined,
         labelText: branch.label,
         labelPlacement: "center",
         labelFill: textOf(status),
         labelFontSize: 11.5,
-        labelFontWeight: active ? 700 : 500,
+        labelFontWeight: active && status !== "pending" ? 700 : 500,
         cursor: props.interactive ? "move" : "default"
       }
     });
-  }
 
-  const pipeGap = (width - 120) / 2;
-  for (const [index, item] of PIPELINE.entries()) {
-    const status = statusOf(item.id);
-    nodes.push({
-      id: item.id,
-      type: "rect",
-      data: { label: item.label, status },
-      style: {
-        x: 60 + index * pipeGap,
-        y: pipelineY,
-        size: [104, 38],
-        radius: 12,
-        fill: fillOf(status),
-        stroke: strokeOf(status),
-        lineWidth: status === "pending" ? 1 : 1.6,
-        labelText: item.label,
-        labelPlacement: "center",
-        labelFill: textOf(status),
-        labelFontSize: 11.5,
-        labelFontWeight: 600,
-        cursor: props.interactive ? "move" : "default"
-      }
-    });
-  }
-
-  // 边：router → 四个分支（路由虚线），命中分支 → 知识检索 → 装配 → 回答
-  const edges: EdgeData[] = [];
-  const p = PALETTE();
-  for (const branch of BRANCHES) {
-    const status = branchStatus(branch.id);
     const hit = status === "end";
     edges.push({
       id: `e-router-${branch.id}`,
       source: ROUTER,
       target: branch.id,
       style: {
-        stroke: hit ? p.primary : p.border,
+        stroke: hit ? p.primary : p.borderLight,
         lineWidth: hit ? 1.6 : 1,
         endArrow: true,
+        endArrowSize: hit ? 8 : 6,
+        endArrowFill: hit ? p.primary : p.textMuted,
         lineDash: hit ? undefined : [4, 4],
         labelText: hit ? "路由" : undefined,
-        labelFill: p.textMuted,
-        labelFontSize: 10.5,
+        labelFill: p.primary,
+        labelFontSize: 10,
+        labelFontWeight: 600,
         labelBackground: true,
-        labelBackgroundFill: cssVar("--el-bg-color", "#fff"),
+        labelBackgroundFill: p.bg,
         labelBackgroundRadius: 6,
         labelPadding: [1, 5],
-        opacity: hit ? 0.95 : 0.6
+        opacity: hit ? 0.95 : 0.55
       }
     });
   }
 
-  const chain = [BRANCHES.find((b) => b.id === props.intent)?.id ?? "general", ...PIPELINE.map((i) => i.id)];
+  // ---- 第三层：真实执行链（工具节点动态插入） ----
+  const chain = CHAIN.value;
+  const chainGap = width / (chain.length + 1);
+  const chainNodeW = Math.min(136, Math.max(84, chainGap - 18));
+  for (const [index, id] of chain.entries()) {
+    const status = statusOf(id);
+    nodes.push({
+      id,
+      type: "rect",
+      data: { label: chainLabel(id), status },
+      style: {
+        x: chainGap * (index + 1),
+        y: chainY,
+        size: [chainNodeW, 36],
+        radius: 11,
+        fill: fillOf(status),
+        stroke: strokeOf(status),
+        lineWidth: status === "pending" ? 1 : 1.6,
+        lineDash: status === "pending" ? [5, 4] : undefined,
+        shadowColor:
+          status === "start"
+            ? colorMix(p.primary, 0.35)
+            : status === "error"
+              ? colorMix(p.danger, 0.35)
+              : undefined,
+        shadowBlur: status === "pending" ? 0 : 12,
+        labelText: chainLabel(id),
+        labelPlacement: "center",
+        labelFill: status === "pending" ? p.textMuted : p.textPrimary,
+        labelFontSize: 11,
+        labelFontWeight: status === "pending" ? 500 : 600,
+        cursor: props.interactive ? "move" : "default"
+      }
+    });
+  }
+
+  // 命中分支 → 执行链首节点；意图未命中任何分支（如闲聊）时由意图识别直连
+  const hitBranch = BRANCHES.find((b) => b.id === props.intent);
+  const chainFirst = chain[0];
+  const flowSource = hitBranch?.id ?? ROUTER;
+  if (chainFirst) {
+    const started = statusOf(chainFirst) !== "pending";
+    edges.push({
+      id: `e-${flowSource}-${chainFirst}`,
+      source: flowSource,
+      target: chainFirst,
+      style: {
+        stroke: started ? p.primary : p.borderLight,
+        lineWidth: 1.4,
+        endArrow: true,
+        endArrowSize: 7,
+        endArrowFill: started ? p.primary : p.textMuted,
+        lineDash: started ? undefined : [4, 4],
+        opacity: started ? 0.9 : 0.5
+      }
+    });
+  }
+
+  // 执行链内依次相连
   for (let i = 0; i < chain.length - 1; i += 1) {
     const source = chain[i]!;
     const target = chain[i + 1]!;
@@ -254,17 +343,30 @@ const buildData = () => {
       source,
       target,
       style: {
-        stroke: started ? p.primary : p.border,
-        lineWidth: 1.4,
+        stroke: started ? p.primary : p.borderLight,
+        lineWidth: running ? 1.8 : 1.4,
         endArrow: true,
+        endArrowSize: 7,
+        endArrowFill: started ? p.primary : p.textMuted,
         lineDash: started ? undefined : [4, 4],
-        opacity: running ? 1 : started ? 0.85 : 0.7
+        opacity: running ? 1 : started ? 0.85 : 0.5
       }
     });
   }
 
   return { nodes, edges };
 };
+
+/** 十六进制主题色 → 半透明 rgba（G6 shadowColor 不接受 color-mix） */
+function colorMix(hex: string, alpha: number): string {
+  const m = hex.trim().match(/^#?([0-9a-f]{6})$/i);
+  if (!m) return hex;
+  const value = parseInt(m[1]!, 16);
+  const r = (value >> 16) & 0xff;
+  const g = (value >> 8) & 0xff;
+  const b = value & 0xff;
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
 
 const draw = async () => {
   if (!graph) return;
@@ -311,7 +413,10 @@ onMounted(async () => {
 });
 
 watch(
-  () => [props.nodes.map((node) => `${node.node}:${node.status}`).join("|"), props.intent].join("#"),
+  () => [
+    props.nodes.map((node) => `${node.node}:${node.status}:${node.elapsed_ms ?? ""}`).join("|"),
+    props.intent
+  ].join("#"),
   () => {
     void draw();
   }
@@ -329,7 +434,9 @@ onBeforeUnmount(() => {
   position: relative;
   min-width: 0;
   border-radius: 14px;
-  background: color-mix(in srgb, var(--el-fill-color-lighter) 60%, transparent);
+  background:
+    radial-gradient(circle at 50% 0%, color-mix(in srgb, var(--el-color-primary) 4%, transparent), transparent 60%),
+    color-mix(in srgb, var(--el-fill-color-lighter) 60%, transparent);
   overflow: hidden;
 }
 .canvas { width: 100%; }

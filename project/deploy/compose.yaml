@@ -44,9 +44,15 @@ services:
       AI_API_KEY: "${AI_API_KEY:-}"
       AI_EMBEDDING_MODEL: "${AI_EMBEDDING_MODEL:-}"
       AI_EMBEDDING_DIMENSIONS: "${AI_EMBEDDING_DIMENSIONS:-1024}"
+      # 检索相关性门槛（余弦相似度）：低于它的片段不进入来源列表，避免"凑满 K 条"。
+      # 置 0 关闭门槛；同一文档的多个片段只保留得分最高的一条。
+      RAG_MIN_SCORE: "${RAG_MIN_SCORE:-0.45}"
       # 对话侧密钥（透传给 backend 用于 API Key 管理自动导入；对话请求仍由 Python 服务发起）
       LLM_BASE_URL: "${LLM_BASE_URL:-}"
       LLM_API_KEY: "${LLM_API_KEY:-}"
+      # 联网搜索密钥（火山豆包）：启动时若管理端没有记录则用它播种，之后以后台为准。
+      # 真正的调用方是 Python 服务（它经 /internal/tools/search-key 回查管理端）。
+      DOUBAO_SEARCH_API_KEY: "${DOUBAO_SEARCH_API_KEY:-}"
       # ---- Python AI 服务（对话 / SSE）----
       # 留空则 /api/v1/ai/chat/stream 直接回一条"引擎未配置"的提示，不报 5xx。
       AI_SERVICE_URL: "http://ai:8000"
@@ -91,10 +97,29 @@ services:
       LLM_API_KEY: "${LLM_API_KEY:-}"
       LLM_MODEL: "${LLM_MODEL:-deepseek-chat}"
       LLM_TIMEOUT_SECONDS: "60"
+      # 扫描件 OCR（可选增强）：扫描版 PDF 无文字层时，用视觉模型逐页识别
+      # 复用 AI_API_KEY（硅基流动 embedding 那套）；不填 VLM_MODEL 即关闭，退化为提示换格式
+      AI_API_KEY: "${AI_API_KEY:-}"
+      VLM_BASE_URL: "${VLM_BASE_URL:-https://api.siliconflow.cn/v1}"
+      VLM_API_KEY: "${VLM_API_KEY:-}"
+      VLM_MODEL: "${VLM_MODEL:-Qwen/Qwen3-VL-32B-Instruct}"
       # 工具回调：Python 不直连数据库，检索走 Rust 内网接口
       RAG_URL: "http://backend:8080/api/v1/internal/tools/rag"
       RAG_LIMIT: "5"
+      # 院校库内网检索：分数线/位次/层次对比类问题触发（school 意图）
+      SCHOOLS_URL: "http://backend:8080/api/v1/internal/tools/schools"
+      SCHOOL_LIMIT: "5"
       INTERNAL_TOKEN: "${INTERNAL_TOKEN:-upcat-internal-dev}"
+      # ---- 联网搜索：API 优先，抓取兜底 ----
+      # auto = 豆包搜索 API 不足时才抓取；doubao = 只用 API；scrape = 只用抓取
+      WEB_SEARCH_PROVIDER: "${WEB_SEARCH_PROVIDER:-auto}"
+      # 密钥以管理端为准（后台换 key 立即生效）；这里只作冷启动兜底
+      DOUBAO_SEARCH_API_KEY: "${DOUBAO_SEARCH_API_KEY:-}"
+      DOUBAO_SEARCH_URL: "https://open.feedcoopapi.com/search_api/web_search"
+      # 运行时密钥回查（对话/搜索都走它）：管理端为准，Python 侧 60 秒缓存
+      API_KEY_URL: "http://backend:8080/api/v1/internal/tools/api-key"
+      # 提示词库：管理端在线编辑的 system prompt 片段，取不到时回落代码默认值
+      PROMPTS_URL: "http://backend:8080/api/v1/internal/tools/prompts"
     expose:
       - "8000"
     healthcheck:

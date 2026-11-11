@@ -111,6 +111,14 @@ pub struct Profile {
     pub college: Option<String>,
     pub major: Option<String>,
     pub grade: Option<String>,
+    /// 班级（学籍档案抽屉）。
+    pub class_name: Option<String>,
+    /// GPA（4 分制），文本形式承载 numeric(4,2)。
+    pub gpa: Option<String>,
+    /// 目标方向：employ / kaoyan / baoyan / abroad / undecided。
+    pub goal_direction: Option<String>,
+    /// 已选技能标签 slug 列表（对应 tags(kind='skill') 字典）。
+    pub skill_tags: Vec<String>,
 }
 
 #[cfg(test)]

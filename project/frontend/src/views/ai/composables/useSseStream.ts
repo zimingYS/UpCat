@@ -1,4 +1,4 @@
-import { ref, type Ref } from "vue";
+import { reactive, ref, type Ref } from "vue";
 import {
   sendChatMessageApi,
   type ChatCitation,
@@ -15,6 +15,8 @@ interface SendMessageContext {
   activeSessionId: Ref<string>;
   ensureSession: () => Promise<void>;
   onScroll: () => void;
+  /** 智能联网搜索开关（缺省开启） */
+  webSearch?: boolean;
   /** 助手消息占位创建后回调（拿到本次流式消息的 id） */
   onStreamStart?: (messageId: string) => void;
   /** 打字机吐完最后一个字后回调 */
@@ -71,23 +73,17 @@ const applyTraceFrame = (trace: ChatTrace, frame: Record<string, unknown>, msg: 
 /**
  * SSE 流式接收 composable。
  *
- * 呈现节奏由两层节拍组成，二者都**不改变事件时序**，只改变「什么时候给用户看」：
- * 1. 执行过程卡片逐节点播放（`TraceCard`），播完调用 `startTyping(id)`；
- * 2. 文字用打字机吐字（18ms 一拍，积压越多吐得越快）。
- * 卡片没播完之前，即使 chunk 已经到齐也只进缓冲区，避免「思考和回答同时糊上来」。
+ * 呈现节奏：执行过程卡片逐节点播放（`TraceCard`）与打字机**并行**——
+ * 服务端每生成一小段就 SSE 推一帧，前端收到后立即按拟人节奏逐字追加，
+ * 不等卡片播完（等完会把几百字积压成"一股脑"狂吐，正是要避免的效果）。
  */
 export function useSseStream() {
   /** 加载状态（整轮：思考 + 输出，直到最后一个字落屏） */
   const loading = ref<boolean>(false);
   /** 当前流式控制器 */
   let abortController: AbortController | null = null;
-  /** 等待卡片播放完成的打字机启动器：messageId → 启动函数 */
-  const typingStarters = new Map<string, () => void>();
-
-  /** 执行过程卡片播完后调用：放行该条消息的打字机 */
-  const startTyping = (messageId: string) => {
-    typingStarters.get(messageId)?.();
-  };
+  /** 当前打字循环的停止函数（中止时打断 rAF，避免残留帧继续吐字） */
+  let stopTyping: (() => void) | null = null;
 
   /** 发送消息 */
   const sendMessage = async (text: string, ctx: SendMessageContext) => {
@@ -108,7 +104,15 @@ export function useSseStream() {
     loading.value = true;
     ctx.onScroll();
 
-    const aiMsg: ChatMessage = {
+    /**
+     * 助手消息必须建成**响应式代理**再入数组。
+     *
+     * 坑：`messages` 是 `ref<ChatMessage[]>`，push 进去的普通对象在数组里会被代理包装，
+     * 但闭包若直接持有原始对象、改 `aiMsg.content`，就绕过了代理的 set 拦截器，
+     * Vue 收不到通知 —— 整轮回答只在 `loading` 变化时渲染一次，那时已是全文，
+     * 表现出来就是"文字一股脑全出来"。持有代理后，逐字赋值才能真正驱动视图。
+     */
+    const aiMsg = reactive<ChatMessage>({
       id: `m${Date.now() + 1}`,
       role: "assistant",
       content: "",
@@ -117,82 +121,157 @@ export function useSseStream() {
       streaming: false,
       phase: "thinking",
       created_at: new Date().toISOString()
-    };
+    }) as ChatMessage;
     ctx.messages.value.push(aiMsg);
     ctx.onStreamStart?.(aiMsg.id);
 
-    // ---- 打字机：先攒后吐，卡片播完才放行 ----
+    // ---- 打字机：rAF 驱动，逐帧推进；积压越多写得越快 ----
+    // 不用 setTimeout 链：一是定时器精度差（1px 抖动），二是每吐一个字都会同时
+    // 触发一次 DOM patch + 滚动，帧率不受控。改成 rAF 后与屏幕刷新对齐，
+    // 每帧统一「推进文字 → 更新内容 → 滚动」一次。
     let displayed = "";
     let buffer = "";
     let streamEnded = false;
-    let allowTyping = false;
     let finished = false;
-    let timer: number | null = null;
+    let rafId = 0;
+    let lastFrameAt = 0;
+    /** 攒下的时间预算（ms），够一个字就吐 */
+    let budget = 0;
+    /** 句读 / 卡壳的剩余停顿（ms） */
+    let pauseLeft = 0;
 
-    const stopTimer = () => {
-      if (timer !== null) {
-        window.clearInterval(timer);
-        timer = null;
+    const cancelFrame = () => {
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
       }
     };
 
     const finishTyping = () => {
       if (finished) return;
       finished = true;
-      stopTimer();
+      cancelFrame();
+      if (buffer) {
+        displayed += buffer;
+        buffer = "";
+      }
+      if (aiMsg.content !== displayed) aiMsg.content = displayed;
       aiMsg.streaming = false;
       aiMsg.phase = "done";
       loading.value = false;
-      typingStarters.delete(aiMsg.id);
       ctx.onTypingDone?.(aiMsg.id);
       ctx.onScroll();
     };
 
-    /** 积压越多一次吐得越多，既不会卡住也不会「瞬间全出」 */
-    const stepSize = (backlog: number): number => {
-      if (backlog > 320) return 4;
-      if (backlog > 160) return 3;
-      if (backlog > 60) return 2;
-      return 1;
+    /**
+     * 拟人停顿：**只在已经追平生成速度时**才生效，积压时一律跳过——
+     * 否则长回答被句读停顿和卡壳拖成几十秒，观感就是"加载很慢"。
+     */
+    const pauseOf = (char: string): number => {
+      if ("。！？!?…".includes(char)) return 120 + Math.random() * 110;
+      if (char === "\n") return 140 + Math.random() * 120;
+      if ("，、；：,;:".includes(char)) return 45 + Math.random() * 45;
+      return 0;
     };
 
-    const pump = () => {
-      if (!allowTyping || finished) return;
+    /**
+     * 输出速率（字/秒）：连续自适应 —— 按"把当前积压在大约 0.6 秒内消化完"反推速度。
+     *
+     * 下限 56 cps 是关键：若没有下限，速率会随积压一起变小，永远追不平，
+     * 尾部几十个字能磨掉两三秒（典型的"越到结尾越慢"）。
+     * 上限 300 cps 与下方的「单帧 5 字」联动：300 = 5 字 × 60 帧，
+     * 刚好略高于服务端实测的 264 cps，既能追平又不至于一帧刷一大片。
+     */
+    const rateOf = (pending: number): number => Math.min(300, Math.max(56, pending / 0.6));
+
+    /** 单帧最多吐的字数：超过这个数就不是"逐字"，而是"成块刷新"了 */
+    const MAX_CHARS_PER_FRAME = 5;
+
+    const frame = (now: number) => {
+      rafId = 0;
+      if (finished) return;
+
+      // 单帧最多折算 120ms：切后台再回来时不会一次喷出几百字
+      const elapsed = lastFrameAt ? Math.min(now - lastFrameAt, 120) : 16;
+      lastFrameAt = now;
+
       if (!buffer) {
-        if (streamEnded) finishTyping();
+        // 没有积压：流已结束就收尾，否则挂起等下一个 chunk 到达再启动
+        if (streamEnded) {
+          finishTyping();
+          return;
+        }
+        lastFrameAt = 0;
         return;
       }
-      const step = stepSize(buffer.length);
-      displayed += buffer.slice(0, step);
-      buffer = buffer.slice(step);
+
+      const pending = buffer.length;
+      let rate = rateOf(pending);
+      // 流已结束但还积压着：拉到上限冲刺，别让用户盯着剩余文字干等
+      if (streamEnded) rate = 300;
+
+      if (pauseLeft > 0) {
+        pauseLeft -= elapsed;
+        rafId = requestAnimationFrame(frame);
+        return;
+      }
+
+      const msPerChar = 1000 / rate;
+      // 单帧封顶 5 字：既追得上积压（5×60=300 cps > 服务端 264 cps），
+      // 又不会出现"一帧刷出一大段"的块状观感
+      budget = Math.min(budget + elapsed, msPerChar * MAX_CHARS_PER_FRAME);
+      let take = Math.floor(budget / msPerChar);
+      if (take <= 0) {
+        rafId = requestAnimationFrame(frame);
+        return;
+      }
+      if (take > pending) take = pending;
+      if (take > MAX_CHARS_PER_FRAME) take = MAX_CHARS_PER_FRAME;
+      budget -= take * msPerChar;
+
+      const slice = buffer.slice(0, take);
+      buffer = buffer.slice(take);
+      displayed += slice;
       aiMsg.content = displayed;
       ctx.onScroll();
+
+      // 只在「流还在推、且没有积压」时插拟人停顿；收尾冲刺阶段不再停顿
+      if (!streamEnded && buffer.length <= 24) {
+        pauseLeft = pauseOf(slice[slice.length - 1] ?? "");
+        if (Math.random() < 0.03) pauseLeft += 90 + Math.random() * 140;
+      }
+
+      rafId = requestAnimationFrame(frame);
     };
 
-    const ensureTimer = () => {
-      if (!allowTyping) return;
-      if (timer === null) timer = window.setInterval(pump, 18);
+    const ensureFrame = () => {
+      if (finished || rafId) return;
+      rafId = requestAnimationFrame(frame);
     };
 
-    typingStarters.set(aiMsg.id, () => {
-      if (allowTyping || finished) return;
-      allowTyping = true;
-      aiMsg.phase = "typing";
-      aiMsg.streaming = true;
-      ensureTimer();
-      pump();
-    });
+    /** 交给 abort() 用：中止时立刻停掉打字循环 */
+    stopTyping = () => {
+      finished = true;
+      cancelFrame();
+    };
 
     abortController = sendChatMessageApi(
-      { session_id: ctx.activeSessionId.value || undefined, content: text },
+      {
+        session_id: ctx.activeSessionId.value || undefined,
+        content: text,
+        web_search: ctx.webSearch ?? true
+      },
       (chunk: string) => {
+        // 首个 chunk 到达即进入输出相位：文字与轨迹卡片并行呈现
+        if (!displayed && !buffer) {
+          aiMsg.phase = "typing";
+          aiMsg.streaming = true;
+        }
         buffer += chunk;
-        ensureTimer();
+        ensureFrame();
       },
       (message: ChatMessage) => {
         streamEnded = true;
-        // 流结束：卡片停止"执行中"并落定最后一条，随后放行打字机
-        if (aiMsg.phase === "thinking") aiMsg.phase = "typing";
         if (message.sources?.length) aiMsg.sources = message.sources;
         if (message.model) aiMsg.model = message.model;
         if (message.pending_action) {
@@ -206,10 +285,8 @@ export function useSseStream() {
         }
         const answer = aiMsg.trace?.nodes.find((node) => node.node === "answer");
         if (answer && answer.status === "start") answer.status = "end";
-        ensureTimer();
+        ensureFrame();
         ctx.onFinish?.();
-        // 兜底：卡片组件异常/已卸载时不会回调 settled，1.6s 后自动放行
-        window.setTimeout(() => typingStarters.get(aiMsg.id)?.(), 1600);
       },
       (err: Error) => {
         streamEnded = true;
@@ -228,18 +305,18 @@ export function useSseStream() {
 
   /** 中止当前流式请求 */
   const abort = () => {
+    stopTyping?.();
+    stopTyping = null;
     if (abortController) {
       abortController.abort();
       abortController = null;
     }
-    typingStarters.clear();
     loading.value = false;
   };
 
   return {
     loading,
     sendMessage,
-    startTyping,
     abort
   };
 }

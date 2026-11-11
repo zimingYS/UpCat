@@ -19,14 +19,16 @@ use crate::application::knowledge::KnowledgeService;
 use crate::application::monitor::AgentRunService;
 use crate::application::notification::NotificationService;
 use crate::application::plan::PlanService;
+use crate::application::prompt::PromptService;
 use crate::application::report::ReportService;
 use crate::application::resume::ResumeService;
 use crate::application::stats::StatsService;
+use crate::application::suggestion::SuggestionService;
 use crate::application::tag::TagService;
 use crate::application::user_manage::UserManageService;
 use crate::config::AppConfig;
 use crate::domain::agent_run::AgentRunRepo;
-use crate::domain::api_key::ApiKeyRepo;
+use crate::domain::api_key::{ApiKeyRepo, BalanceProbe};
 use crate::domain::article::ArticleRepo;
 use crate::domain::chat::ChatRepo;
 use crate::domain::consultation::ConsultationRepo;
@@ -36,10 +38,11 @@ use crate::domain::job::JobRepo;
 use crate::domain::knowledge::ChunkConfig;
 use crate::domain::notification::NotificationRepo;
 use crate::domain::plan::PlanRepo;
+use crate::domain::prompt::PromptRepo;
 use crate::domain::ports::{
-    AccountRepo, AuditRepo, CaptchaIssuer, DocumentHasher, DocumentParser, DocumentStorage,
-    EmbeddingProvider, IdentityRepo, IngestionJobRepo, KnowledgeRepo, PasswordHasher, SchoolRepo,
-    SessionRepo, TokenService,
+    AccountRepo, AuditRepo, BoardRepo, CaptchaIssuer, DocumentHasher, DocumentParser,
+    DocumentStorage, EmbeddingProvider, IdentityRepo, IngestionJobRepo, KnowledgeRepo,
+    PasswordHasher, SchoolRepo, SessionRepo, TokenService,
 };
 use crate::domain::report::ReportRepo;
 use crate::domain::resume::ResumeRepo;
@@ -50,6 +53,7 @@ use crate::infrastructure::agent_run_repo::SqlxAgentRunRepo;
 use crate::infrastructure::ai_client::OpenAiCompatibleClient;
 use crate::infrastructure::ai_service::AiServiceClient;
 use crate::infrastructure::api_key_repo::SqlxApiKeyRepo;
+use crate::infrastructure::balance_probe::ProviderBalanceProbe;
 use crate::infrastructure::article_repo::SqlxArticleRepo;
 use crate::infrastructure::audit_repo::SqlxAuditRepo;
 use crate::infrastructure::auth_repo::{SqlxAccountRepo, SqlxIdentityRepo, SqlxSessionRepo};
@@ -57,7 +61,7 @@ use crate::infrastructure::cache::RedisCache;
 use crate::infrastructure::captcha::PngCaptchaIssuer;
 use crate::infrastructure::chat_repo::SqlxChatRepo;
 use crate::infrastructure::consultation_repo::SqlxConsultationRepo;
-use crate::infrastructure::dashboard_repo::SqlxSchoolRepo;
+use crate::infrastructure::dashboard_repo::{SqlxBoardRepo, SqlxSchoolRepo};
 use crate::infrastructure::database;
 use crate::infrastructure::destination_repo::SqlxDestinationRepo;
 use crate::infrastructure::ingestion_repo::SqlxJobRepo as SqlxIngestionJobRepo;
@@ -68,6 +72,7 @@ use crate::infrastructure::notification_repo::SqlxNotificationRepo;
 use crate::infrastructure::parser::TextDocumentParser;
 use crate::infrastructure::password::Argon2PasswordHasher;
 use crate::infrastructure::plan_repo::SqlxPlanRepo;
+use crate::infrastructure::prompt_repo::SqlxPromptRepo;
 use crate::infrastructure::realtime::NotificationHub;
 use crate::infrastructure::report_repo::SqlxReportRepo;
 use crate::infrastructure::resume_repo::SqlxResumeRepo;
@@ -113,6 +118,8 @@ pub struct AppState {
     // ---- 内容与审核域 ----
     pub article: Arc<ArticleService>,
     pub api_key: Arc<ApiKeyService>,
+    /// 提示词库：管理端在线编辑，AI 服务经内网接口读启用项。
+    pub prompt: Arc<PromptService>,
     pub resume: Arc<ResumeService>,
     pub report: Arc<ReportService>,
     /// 智能体运行记录（只读，数据由 AI 引擎写入）。
@@ -120,6 +127,8 @@ pub struct AppState {
     // ---- AI 对话（Python 服务 + SSE 代理）----
     /// 会话与消息用例（落库在 Rust，Python 不写表）。
     pub assistant: Arc<AssistantService>,
+    /// 首页候选问题推荐（LLM 个性化 + 模板池兜底，进程内缓存）。
+    pub suggestion: Arc<SuggestionService>,
     /// Python AI 服务客户端；未配置 `AI_SERVICE_URL` 时 `configured()=false`。
     pub ai_service: Arc<AiServiceClient>,
     /// 进程装配时刻（系统信息页展示运行时长）。
@@ -166,12 +175,17 @@ impl AppState {
         ));
 
         let schools: Arc<dyn SchoolRepo> = Arc::new(SqlxSchoolRepo::new(db.clone()));
-        let dashboard = Arc::new(DashboardService::new(schools.clone()));
+        let board_repo: Arc<dyn BoardRepo> = Arc::new(SqlxBoardRepo::new(db.clone()));
+        let dashboard =
+            Arc::new(DashboardService::new(schools.clone(), board_repo.clone()));
 
         let storage: Arc<dyn DocumentStorage> =
             Arc::new(LocalDocumentStorage::new(config.storage_root.clone()));
-        let embedding: Arc<dyn EmbeddingProvider> =
-            Arc::new(OpenAiCompatibleClient::from_config(&config));
+        // API Key 仓储先建：向量化客户端要靠它按需回查管理端密钥（管理端为准）
+        let api_key_repo: Arc<dyn ApiKeyRepo> = Arc::new(SqlxApiKeyRepo::new(db.clone()));
+        let embedding: Arc<dyn EmbeddingProvider> = Arc::new(
+            OpenAiCompatibleClient::from_config(&config, Some(api_key_repo.clone())),
+        );
         let parser: Arc<dyn DocumentParser> = Arc::new(TextDocumentParser);
         let hasher: Arc<dyn DocumentHasher> = Arc::new(Sha256Hasher);
         let knowledge_repo: Arc<dyn KnowledgeRepo> = Arc::new(SqlxKnowledgeRepo::new(db.clone()));
@@ -215,17 +229,26 @@ impl AppState {
 
         let article_repo: Arc<dyn ArticleRepo> = Arc::new(SqlxArticleRepo::new(db.clone()));
         let article = Arc::new(ArticleService::new(article_repo));
-        let api_key_repo: Arc<dyn ApiKeyRepo> = Arc::new(SqlxApiKeyRepo::new(db.clone()));
-        let api_key = Arc::new(ApiKeyService::new(api_key_repo));
+        let balance_probe: Arc<dyn BalanceProbe> =
+            Arc::new(ProviderBalanceProbe::from_config(&config));
+        let api_key = Arc::new(ApiKeyService::with_audit(
+            api_key_repo,
+            balance_probe,
+            audit.clone(),
+        ));
+        let prompt_repo: Arc<dyn PromptRepo> = Arc::new(SqlxPromptRepo::new(db.clone()));
+        let prompt = Arc::new(PromptService::new(prompt_repo));
         let resume_repo: Arc<dyn ResumeRepo> = Arc::new(SqlxResumeRepo::new(db.clone()));
-        let resume = Arc::new(ResumeService::new(resume_repo.clone()));
+        let ai_service = Arc::new(AiServiceClient::new(&config));
+        let resume = Arc::new(ResumeService::new(resume_repo.clone(), ai_service.clone()));
         let report_repo: Arc<dyn ReportRepo> = Arc::new(SqlxReportRepo::new(db.clone()));
         let report = Arc::new(ReportService::new(report_repo, stats_repo, resume_repo));
         let agent_run_repo: Arc<dyn AgentRunRepo> = Arc::new(SqlxAgentRunRepo::new(db.clone()));
         let monitor = Arc::new(AgentRunService::new(agent_run_repo));
         let chat_repo: Arc<dyn ChatRepo> = Arc::new(SqlxChatRepo::new(db.clone()));
-        let assistant = Arc::new(AssistantService::new(chat_repo));
-        let ai_service = Arc::new(AiServiceClient::new(&config));
+        let assistant = Arc::new(AssistantService::new(chat_repo.clone()));
+        // 首页候选问题推荐：LLM 生成 + 模板池兜底，按用户缓存 3 分钟
+        let suggestion = Arc::new(SuggestionService::new(chat_repo, ai_service.clone()));
         let cache = Arc::new(RedisCache::new(
             config.redis_url.clone(),
             config.cache_ttl_seconds,
@@ -252,6 +275,7 @@ impl AppState {
             embedding.clone(),
             config.ingestion_max_attempts,
             config.max_document_size_mb.saturating_mul(1024 * 1024),
+            config.rag_min_score,
         ));
         let ingestion = Arc::new(IngestionService::new(
             knowledge_repo,
@@ -286,10 +310,12 @@ impl AppState {
             ws_tickets,
             article,
             api_key,
+            prompt,
             resume,
             report,
             monitor,
             assistant,
+            suggestion,
             ai_service,
             plan,
             destination,

@@ -17,6 +17,7 @@ pub mod knowledge;
 pub mod notification;
 pub mod plan;
 pub mod ports;
+pub mod prompt;
 pub mod report;
 pub mod resume;
 pub mod stats;

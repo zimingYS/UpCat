@@ -22,7 +22,7 @@
         <el-dropdown @command="handleUserCommand">
           <div class="flex flex-items-center gap-6px cursor-pointer">
             <el-avatar :size="28" :src="avatar" />
-            <span class="text-14px text-[--el-text-color-primary]">{{ userStore.loginName || "admin" }}</span>
+            <span class="text-14px text-[--el-text-color-primary]">{{ userStore.displayName || userStore.loginName || "admin" }}</span>
           </div>
           <template #dropdown>
             <el-dropdown-menu>

@@ -33,6 +33,31 @@ pub struct TurnOutcome {
     pub error: Option<(String, String)>,
 }
 
+/// AI 服务返回的受控失败。
+///
+/// `code` 是机器可读原因（如 `SCANNED_PDF` / `LEGACY_DOC` / `LEGACY`），
+/// 前端据此给出针对性引导（换格式 / 粘贴文本 / 重试），而不是统一"解析失败"。
+#[derive(Debug, Clone)]
+pub struct AiCallError {
+    pub code: String,
+    pub message: String,
+}
+
+impl AiCallError {
+    fn new(code: impl Into<String>, message: impl Into<String>) -> Self {
+        Self {
+            code: code.into(),
+            message: message.into(),
+        }
+    }
+}
+
+impl std::fmt::Display for AiCallError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}", self.message)
+    }
+}
+
 /// AI 服务客户端。
 #[derive(Clone)]
 pub struct AiServiceClient {
@@ -58,6 +83,50 @@ impl AiServiceClient {
 
     pub fn configured(&self) -> bool {
         !self.base_url.is_empty()
+    }
+
+    /// 探活：`GET {base}/health`。用于管理端展示内网通道是否可达（不参与业务判定）。
+    pub async fn health(&self) -> Result<Value, String> {
+        if !self.configured() {
+            return Err("未配置 AI_SERVICE_URL".to_string());
+        }
+        let url = format!("{}/health", self.base_url);
+        let response = self
+            .http
+            .get(&url)
+            .timeout(Duration::from_secs(3))
+            .send()
+            .await
+            .map_err(|err| format!("请求 AI 服务失败：{err}"))?;
+        if !response.status().is_success() {
+            return Err(format!("AI 服务返回 {}", response.status()));
+        }
+        response
+            .json::<Value>()
+            .await
+            .map_err(|err| format!("AI 服务响应解析失败：{err}"))
+    }
+
+    /// 通知 AI 服务清空运行时密钥缓存：管理端改完 key 后调用，让 Python 侧立刻切换。
+    ///
+    /// best-effort：AI 服务没起来或超时都不算业务失败（它自己有 TTL 兜底）。
+    pub async fn invalidate_keys(&self) -> Result<(), String> {
+        if !self.configured() {
+            return Ok(());
+        }
+        let url = format!("{}/internal/keys/invalidate", self.base_url);
+        let response = self
+            .http
+            .post(&url)
+            .header("X-Internal-Token", &self.token)
+            .timeout(Duration::from_secs(3))
+            .send()
+            .await
+            .map_err(|err| format!("通知 AI 服务失败：{err}"))?;
+        if !response.status().is_success() {
+            return Err(format!("AI 服务返回 {}", response.status()));
+        }
+        Ok(())
     }
 
     /// 生成升学规划（非流式）：调用 ai-service `/internal/plan`，返回 `{title, content}`。
@@ -92,6 +161,100 @@ impl AiServiceClient {
             return Err(format!("AI 服务返回 {status}：{message}"));
         }
         // `/internal/plan` 返回裸 JSON（无 data 包络），取 data 字段；缺省时整体即结果
+        match body.get("data") {
+            Some(v) if !v.is_null() => Ok(v.clone()),
+            _ => Ok(body),
+        }
+    }
+
+    /// 简历文件解析（非流式）：ai-service `/internal/resume/parse`。
+    ///
+    /// 传入原始文件字节（PDF / Word），由 Python 侧抽取文本（扫描件走视觉 OCR）
+    /// 并交给 LLM 结构化；失败返回带 `code` 的错误，调用方决定降级与提示文案。
+    pub async fn parse_resume(&self, file_name: &str, bytes: &[u8]) -> Result<Value, AiCallError> {
+        if !self.configured() {
+            return Err(AiCallError::new("NOT_CONFIGURED", "未配置 AI_SERVICE_URL"));
+        }
+        use base64::Engine as _;
+        let payload = serde_json::json!({
+            "file_name": file_name,
+            "content_b64": base64::engine::general_purpose::STANDARD.encode(bytes),
+        });
+        self.post_internal("/internal/resume/parse", &payload, 180)
+            .await
+    }
+
+    /// 简历诊断与优化建议（非流式）：ai-service `/internal/resume/advise`。
+    ///
+    /// 传入当前 `sections`，返回 `{score, summary, suggestions, optimized_sections}`。
+    pub async fn advise_resume(&self, sections: &Value) -> Result<Value, String> {
+        if !self.configured() {
+            return Err("未配置 AI_SERVICE_URL".to_string());
+        }
+        let payload = serde_json::json!({ "sections": sections });
+        self.post_internal("/internal/resume/advise", &payload, 120)
+            .await
+            .map_err(|err| err.message)
+    }
+
+    /// 首页候选问题推荐（非流式）：ai-service `/internal/suggestions`。
+    ///
+    /// LLM 生成个性化问题；失败（未配置 / 模型故障）返回 `Err`，
+    /// 由调用方回落到本地模板池——推荐是锦上添花，不能阻塞空态页。
+    pub async fn generate_suggestions(&self, payload: &Value) -> Result<Value, String> {
+        if !self.configured() {
+            return Err("未配置 AI_SERVICE_URL".to_string());
+        }
+        let value = self
+            .post_internal("/internal/suggestions", payload, 30)
+            .await
+            .map_err(|err| err.message)?;
+        Ok(value)
+    }
+
+    /// 内网非流式调用公共路径：带令牌、超时下限、裸 JSON 解包。
+    async fn post_internal(
+        &self,
+        path: &str,
+        payload: &Value,
+        min_timeout: u64,
+    ) -> Result<Value, AiCallError> {
+        let url = format!("{}{}", self.base_url, path);
+        let timeout = Duration::from_secs(self.timeout_seconds.max(min_timeout));
+        let response = self
+            .http
+            .post(&url)
+            .header("X-Internal-Token", &self.token)
+            .json(payload)
+            .timeout(timeout)
+            .send()
+            .await
+            .map_err(|err| AiCallError::new("TRANSPORT", format!("请求 AI 服务失败：{err}")))?;
+        let status = response.status();
+        let body: Value = response
+            .json()
+            .await
+            .map_err(|err| AiCallError::new("BAD_RESPONSE", format!("AI 服务响应解析失败：{err}")))?;
+        if !status.is_success() {
+            let message = body
+                .get("message")
+                .or_else(|| body.get("detail"))
+                .and_then(Value::as_str)
+                .unwrap_or("上游服务错误");
+            // 422 的抽取类错误带 code（扫描件 / 老 .doc / 损坏文件），原样透传
+            let code = body
+                .get("code")
+                .and_then(Value::as_str)
+                .map(str::to_string)
+                .unwrap_or_else(|| {
+                    if status.as_u16() == 503 {
+                        "AI_UNAVAILABLE".to_string()
+                    } else {
+                        "UPSTREAM_ERROR".to_string()
+                    }
+                });
+            return Err(AiCallError::new(code, message.to_string()));
+        }
         match body.get("data") {
             Some(v) if !v.is_null() => Ok(v.clone()),
             _ => Ok(body),

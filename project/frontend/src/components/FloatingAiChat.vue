@@ -29,7 +29,7 @@
       </header>
 
       <!-- 消息列表 -->
-      <div ref="msgBox" class="panel-body">
+      <div ref="msgBox" class="panel-body" @scroll.passive="onMsgScroll">
         <div v-if="!messages.length" class="empty">
           <img :src="logo" class="empty-logo" alt="AI" />
           <p>{{ $t("views.ai.studio.lead") }}</p>
@@ -57,9 +57,8 @@
               <el-icon class="trace-btn-arrow"><ArrowRight /></el-icon>
             </button>
             <div class="bubble" :class="{ typing: msg.phase === 'typing' }">
-              <ChatMarkdown v-if="msg.role === 'assistant'" :text="msg.content" />
+              <ChatMarkdown v-if="msg.role === 'assistant'" :text="msg.content" :typing="msg.phase === 'typing'" />
               <p v-else class="plain">{{ msg.content }}</p>
-              <i v-if="msg.streaming" class="caret" aria-hidden="true" />
             </div>
           </article>
         </template>
@@ -90,7 +89,6 @@
         <TraceCard
           :trace="traceMsg.trace!"
           :running="traceMsg.phase === 'thinking'"
-          @settled="onTraceSettled"
         />
       </div>
     </el-drawer>
@@ -98,7 +96,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { ArrowRight, Close, Promotion, Share } from "@element-plus/icons-vue";
 import ChatMarkdown from "@/views/ai/components/ChatMarkdown.vue";
@@ -122,7 +120,7 @@ const {
   loadSessions,
   createSession
 } = useChatSession();
-const { loading, sendMessage, startTyping } = useSseStream();
+const { loading, sendMessage } = useSseStream();
 
 // ---------- 浮动按钮拖拽 ----------
 const fabPos = reactive({
@@ -187,6 +185,8 @@ onBeforeUnmount(() => {
   window.removeEventListener("mouseup", onFabUp);
   window.removeEventListener("mousemove", onDragMove);
   window.removeEventListener("mouseup", onDragEnd);
+  if (scrollRaf) cancelAnimationFrame(scrollRaf);
+  scrollRaf = 0;
 });
 
 const panelStyle = computed(() => ({
@@ -201,9 +201,6 @@ const traceMsg = ref<ChatMessage | null>(null);
 const openTrace = (msg: ChatMessage) => {
   traceMsg.value = msg;
   traceDrawer.value = true;
-};
-const onTraceSettled = () => {
-  if (traceMsg.value) startTyping(traceMsg.value.id);
 };
 
 // ---------- 快捷提问 ----------
@@ -226,15 +223,31 @@ const stateText = computed(() => {
 });
 
 // ---------- 滚动 ----------
+// rAF 合并 + 贴底判断：打字时每秒 30+ 次滚动请求合并为一帧一次，
+// 避免每次读 scrollHeight 触发强制同步布局（长回答越写越卡的根源）。
+let stickBottom = true;
+let scrollRaf = 0;
+
+const onMsgScroll = () => {
+  const box = msgBox.value;
+  if (!box) return;
+  stickBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+};
+
 const scrollToBottom = () => {
-  nextTick(() => {
-    if (msgBox.value) msgBox.value.scrollTop = msgBox.value.scrollHeight;
+  if (scrollRaf) return;
+  scrollRaf = requestAnimationFrame(() => {
+    scrollRaf = 0;
+    const box = msgBox.value;
+    if (!box || !stickBottom) return;
+    box.scrollTop = box.scrollHeight;
   });
 };
 
 // ---------- 打开面板 ----------
 const openPanel = () => {
   open.value = true;
+  stickBottom = true;
   scrollToBottom();
 };
 
@@ -243,6 +256,7 @@ const ask = (text?: string) => {
   const value = (text ?? draft.value).trim();
   if (!value || loading.value) return;
   draft.value = "";
+  stickBottom = true;
   sendMessage(value, {
     messages,
     pendingSet,
@@ -534,15 +548,6 @@ void sessions;
   line-height: 1.65;
   white-space: pre-wrap;
 }
-.caret {
-  display: inline-block;
-  width: 2px;
-  height: 1.05em;
-  margin-top: 3px;
-  border-radius: 2px;
-  background: var(--el-color-primary);
-  animation: blink 1s steps(1, end) infinite;
-}
 
 /* 输入区 */
 .panel-foot {
@@ -606,7 +611,7 @@ void sessions;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .fab, .panel, .msg, .caret, .head-state.busy::before { animation: none; transition: none; }
+  .fab, .panel, .msg, .head-state.busy::before { animation: none; transition: none; }
 }
 
 @media (max-width: 480px) {

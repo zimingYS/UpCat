@@ -40,6 +40,8 @@ pub struct ChatMessageRecord {
     pub citations: Option<Value>,
     /// 模型来源（仅助手消息有值，见迁移 0022）。
     pub model: Option<Value>,
+    /// 执行轨迹快照 `{intent, nodes}`（仅助手消息有值，见迁移 0030）。
+    pub trace: Option<Value>,
     pub created_at: DateTime<Utc>,
 }
 
@@ -52,6 +54,8 @@ pub struct NewChatMessage<'a> {
     pub tokens: Option<i32>,
     /// 回答由哪个供应商/模型产出；用户消息传 `None`。
     pub model: Option<Value>,
+    /// 执行轨迹快照；用户消息传 `None`。
+    pub trace: Option<Value>,
 }
 
 /// 一次智能体运行的记账数据（`agent_runs`）。
@@ -116,6 +120,8 @@ pub trait ChatRepo: Send + Sync {
         rating: &str,
         remark: &str,
     ) -> RepoResult<()>;
+    /// 跨会话取该用户最近 `limit` 条提问（AI 推荐候选问题时做个性化与避重）。
+    async fn recent_questions(&self, user_id: Uuid, limit: i64) -> RepoResult<Vec<String>>;
 }
 
 /// 标题归一化：去换行、压缩空白、截断到 `MAX_TITLE_CHARS`。

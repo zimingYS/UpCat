@@ -9,7 +9,7 @@ use uuid::Uuid;
 
 use crate::domain::institution::{
     AdmissionRecord, InstitutionDetail, InstitutionFilter, InstitutionRepo, InstitutionSummary,
-    MajorSummary, UpsertInstitution, UpsertMajor,
+    MajorSummary, SchoolHit, UpsertInstitution, UpsertMajor,
 };
 use crate::domain::user::CurrentUser;
 use crate::error::AppError;
@@ -31,6 +31,23 @@ impl InstitutionService {
     ) -> Result<(Vec<InstitutionSummary>, i64), AppError> {
         self.repo
             .list_institutions(&filter, Some(actor.user_id))
+            .await
+            .map_err(map_repo_error)
+    }
+
+    /// AI 内网检索（`/internal/tools/schools` 回调）：**不做角色校验**，
+    /// 调用方必须是带内网令牌的路由；返回面向提示词装配的精简命中。
+    pub async fn search_internal(
+        &self,
+        query: &str,
+        limit: usize,
+    ) -> Result<Vec<SchoolHit>, AppError> {
+        let query = query.trim();
+        if query.is_empty() {
+            return Ok(Vec::new());
+        }
+        self.repo
+            .search_for_ai(query, limit.clamp(1, 10) as i64)
             .await
             .map_err(map_repo_error)
     }

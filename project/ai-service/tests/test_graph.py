@@ -25,10 +25,24 @@ def settings() -> Settings:
         llm_model="deepseek-chat",
         llm_timeout=30,
         llm_max_tokens=512,
+        vlm_base_url="",
+        vlm_api_key="",
+        vlm_model="",
         internal_token="test-token",
         rag_url="http://backend:8080/internal/tools/rag",
         rag_timeout=4,
         rag_limit=3,
+        schools_url="",
+        school_limit=5,
+        # 联网搜索关闭：图里不建 web_search 节点，单测只覆盖知识库链路
+        web_search_enabled=False,
+        web_search_timeout=6,
+        web_search_limit=4,
+        web_search_provider="scrape",
+        doubao_search_api_key="",
+        doubao_search_url="https://open.feedcoopapi.com/search_api/web_search",
+        api_key_url="",
+        prompts_url="",
         history_limit=8,
         max_input_chars=2000,
     )
@@ -61,23 +75,87 @@ class ClassifyTest(unittest.TestCase):
     def test_career_keywords(self) -> None:
         self.assertEqual(classify_with_reason("简历要写几页")[0], "career")
 
-    def test_unknown_falls_back_to_general(self) -> None:
-        self.assertEqual(classify_with_reason("你好")[0], "general")
-        self.assertIn("未命中", classify_with_reason("你好")[1])
+    def test_chitchat_goes_direct(self) -> None:
+        # 问候/身份类问题走直答链路，不再按 general 跑全量检索
+        self.assertEqual(classify_with_reason("你好")[0], "chitchat")
+        self.assertEqual(classify_with_reason("你是谁")[0], "chitchat")
+
+    def test_school_intent(self) -> None:
+        # 院校/分数线/位次类问题触发院校库检索意图
+        self.assertEqual(classify_with_reason("清华大学计算机分数线是多少")[0], "school")
+        self.assertEqual(classify_with_reason("两所211院校怎么择校")[0], "school")
         self.assertEqual(classify_with_reason("考研政策")[0], "study")
+
+    def test_unknown_falls_back_to_general(self) -> None:
+        self.assertEqual(classify_with_reason("附近有什么好吃的")[0], "general")
+        self.assertIn("未命中", classify_with_reason("附近有什么好吃的")[1])
+
+
+async def school_hit(_query: str, limit: int) -> list[dict]:
+    assert limit
+    return [
+        {
+            "institution_id": "i1",
+            "name": "清华大学",
+            "level": "985",
+            "province": "北京市",
+            "city": "北京",
+            "score": 0.71,
+            "min_rank": 120,
+            "min_rank_year": 2025,
+            "latest_major": "计算机科学与技术",
+            "latest_exam_type": "kaoyan",
+            "latest_year": 2025,
+            "latest_min_score": 353,
+        }
+    ]
 
 
 class GraphTest(unittest.TestCase):
-    def test_graph_collects_citations_and_stats(self) -> None:
+    def test_study_question_runs_retrieval_pipeline(self) -> None:
         state = asyncio.run(
-            run_graph(settings(), None, "宿舍几点熄灯", [], retriever=retriever_hit)
+            run_graph(settings(), None, "绩点怎么算", [], retriever=retriever_hit)
         )
-        self.assertEqual(state["intent"], "campus")
+        self.assertEqual(state["intent"], "study")
         self.assertEqual(len(state["citations"]), 1)
         self.assertIn("[1]《学生宿舍管理规定》", state["context"])
         nodes = [item["node"] for item in state["node_stats"]]
         self.assertEqual(nodes, ["router", "retrieve_knowledge", "compose_prompt"])
-        self.assertIn("资料里没有写明", state["system_prompt"])
+        self.assertIn("对等的资料来源", state["system_prompt"])
+        self.assertNotIn("没有检索到可用片段", state["system_prompt"])
+
+    def test_chitchat_goes_direct_without_retrieval(self) -> None:
+        """直答链路：问候语只有路由一个图节点，且不产生引用。"""
+        state = asyncio.run(
+            run_graph(settings(), None, "你好", [], retriever=retriever_hit)
+        )
+        self.assertEqual(state["intent"], "chitchat")
+        nodes = [item["node"] for item in state["node_stats"]]
+        self.assertEqual(nodes, ["router"], "直答路径只应有路由节点，答案节点在图外")
+        self.assertEqual(state["citations"], [])
+        self.assertIn("对等的资料来源", state["system_prompt"])
+        self.assertNotIn("没有检索到可用片段", state["system_prompt"], "直答意图不该带检索占位")
+
+    def test_school_intent_runs_school_search_node(self) -> None:
+        """院校意图：检索之后追加院校库节点，数据并入上下文与引用。"""
+        state = asyncio.run(
+            run_graph(
+                settings(), None, "清华大学计算机分数线", [],
+                retriever=retriever_hit, school_searcher=school_hit,
+            )
+        )
+        self.assertEqual(state["intent"], "school")
+        nodes = [item["node"] for item in state["node_stats"]]
+        self.assertEqual(
+            nodes, ["router", "retrieve_knowledge", "school_search", "compose_prompt"]
+        )
+        self.assertIn("【院校库数据】", state["context"])
+        self.assertIn("[校1] 清华大学（985·北京市、北京）", state["context"])
+        self.assertIn("最低分 353", state["context"])
+        school_cites = [c for c in state["citations"] if c.get("category") == "school"]
+        self.assertEqual(len(school_cites), 1)
+        self.assertEqual(school_cites[0]["title"], "清华大学")
+        self.assertEqual(school_cites[0]["min_rank"], 120)
 
     def test_retriever_failure_degrades_instead_of_raising(self) -> None:
         state = asyncio.run(
@@ -93,7 +171,7 @@ class GraphTest(unittest.TestCase):
         async def collect() -> list[tuple[str, object]]:
             events = []
             async for kind, data in stream_graph(
-                settings(), None, "宿舍几点熄灯", [], retriever=retriever_hit
+                settings(), None, "绩点怎么算", [], retriever=retriever_hit
             ):
                 events.append((kind, data))
             return events
@@ -108,11 +186,11 @@ class GraphTest(unittest.TestCase):
         self.assertEqual([e["node"] for e in ended], ["router", "retrieve_knowledge", "compose_prompt"])
         self.assertEqual(kinds.index("citations"), 4)
         route_stat = ended[0]
-        self.assertEqual(route_stat["detail"]["route"], "campus")
-        self.assertIn("宿舍", route_stat["detail"]["reason"])
+        self.assertEqual(route_stat["detail"]["route"], "study")
+        self.assertIn("绩点", route_stat["detail"]["reason"])
         self.assertEqual(events[4][1][0]["title"], "学生宿舍管理规定")
         final = events[-1][1]
-        self.assertEqual(final["intent"], "campus")
+        self.assertEqual(final["intent"], "study")
 
     def test_messages_keep_history_order(self) -> None:
         state = {"system_prompt": "S", "question": "Q"}

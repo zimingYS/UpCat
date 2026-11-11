@@ -1,165 +1,474 @@
 <template>
   <div class="board-page">
-    <!-- 欢迎横幅 -->
-    <div class="board-welcome">
-      <h2>{{ $t("views.portal.board.hello", { name: userStore.loginName || $t("views.portal.board.student") }) }}</h2>
-      <p>{{ $t("views.portal.board.semester", { s: "2026-2027 秋", w: "第 8 周" }) }}</p>
-    </div>
-
-    <!-- 指标卡 -->
-    <div class="stat-grid">
-      <div class="stat-card" v-for="s in stats" :key="s.key">
-        <el-icon :size="22" class="stat-icon"><component :is="s.icon" /></el-icon>
-        <div class="stat-body">
-          <span class="stat-num">{{ s.value }}</span>
-          <span class="stat-label">{{ s.label }}</span>
-        </div>
+    <!-- 页头 -->
+    <header class="board-head">
+      <div>
+        <h2>{{ $t("views.portal.board.title") }}</h2>
+        <p>{{ $t("views.portal.board.subtitle") }}</p>
       </div>
-    </div>
+      <span class="head-meta">
+        {{ $t("views.portal.board.dataUpdated", { time: updatedAt }) }}
+      </span>
+    </header>
 
-    <!-- 图表区 -->
-    <div class="chart-grid">
-      <article class="chart-box">
-        <header><h3>{{ $t("views.portal.board.scoreTrend") }}</h3><span class="chart-tip">{{ $t("views.portal.board.scoreTip") }}</span></header>
-        <ChartCard :option="scoreOption" height="220px" />
-      </article>
-      <article class="chart-box">
-        <header><h3>{{ $t("views.portal.board.applyDist") }}</h3><span class="chart-tip">{{ $t("views.portal.board.applyTip") }}</span></header>
-        <ChartCard :option="applyOption" height="220px" />
-      </article>
-      <article class="chart-box">
-        <header><h3>{{ $t("views.portal.board.assessRadar") }}</h3><span class="chart-tip">{{ $t("views.portal.board.radarTip") }}</span></header>
-        <ChartCard :option="radarOption" height="220px" />
-      </article>
-    </div>
+    <!-- 指标条 -->
+    <section class="metric-strip">
+      <div class="metric">
+        <b>{{ board.targets_total }}</b>
+        <span class="m-label">{{ $t("views.portal.board.mTargets") }}</span>
+        <small>{{ $t("views.portal.board.mTargetsSub", { p: board.targets_preparing, d: board.targets_done }) }}</small>
+      </div>
+      <div class="metric">
+        <b>{{ board.checkin_days }}<i>{{ $t("views.portal.board.unitDay") }}</i></b>
+        <span class="m-label">{{ $t("views.portal.board.mCheckin") }}</span>
+        <small>{{ $t("views.portal.board.mCheckinSub") }}</small>
+      </div>
+      <div class="metric">
+        <b>{{ board.applications_total }}</b>
+        <span class="m-label">{{ $t("views.portal.board.mApply") }}</span>
+        <small>{{ $t("views.portal.board.mApplySub") }}</small>
+      </div>
+      <div class="metric">
+        <b>{{ board.interviews_total }}</b>
+        <span class="m-label">{{ $t("views.portal.board.mInterview") }}</span>
+        <small>{{ $t("views.portal.board.mInterviewSub") }}</small>
+      </div>
+      <div class="metric">
+        <b>{{ board.offers_total }}</b>
+        <span class="m-label">{{ $t("views.portal.board.mOffer") }}</span>
+        <small>{{ $t("views.portal.board.mOfferSub", { n: board.offers_pending_count }) }}</small>
+      </div>
+      <div class="metric">
+        <b class="code" :class="{ none: !board.holland }">{{ board.holland?.code ?? $t("views.portal.board.mCodeNone") }}</b>
+        <span class="m-label">{{ $t("views.portal.board.mCode") }}</span>
+        <button v-if="!board.holland" type="button" class="mini-link" @click="router.push('/assessment')">
+          {{ $t("views.portal.board.goAssess") }}
+        </button>
+        <small v-else class="m-label">&nbsp;</small>
+      </div>
+    </section>
 
-    <!-- 待办 + 目标 -->
-    <div class="todo-goal">
-      <article class="todo-box">
-        <header><h3>{{ $t("views.portal.board.todo") }}</h3></header>
-        <div class="todo-list">
-          <label v-for="td in todos" :key="td.id" class="todo-item">
-            <el-checkbox v-model="td.done" />
-            <span :class="{ done: td.done }">{{ td.text }}</span>
-          </label>
-        </div>
-      </article>
-      <article class="goal-box">
-        <header><h3>{{ $t("views.portal.board.goal") }}</h3></header>
-        <div class="goal-list">
-          <div v-for="g in goals" :key="g.name" class="goal-item">
-            <div class="goal-head"><span>{{ g.name }}</span><span class="goal-pct">{{ g.pct }}%</span></div>
-            <el-progress :percentage="g.pct" :stroke-width="6" :show-text="false" />
+    <!-- 主体两列 -->
+    <div class="board-grid">
+      <!-- 左列 -->
+      <div class="col-left">
+        <!-- 模拟成绩走势 -->
+        <article class="panel">
+          <header class="p-head">
+            <div>
+              <h3>{{ $t("views.portal.board.scoreTrend") }}</h3>
+              <p v-if="board.plan">{{ board.plan.title }} v{{ board.plan.version }}</p>
+            </div>
+            <div v-if="scoreStats" class="p-meta">
+              <span>{{ $t("views.portal.board.latest", { n: scoreStats.latest }) }}</span>
+              <span>{{ $t("views.portal.board.best", { n: scoreStats.best }) }}</span>
+              <span>{{ $t("views.portal.board.records", { n: scoreStats.count }) }}</span>
+            </div>
+          </header>
+          <ChartCard v-if="scoreStats" :option="scoreOption" height="240px" />
+          <div v-else class="p-empty">
+            <p>{{ $t("views.portal.board.emptyScore") }}</p>
+            <button type="button" class="ghost-btn" @click="router.push('/plan')">
+              {{ $t("views.portal.board.goPlan") }}
+            </button>
           </div>
-        </div>
-      </article>
+        </article>
+
+        <!-- 投递进展分布 -->
+        <article class="panel">
+          <header class="p-head">
+            <div>
+              <h3>{{ $t("views.portal.board.applyDist") }}</h3>
+              <p>{{ $t("views.portal.board.applyTip") }}</p>
+            </div>
+            <span v-if="board.applications_total > 0" class="converting">
+              {{ $t("views.portal.board.converting", { a: converting, b: board.applications_total }) }}
+            </span>
+          </header>
+          <ChartCard v-if="board.applications_total > 0" :option="applyOption" height="240px" />
+          <div v-else class="p-empty">
+            <p>{{ $t("views.portal.board.emptyApply") }}</p>
+            <button type="button" class="ghost-btn" @click="router.push('/jobs')">
+              {{ $t("views.portal.board.goJobs") }}
+            </button>
+          </div>
+        </article>
+      </div>
+
+      <!-- 右列 -->
+      <div class="col-right">
+        <!-- 当前规划 -->
+        <article class="panel">
+          <header class="p-head">
+            <h3>{{ $t("views.portal.board.currentPlan") }}</h3>
+            <span v-if="board.plan?.phase_title" class="phase-tag">{{ board.plan.phase_title }}</span>
+            <button
+              v-if="board.plan"
+              type="button"
+              class="p-link"
+              @click="router.push('/plan')"
+            >
+              {{ $t("views.portal.board.continuePlan") }}
+            </button>
+          </header>
+          <template v-if="board.plan">
+            <p class="plan-title">{{ board.plan.title }}</p>
+            <div class="plan-progress">
+              <el-progress
+                :percentage="board.plan.progress"
+                :stroke-width="8"
+                :show-text="false"
+              />
+              <span class="pct">{{ board.plan.progress }}% <small>v{{ board.plan.version }}</small></span>
+            </div>
+          </template>
+          <div v-else class="p-empty slim">
+            <p>{{ $t("views.portal.board.noPlan") }}</p>
+            <button type="button" class="ghost-btn" @click="router.push('/plan')">
+              {{ $t("views.portal.board.createPlan") }}
+            </button>
+          </div>
+        </article>
+
+        <!-- 近期待办 -->
+        <article class="panel">
+          <header class="p-head">
+            <h3>{{ $t("views.portal.board.todos") }}</h3>
+            <span v-if="todoItems.length" class="count-tag">
+              {{ $t("views.portal.board.todosBadge", { n: todoItems.length }) }}
+            </span>
+          </header>
+          <ul v-if="todoItems.length" class="todo-list">
+            <li v-for="item in todoItems" :key="item.key" class="todo-row">
+              <span class="dot" :class="item.kind" aria-hidden="true" />
+              <div class="todo-main">
+                <p class="todo-title">{{ item.title }}</p>
+                <p class="todo-desc">{{ item.desc }}</p>
+              </div>
+              <div class="todo-side">
+                <time>{{ item.time }}</time>
+                <button type="button" class="mini-link" @click="router.push('/interview')">
+                  {{ $t("views.portal.board.handle") }}
+                </button>
+              </div>
+            </li>
+          </ul>
+          <p v-else class="p-empty slim">{{ $t("views.portal.board.noTodos") }}</p>
+        </article>
+
+        <!-- 职业测评画像 -->
+        <article class="panel">
+          <header class="p-head">
+            <h3>{{ $t("views.portal.board.radar") }}</h3>
+            <button
+              v-if="board.holland"
+              type="button"
+              class="p-link"
+              @click="router.push('/assessment')"
+            >
+              {{ $t("views.portal.board.fullReport") }}
+            </button>
+          </header>
+          <div v-if="board.holland" class="radar-wrap">
+            <ChartCard :option="radarOption" height="200px" class="radar-chart" />
+            <div class="radar-side">
+              <b class="code big">{{ board.holland.code }}</b>
+              <small>{{ $t("views.portal.board.doneAt", { date: formatDay(board.holland.created_at) }) }}</small>
+              <button type="button" class="mini-link" @click="router.push('/assessment')">
+                {{ $t("views.portal.board.retake") }}
+              </button>
+            </div>
+          </div>
+          <div v-else class="p-empty slim">
+            <p>{{ $t("views.portal.board.emptyRadar") }}</p>
+            <button type="button" class="ghost-btn" @click="router.push('/assessment')">
+              {{ $t("views.portal.board.goAssess") }}
+            </button>
+          </div>
+        </article>
+      </div>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import * as echarts from "echarts";
-import { Aim, Calendar, Promotion, Trophy } from "@element-plus/icons-vue";
 import ChartCard from "@/components/ChartCard.vue";
-import useUserStore from "@/stores/modules/user.ts";
+import { getDashboardApi } from "@/api/home";
+import type { OfferTodo, StudentBoard } from "@/api/home";
+import { useRouter } from "vue-router";
 
 const { t } = useI18n();
-const userStore = useUserStore();
+const router = useRouter();
 
-const stats = computed(() => [
-  { key: "goal", icon: Aim, value: "211 计算机", label: t("views.portal.board.sGoal") },
-  { key: "days", icon: Calendar, value: 23, label: t("views.portal.board.sDays") },
-  { key: "apply", icon: Promotion, value: 12, label: t("views.portal.board.sApply") },
-  { key: "offer", icon: Trophy, value: 2, label: t("views.portal.board.sOffer") }
-]);
+const board = ref<StudentBoard>({
+  targets_total: 0,
+  targets_preparing: 0,
+  targets_done: 0,
+  checkin_days: 0,
+  mock_scores: [],
+  applications_total: 0,
+  apps_by_status: [],
+  interviews_total: 0,
+  upcoming_interviews: [],
+  offers_total: 0,
+  offers_pending_count: 0,
+  offers_pending: [],
+  holland: null,
+  plan: null
+});
+const updatedAt = ref("");
 
-const todos = ref([
-  { id: 1, done: true, text: "完善「Java后端投递版」简历项目经历" },
-  { id: 2, done: false, text: "投递字节跳动 Java后端校招岗位" },
-  { id: 3, done: false, text: "准备网易测试开发一面（算法 + 项目）" },
-  { id: 4, done: false, text: "复习 MySQL 索引与事务隔离级别" }
-]);
+onMounted(async () => {
+  updatedAt.value = new Date().toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" });
+  getDashboardApi()
+    .then((data) => {
+      if (data.board) board.value = data.board;
+    })
+    .catch(() => {
+      /* 看板保持空态，不阻塞页面 */
+    });
+});
 
-const goals = ref([
-  { name: "算法刷题（目标 150 题）", pct: 64 },
-  { name: "项目沉淀（目标 3 个）", pct: 80 },
-  { name: "模拟面试（目标 8 次）", pct: 50 }
-]);
+/** 模考统计：最新 / 最高 / 记录次数 */
+const scoreStats = computed(() => {
+  const scores = board.value.mock_scores;
+  if (!scores.length) return null;
+  return {
+    latest: scores.at(-1)?.score ?? 0,
+    best: Math.max(...scores.map((point) => point.score)),
+    count: scores.length
+  };
+});
 
 const scoreOption = computed<echarts.EChartsOption>(() => ({
   tooltip: { trigger: "axis" },
-  grid: { left: 40, right: 16, top: 16, bottom: 28 },
-  xAxis: { type: "category", boundaryGap: false, data: ["3月", "4月", "5月", "6月", "7月", "8月", "9月", "10月"] },
-  yAxis: { type: "value", min: 60, max: 100 },
+  grid: { left: 44, right: 20, top: 18, bottom: 30 },
+  xAxis: {
+    type: "category",
+    boundaryGap: false,
+    data: board.value.mock_scores.map((point) => point.date.slice(5))
+  },
+  yAxis: { type: "value", scale: true },
   series: [{
-    type: "line", smooth: true, symbolSize: 6, lineStyle: { width: 3 }, areaStyle: { opacity: 0.15 },
-    data: [72, 75, 78, 80, 83, 85, 88, 91]
+    type: "line",
+    symbolSize: 7,
+    lineStyle: { width: 3 },
+    areaStyle: { opacity: 0.12 },
+    data: board.value.mock_scores.map((point) => point.score)
   }]
 }));
 
+/** 状态桶：submitted/screening/interview/offer(含 accepted)/closed(rejected+withdrawn) */
+const applyBuckets = computed(() => {
+  const map = new Map(board.value.apps_by_status);
+  const get = (keys: string[]) => keys.reduce((sum, key) => sum + (map.get(key) ?? 0), 0);
+  return [
+    { key: "submitted", label: t("views.portal.board.statusSubmitted"), value: get(["submitted"]) },
+    { key: "screening", label: t("views.portal.board.statusScreening"), value: get(["screening"]) },
+    { key: "interview", label: t("views.portal.board.statusInterview"), value: get(["interview"]) },
+    { key: "offer", label: t("views.portal.board.statusOffer"), value: get(["offer", "accepted"]) },
+    { key: "closed", label: t("views.portal.board.statusClosed"), value: get(["rejected", "withdrawn"]) }
+  ];
+});
+
+/** 转化中 = 未进入终态的投递数 */
+const converting = computed(() => {
+  const closed = applyBuckets.value.find((bucket) => bucket.key === "closed")?.value ?? 0;
+  return board.value.applications_total - closed;
+});
+
 const applyOption = computed<echarts.EChartsOption>(() => ({
-  tooltip: { trigger: "axis" },
-  grid: { left: 40, right: 16, top: 16, bottom: 28 },
-  xAxis: { type: "category", data: ["已投递", "已查看", "笔试中", "面试中", "已 Offer", "已拒绝"] },
-  yAxis: { type: "value" },
-  series: [{ type: "bar", barWidth: 24, itemStyle: { borderRadius: [4, 4, 0, 0] }, data: [12, 8, 4, 3, 2, 1] }]
+  tooltip: { trigger: "axis", axisPointer: { type: "shadow" } },
+  grid: { left: 80, right: 44, top: 10, bottom: 10 },
+  xAxis: { type: "value", splitLine: { show: false }, axisLabel: { show: false } },
+  yAxis: {
+    type: "category",
+    inverse: true,
+    data: applyBuckets.value.map((bucket) => bucket.label),
+    axisLine: { show: false },
+    axisTick: { show: false }
+  },
+  series: [{
+    type: "bar",
+    barWidth: 14,
+    itemStyle: { borderRadius: [0, 7, 7, 0] },
+    label: { show: true, position: "right", fontWeight: 600 },
+    data: applyBuckets.value.map((bucket) => bucket.value)
+  }]
 }));
 
-const radarOption = computed<echarts.EChartsOption>(() => ({
-  tooltip: {},
-  radar: {
-    indicator: [
-      { name: "算法", max: 100 },
-      { name: "工程", max: 100 },
-      { name: "沟通", max: 100 },
-      { name: "表达", max: 100 },
-      { name: "学习力", max: 100 },
-      { name: "抗压", max: 100 }
-    ],
-    radius: 70
-  },
-  series: [{ type: "radar", areaStyle: { opacity: 0.2 }, data: [{ value: [82, 75, 68, 70, 88, 72] }] }]
-}));
+const radarOption = computed<echarts.EChartsOption>(() => {
+  const scores = (board.value.holland?.scores ?? {}) as Record<string, unknown>;
+  const pick = (...keys: string[]) => {
+    for (const key of keys) {
+      const value = scores[key];
+      if (typeof value === "number") return value;
+    }
+    return 0;
+  };
+  const indicators = [
+    { name: t("views.portal.board.radarR"), max: 100, key: "R" },
+    { name: t("views.portal.board.radarI"), max: 100, key: "I" },
+    { name: t("views.portal.board.radarA"), max: 100, key: "A" },
+    { name: t("views.portal.board.radarS"), max: 100, key: "S" },
+    { name: t("views.portal.board.radarE"), max: 100, key: "E" },
+    { name: t("views.portal.board.radarC"), max: 100, key: "C" }
+  ];
+  return {
+    tooltip: {},
+    radar: { indicator: indicators, radius: 68 },
+    series: [{
+      type: "radar",
+      areaStyle: { opacity: 0.2 },
+      data: [{ value: indicators.map((item) => pick(item.key, item.key.toLowerCase())) }]
+    }]
+  };
+});
+
+interface TodoItemView {
+  key: string;
+  kind: "offer" | "interview";
+  title: string;
+  desc: string;
+  time: string;
+}
+
+const formatMinute = (iso: string | null): string => {
+  if (!iso) return "";
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  return `${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")} ${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
+};
+
+const formatDay = (iso: string): string => iso.slice(0, 10);
+
+const offerDesc = (item: OfferTodo): string =>
+  [item.company, item.position, item.salary].filter(Boolean).join(" · ");
+
+const todoItems = computed<TodoItemView[]>(() => {
+  const offers: TodoItemView[] = board.value.offers_pending.map((item) => ({
+    key: `offer-${item.id}`,
+    kind: "offer",
+    title: t("views.portal.board.todoOffer"),
+    desc: offerDesc(item),
+    time: formatMinute(item.expires_at)
+  }));
+  const interviews: TodoItemView[] = board.value.upcoming_interviews.map((item) => ({
+    key: `itv-${item.id}`,
+    kind: "interview",
+    title: t("views.portal.board.todoInterview"),
+    desc: `${item.company ?? item.job_title ?? ""} · 第 ${item.round} 轮 · ${item.mode === "onsite" ? t("views.portal.board.modeOnsite") : t("views.portal.board.modeOnline")}`.replace(/^ · /, ""),
+    time: formatMinute(item.scheduled_at)
+  }));
+  return [...offers, ...interviews].slice(0, 5);
+});
 </script>
 
 <style lang="scss" scoped>
 .board-page { display: flex; flex-direction: column; gap: 14px; }
 
-.board-welcome {
-  border-radius: 14px; padding: 22px 26px; color: #fff;
-  background: linear-gradient(135deg, rgba(var(--el-color-primary-rgb), 0.92), rgba(var(--el-color-primary-rgb), 0.72)),
-    radial-gradient(400px circle at 90% 10%, rgba(255, 255, 255, 0.25), transparent 70%);
-  h2 { font-size: 22px; font-weight: 700; margin: 0; }
-  p { font-size: 13px; opacity: 0.9; margin: 6px 0 0; }
+.board-head {
+  display: flex; align-items: flex-end; justify-content: space-between;
+  h2 { margin: 0; font-size: 22px; font-weight: 700; }
+  p { margin: 6px 0 0; font-size: 13px; color: var(--el-text-color-secondary); }
+  .head-meta { font-size: 12px; color: var(--el-text-color-secondary); .realtime { color: var(--el-color-primary); font-weight: 600; } }
 }
 
-.stat-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
-.stat-card {
-  display: flex; align-items: center; gap: 12px; padding: 16px;
+/* 指标条：单卡 6 格 */
+.metric-strip {
+  display: grid; grid-template-columns: repeat(6, 1fr);
   background: var(--el-bg-color); border: 1px solid var(--el-border-color-light); border-radius: 12px;
-  .stat-icon { color: var(--el-color-primary); }
-  .stat-body { display: flex; flex-direction: column; }
-  .stat-num { font-size: 20px; font-weight: 700; color: var(--el-text-color-primary); }
-  .stat-label { font-size: 12px; color: var(--el-text-color-secondary); margin-top: 2px; }
+  padding: 16px 6px;
+  .metric {
+    display: flex; flex-direction: column; gap: 3px; padding: 2px 18px;
+    & + .metric { border-left: 1px solid var(--el-border-color-lighter); }
+    b { font-size: 24px; font-weight: 700; line-height: 1.2;
+        i { font-style: normal; font-size: 13px; font-weight: 600; margin-left: 2px; } }
+    .m-label { font-size: 13px; color: var(--el-text-color-regular); }
+    small { font-size: 12px; color: var(--el-text-color-secondary); }
+  }
+  .code { color: var(--el-color-primary); letter-spacing: 1px; }
+  .code.none { font-size: 16px; color: var(--el-text-color-secondary); }
 }
 
-.chart-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
-.chart-box {
-  padding: 14px; background: var(--el-bg-color); border: 1px solid var(--el-border-color-light); border-radius: 12px;
-  header { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 8px; h3 { margin: 0; font-size: 15px; font-weight: 600; } .chart-tip { font-size: 12px; color: var(--el-text-color-secondary); } }
+.board-grid { display: grid; grid-template-columns: 1.55fr 1fr; gap: 14px; align-items: start; }
+.col-left, .col-right { display: flex; flex-direction: column; gap: 14px; }
+
+.panel {
+  padding: 16px 18px; background: var(--el-bg-color); border: 1px solid var(--el-border-color-light); border-radius: 12px;
 }
 
-.todo-goal { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
-.todo-box, .goal-box {
-  padding: 14px 18px; background: var(--el-bg-color); border: 1px solid var(--el-border-color-light); border-radius: 12px;
-  header h3 { margin: 0 0 10px; font-size: 15px; font-weight: 600; }
+.p-head {
+  display: flex; align-items: center; gap: 10px; margin-bottom: 12px;
+  h3 { margin: 0; font-size: 15px; font-weight: 600; }
+  p { margin: 2px 0 0; font-size: 12px; color: var(--el-text-color-secondary); }
+  .p-meta { margin-left: auto; display: flex; gap: 12px; font-size: 12px; color: var(--el-text-color-secondary); }
+  .p-link { margin-left: auto; }
+  .p-link + .p-meta { margin-left: 12px; }
 }
-.todo-list { display: flex; flex-direction: column; gap: 8px; }
-.todo-item { display: flex; align-items: center; gap: 8px; font-size: 14px; cursor: pointer; .done { text-decoration: line-through; color: var(--el-text-color-secondary); } }
-.goal-list { display: flex; flex-direction: column; gap: 14px; }
-.goal-item { .goal-head { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 4px; .goal-pct { color: var(--el-color-primary); font-weight: 600; } } }
 
-@media (max-width: 1100px) { .chart-grid { grid-template-columns: 1fr; } .stat-grid { grid-template-columns: repeat(2, 1fr); } .todo-goal { grid-template-columns: 1fr; } }
+.phase-tag {
+  padding: 2px 10px; border-radius: 999px; font-size: 12px;
+  background: color-mix(in srgb, var(--el-color-primary) 10%, transparent);
+  color: var(--el-color-primary);
+}
+.count-tag {
+  margin-left: auto; padding: 2px 10px; border-radius: 999px; font-size: 12px;
+  background: color-mix(in srgb, var(--el-color-warning) 12%, transparent);
+  color: var(--el-color-warning);
+}
+.converting { margin-left: auto; font-size: 12px; color: var(--el-text-color-secondary); b { color: var(--el-color-primary); } }
+
+.plan-title { margin: 0 0 10px; font-size: 13px; color: var(--el-text-color-regular); }
+.plan-progress { display: flex; align-items: center; gap: 10px;
+  :deep(.el-progress) { flex: 1; }
+  .pct { font-size: 14px; font-weight: 700; color: var(--el-color-primary); small { font-weight: 400; color: var(--el-text-color-secondary); } }
+}
+
+.todo-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.todo-row {
+  display: flex; align-items: flex-start; gap: 10px; padding: 10px 0;
+  & + .todo-row { border-top: 1px solid var(--el-border-color-lighter); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; margin-top: 6px; flex: none;
+         &.offer { background: var(--el-color-warning); } &.interview { background: var(--el-color-primary); } }
+  .todo-main { flex: 1; min-width: 0;
+    .todo-title { margin: 0; font-size: 13px; font-weight: 600; }
+    .todo-desc { margin: 2px 0 0; font-size: 12px; color: var(--el-text-color-secondary);
+                 overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } }
+  .todo-side { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex: none;
+    time { font-size: 12px; color: var(--el-text-color-secondary); } }
+}
+
+.radar-wrap { display: flex; align-items: center; gap: 8px; .radar-chart { flex: 1; } }
+.radar-side { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 0 10px; }
+.code.big { font-size: 26px; color: var(--el-color-primary); letter-spacing: 2px; }
+.radar-side small { font-size: 12px; color: var(--el-text-color-secondary); }
+
+.mini-link, .p-link {
+  border: 0; background: none; padding: 0; font: inherit; font-size: 12.5px;
+  color: var(--el-color-primary); cursor: pointer;
+  &:hover { text-decoration: underline; }
+}
+
+.p-empty {
+  display: flex; flex-direction: column; align-items: center; gap: 10px;
+  padding: 28px 0 20px; text-align: center;
+  p { margin: 0; font-size: 13px; color: var(--el-text-color-secondary); }
+  &.slim { padding: 12px 0 6px; text-align: left; flex-direction: row; justify-content: space-between; align-items: center; }
+}
+.ghost-btn {
+  padding: 6px 16px; border-radius: 999px; font: inherit; font-size: 12.5px; cursor: pointer;
+  border: 1px solid color-mix(in srgb, var(--el-color-primary) 40%, transparent);
+  color: var(--el-color-primary); background: color-mix(in srgb, var(--el-color-primary) 6%, transparent);
+  &:hover { background: color-mix(in srgb, var(--el-color-primary) 14%, transparent); }
+}
+
+@media (max-width: 1100px) {
+  .board-grid { grid-template-columns: 1fr; }
+  .metric-strip { grid-template-columns: repeat(3, 1fr); row-gap: 14px;
+    .metric:nth-child(4) { border-left: 0; } }
+}
 </style>

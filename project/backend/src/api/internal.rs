@@ -8,7 +8,7 @@
 //! - 只检索**已发布**语料，草稿永远不会进模型上下文。
 
 use axum::Json;
-use axum::extract::State;
+use axum::extract::{Query, State};
 use axum::http::HeaderMap;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -16,6 +16,13 @@ use serde_json::{Value, json};
 use crate::domain::knowledge::RetrievalQuery;
 use crate::error::{ApiError, AppError, RequestId};
 use crate::state::AppState;
+
+/// 密钥类别查询参数；缺省按 `search`（兼容旧的 `/internal/tools/search-key`）。
+#[derive(Debug, Deserialize)]
+pub struct ApiKeyQuery {
+    #[serde(default)]
+    pub kind: Option<String>,
+}
 
 #[derive(Debug, Deserialize)]
 pub struct RagBody {
@@ -35,18 +42,13 @@ fn token_matches(provided: &str, expected: &str) -> bool {
         == 0
 }
 
-/// `POST /internal/tools/rag`
-pub async fn rag_search(
-    State(state): State<AppState>,
-    headers: HeaderMap,
-    Json(body): Json<RagBody>,
-) -> Result<Json<Value>, ApiError> {
-    let request_id = RequestId::generate();
+/// 内网接口鉴权：未配置令牌 → 503（默认关闭，不裸奔）；不匹配 → 401。
+fn authorize(state: &AppState, headers: &HeaderMap, request_id: &RequestId) -> Result<(), ApiError> {
     let expected = state.config.internal_token.trim();
     if expected.is_empty() {
         return Err(
             AppError::service_unavailable("内网接口未启用（未配置 INTERNAL_TOKEN）")
-                .into_api(request_id),
+                .into_api(request_id.clone()),
         );
     }
     let provided = headers
@@ -54,8 +56,19 @@ pub async fn rag_search(
         .and_then(|value| value.to_str().ok())
         .unwrap_or_default();
     if !token_matches(provided, expected) {
-        return Err(AppError::unauthorized("内网令牌无效").into_api(request_id));
+        return Err(AppError::unauthorized("内网令牌无效").into_api(request_id.clone()));
     }
+    Ok(())
+}
+
+/// `POST /internal/tools/rag`
+pub async fn rag_search(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(body): Json<RagBody>,
+) -> Result<Json<Value>, ApiError> {
+    let request_id = RequestId::generate();
+    authorize(&state, &headers, &request_id)?;
 
     let query_text = body.query.trim();
     if query_text.is_empty() || query_text.chars().count() > 500 {
@@ -101,9 +114,142 @@ pub async fn rag_search(
     })))
 }
 
+/// `POST /internal/tools/schools`
+///
+/// AI 服务的「院校库检索」节点回调：按提问文本在院校名上做 word_similarity，
+/// 命中即返回院校 + 最近录取位次/分数摘要，供模型回答分数线、层次对比类问题。
+pub async fn school_search(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(body): Json<RagBody>,
+) -> Result<Json<Value>, ApiError> {
+    let request_id = RequestId::generate();
+    authorize(&state, &headers, &request_id)?;
+
+    let query_text = body.query.trim();
+    if query_text.chars().count() > 500 {
+        return Err(AppError::validation("检索内容长度必须在 1..=500").into_api(request_id));
+    }
+
+    let hits = state
+        .institution
+        .search_internal(query_text, body.limit.unwrap_or(5))
+        .await
+        .map_err(|err| err.into_api(request_id.clone()))?;
+
+    let items: Vec<Value> = hits
+        .into_iter()
+        .map(|hit| {
+            json!({
+                "institution_id": hit.institution_id.to_string(),
+                "name": hit.name,
+                "level": hit.level,
+                "province": hit.province,
+                "city": hit.city,
+                "score": hit.score,
+                "min_rank": hit.min_rank,
+                "min_rank_year": hit.min_rank_year,
+                "latest_major": hit.latest_major,
+                "latest_exam_type": hit.latest_exam_type,
+                "latest_year": hit.latest_year,
+                "latest_min_score": hit.latest_min_score,
+            })
+        })
+        .collect();
+
+    Ok(Json(json!({
+        "data": {
+            "hits": items,
+            "count": items.len(),
+        },
+        "request_id": request_id.as_str(),
+    })))
+}
+
+/// `GET /internal/tools/api-key?kind=llm|embedding|search`
+///
+/// 运行时密钥**以管理端为准**：Python 侧（对话、联网搜索）与 Rust 侧（向量化）
+/// 都按需回查这里（各自带 TTL 缓存），后台换 key 就立即生效，不必重启容器。
+/// 未配置时 `key` 为 `null`，调用方据此回退环境变量或降级。
+pub async fn api_key(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(query): Query<ApiKeyQuery>,
+) -> Result<Json<Value>, ApiError> {
+    let request_id = RequestId::generate();
+    authorize(&state, &headers, &request_id)?;
+
+    let kind = query
+        .kind
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .unwrap_or("search")
+        .to_string();
+
+    let found = state
+        .api_key
+        .key_for_kind(&kind, &state.config)
+        .await
+        .map_err(|err| err.into_api(request_id.clone()))?;
+
+    let (provider, key) = found.unwrap_or_default();
+    let configured = !key.is_empty();
+    Ok(Json(json!({
+        "data": {
+            "kind": kind,
+            "provider": provider,
+            "key": if configured { Value::String(key) } else { Value::Null },
+            "configured": configured,
+        },
+        "request_id": request_id.as_str(),
+    })))
+}
+
+/// `GET /internal/tools/prompts`
+///
+/// 把管理端**已启用**的提示词片段下发给 AI 服务（60s 缓存）。
+/// 只回启用项：停用即意味着「代码内置默认重新生效」，调用方无需判断 `enabled`。
+pub async fn prompts(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<Value>, ApiError> {
+    let request_id = RequestId::generate();
+    authorize(&state, &headers, &request_id)?;
+
+    let items = state
+        .prompt
+        .enabled()
+        .await
+        .map_err(|err| err.into_api(request_id.clone()))?;
+
+    let prompts: Vec<Value> = items
+        .into_iter()
+        .map(|item| {
+            json!({
+                "slug": item.slug,
+                "title": item.title,
+                "category": item.category,
+                "content": item.content,
+                "sort_order": item.sort_order,
+                "updated_at": item.updated_at.to_rfc3339(),
+            })
+        })
+        .collect();
+
+    let count = prompts.len();
+    Ok(Json(json!({
+        "data": {
+            "prompts": prompts,
+            "count": count,
+            "fetched_at": chrono::Utc::now().to_rfc3339(),
+        },
+        "request_id": request_id.as_str(),
+    })))
+}
+
 #[cfg(test)]
-mod tests {
-    use super::token_matches;
+mod tests {    use super::token_matches;
 
     #[test]
     fn token_compare_requires_exact_match() {

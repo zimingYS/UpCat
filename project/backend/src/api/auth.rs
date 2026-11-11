@@ -87,6 +87,14 @@ pub struct MeData {
     pub college: Option<String>,
     pub major: Option<String>,
     pub grade: Option<String>,
+    /// 班级（学籍档案抽屉）。
+    pub class_name: Option<String>,
+    /// GPA（4 分制，文本承载 numeric）。
+    pub gpa: Option<String>,
+    /// 目标方向：employ / kaoyan / baoyan / abroad / undecided。
+    pub goal_direction: Option<String>,
+    /// 已选技能标签 slug 列表。
+    pub skill_tags: Vec<String>,
     pub email: Option<String>,
     pub phone: Option<String>,
     pub gender: Option<String>,
@@ -98,6 +106,7 @@ pub struct MeData {
 }
 
 /// `PATCH /me` 请求体：字段缺省 = 不修改；空串 = 清空该字段。
+/// 学籍档案字段（student_no 等）仅学生语义，写入 student_profiles。
 #[derive(Debug, Deserialize, Default)]
 pub struct ProfilePatchRequest {
     #[serde(default)]
@@ -112,6 +121,21 @@ pub struct ProfilePatchRequest {
     pub age: Option<i16>,
     #[serde(default)]
     pub bio: Option<String>,
+    #[serde(default)]
+    pub student_no: Option<String>,
+    #[serde(default)]
+    pub grade: Option<String>,
+    #[serde(default)]
+    pub class_name: Option<String>,
+    #[serde(default)]
+    pub major: Option<String>,
+    #[serde(default)]
+    pub gpa: Option<String>,
+    #[serde(default)]
+    pub goal_direction: Option<String>,
+    /// Some(vec) = 整体替换技能标签（空 vec 清空）。
+    #[serde(default)]
+    pub skill_tags: Option<Vec<String>>,
 }
 
 /// `POST /me/password` 请求体。
@@ -287,6 +311,15 @@ pub async fn me(
         college: profile.as_ref().and_then(|profile| profile.college.clone()),
         major: profile.as_ref().and_then(|profile| profile.major.clone()),
         grade: profile.as_ref().and_then(|profile| profile.grade.clone()),
+        class_name: profile.as_ref().and_then(|profile| profile.class_name.clone()),
+        gpa: profile.as_ref().and_then(|profile| profile.gpa.clone()),
+        goal_direction: profile
+            .as_ref()
+            .and_then(|profile| profile.goal_direction.clone()),
+        skill_tags: profile
+            .as_ref()
+            .map(|profile| profile.skill_tags.clone())
+            .unwrap_or_default(),
         email: extras.email,
         phone: extras.phone,
         gender: extras.gender,
@@ -299,15 +332,15 @@ pub async fn me(
     Ok(Json(ApiResponse::ok(data, &request_id, "请求成功")))
 }
 
-/// `PATCH /api/v1/me`（受保护）：更新个人资料，返回更新后的扩展字段。
+/// `PATCH /api/v1/me`（受保护）：更新个人资料与学籍档案，返回更新后的字段快照。
 pub async fn me_patch(
     State(state): State<AppState>,
     Extension(request_id): Extension<RequestId>,
     context: AuthContext,
     Json(payload): Json<ProfilePatchRequest>,
-) -> Result<Json<ApiResponse<ProfileExtrasDto>>, ApiError> {
+) -> Result<Json<ApiResponse<ProfilePatchDto>>, ApiError> {
     let patch = crate::domain::ports::ProfilePatch {
-        display_name: payload.display_name,
+        display_name: payload.display_name.clone(),
         email: payload.email,
         phone: payload.phone,
         gender: payload.gender,
@@ -319,27 +352,73 @@ pub async fn me_patch(
         .update_profile(context.user.user_id, patch)
         .await
         .map_err(|err| err.into_api(request_id.clone()))?;
+
+    // 学籍档案字段任一出现即走 student_profiles 写入（抽屉「保存档案」）。
+    let file_requested = payload.student_no.is_some()
+        || payload.grade.is_some()
+        || payload.class_name.is_some()
+        || payload.major.is_some()
+        || payload.gpa.is_some()
+        || payload.goal_direction.is_some()
+        || payload.skill_tags.is_some();
+    let file = if file_requested {
+        Some(
+            state
+                .auth
+                .update_student_file(
+                    context.user.user_id,
+                    crate::domain::ports::StudentFilePatch {
+                        student_no: payload.student_no,
+                        grade: payload.grade,
+                        class_name: payload.class_name,
+                        major: payload.major,
+                        gpa: payload.gpa,
+                        goal_direction: payload.goal_direction,
+                        skill_tags: payload.skill_tags,
+                    },
+                )
+                .await
+                .map_err(|err| err.into_api(request_id.clone()))?,
+        )
+    } else {
+        None
+    };
+
     Ok(Json(ApiResponse::ok(
-        ProfileExtrasDto {
+        ProfilePatchDto {
             email: extras.email,
             phone: extras.phone,
             gender: extras.gender,
             age: extras.age,
             bio: extras.bio,
+            student_no: file.as_ref().and_then(|p| p.student_no.clone()),
+            grade: file.as_ref().and_then(|p| p.grade.clone()),
+            class_name: file.as_ref().and_then(|p| p.class_name.clone()),
+            major: file.as_ref().and_then(|p| p.major.clone()),
+            gpa: file.as_ref().and_then(|p| p.gpa.clone()),
+            goal_direction: file.as_ref().and_then(|p| p.goal_direction.clone()),
+            skill_tags: file.map(|p| p.skill_tags).unwrap_or_default(),
         },
         &request_id,
         "资料已更新",
     )))
 }
 
-/// 更新后的资料扩展字段。
+/// 更新后的资料快照。
 #[derive(Debug, Serialize)]
-pub struct ProfileExtrasDto {
+pub struct ProfilePatchDto {
     pub email: Option<String>,
     pub phone: Option<String>,
     pub gender: Option<String>,
     pub age: Option<i16>,
     pub bio: Option<String>,
+    pub student_no: Option<String>,
+    pub grade: Option<String>,
+    pub class_name: Option<String>,
+    pub major: Option<String>,
+    pub gpa: Option<String>,
+    pub goal_direction: Option<String>,
+    pub skill_tags: Vec<String>,
 }
 
 /// `POST /api/v1/me/password`（受保护）：修改密码。

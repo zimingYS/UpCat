@@ -51,7 +51,8 @@ export const myResumeApi = {
       url: "/me/resumes/upload",
       method: "post",
       data: form,
-      timeout: 60000,
+      // 扫描件要走视觉 OCR（最多 3 页）+ 结构化两次模型调用，60s 不够
+      timeout: 180000,
       headers: { "Content-Type": "multipart/form-data" },
       onUploadProgress: (e) => {
         if (onProgress && e.total) {
@@ -80,6 +81,10 @@ export const myResumeApi = {
   /** 提交审核（draft → pending） */
   submit: (id: string) =>
     request<MyResume>({ url: `/me/resumes/${id}/submit`, method: "post" }),
+
+  /** 生成 / 刷新 AI 诊断建议（写回 content.ai，含 optimized_sections） */
+  aiReview: (id: string) =>
+    request<MyResume>({ url: `/me/resumes/${id}/ai-review`, method: "post" }),
 
   /** 设为默认简历 */
   setPrimary: (id: string) =>

@@ -1,5 +1,5 @@
 /**
- * 智能体运行记录 API —— 管理端只读
+ * 智能体运行记录 API —— 管理端
  * 对接 Rust 后端 /api/v1/admin/agent-runs/*
  *
  * 数据由 AI 引擎写入；引擎未接入时 `total` 为 0 属于真实状态。
@@ -24,6 +24,8 @@ export interface AgentRunItem {
 
 export interface NodeEvent {
   node: string;
+  /** 引擎写入的中文节点名（如「意图识别」）；旧数据可能缺失 */
+  label?: string | null;
   status: string;
   cost_ms: number;
   detail: string | null;
@@ -64,9 +66,21 @@ export interface AgentRunListQuery {
   page_size?: number;
 }
 
+export interface ClearRunsResponse {
+  deleted: number;
+}
+
 export const agentRunApi = {
   list: (params: AgentRunListQuery) =>
     request<AgentRunListResponse>({ url: "/admin/agent-runs", method: "get", params }),
   stats: () => request<AgentRunStats>({ url: "/admin/agent-runs/stats", method: "get" }),
-  get: (id: string) => request<AgentRunDetail>({ url: `/admin/agent-runs/${id}`, method: "get" })
+  get: (id: string) => request<AgentRunDetail>({ url: `/admin/agent-runs/${id}`, method: "get" }),
+  delete: (id: string) =>
+    request<void>({ url: `/admin/agent-runs/${id}`, method: "delete" }),
+  clear: (status?: string) =>
+    request<ClearRunsResponse>({
+      url: "/admin/agent-runs",
+      method: "delete",
+      params: status ? { status } : undefined
+    })
 };

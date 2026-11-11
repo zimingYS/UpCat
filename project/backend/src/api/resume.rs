@@ -461,6 +461,25 @@ pub async fn submit_my_resume(
     )))
 }
 
+/// `POST /api/v1/me/resumes/{id}/ai-review` 生成 / 刷新 AI 诊断建议与优化稿。
+pub async fn ai_review_my_resume(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    context: AuthContext,
+    Path(id): Path<Uuid>,
+) -> Result<Json<ApiResponse<ResumeDto>>, ApiError> {
+    let record = state
+        .resume
+        .advise_mine(&context.user, id)
+        .await
+        .map_err(|e| e.into_api(request_id.clone()))?;
+    Ok(Json(ApiResponse::ok(
+        to_dto(record),
+        &request_id,
+        "AI 建议已生成",
+    )))
+}
+
 /// `POST /api/v1/me/resumes/{id}/primary` 设为默认简历。
 pub async fn set_primary_my_resume(
     State(state): State<AppState>,

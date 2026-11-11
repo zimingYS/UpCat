@@ -15,8 +15,10 @@ export interface ApiKey {
   /** 脱敏密钥（sk-****...a3f2） */
   masked_key: string;
   status: ApiKeyStatus;
-  /** 当前余额（元） */
+  /** 当前余额（元）；`balance_checked_at` 为 null 时该值不可信 */
   balance: number;
+  /** 最近一次成功查询余额的时间；null = 从未查过 */
+  balance_checked_at: string | null;
   remark: string | null;
   created_at: string;
   updated_at: string;
@@ -33,6 +35,43 @@ export interface BalanceLog {
   balance_after: number;
   remark: string | null;
   created_at: string;
+}
+
+export interface BalanceLogListQuery {
+  page?: number;
+  page_size?: number;
+}
+
+export interface BalanceLogListResponse {
+  items: BalanceLog[];
+  total: number;
+  page: number;
+  page_size: number;
+}
+
+export interface ClearBalanceLogsResponse {
+  deleted: number;
+}
+
+/** 明文密钥（管理员点击「查看」时单条获取，后端会写审计） */
+export interface RevealedKey {
+  id: string;
+  provider: string;
+  key: string;
+}
+
+/** 余额刷新结果：warning 非空表示供应商不提供查询接口或查询失败 */export interface RefreshBalanceResult {
+  key: ApiKey;
+  warning: string | null;
+}
+
+/** Python 服务内网令牌状态 */
+export interface InternalTokenInfo {
+  masked: string;
+  configured: boolean;
+  active: boolean;
+  last_checked_at: string;
+  ai_service_reachable: boolean;
 }
 
 export interface CreateApiKeyBody {
@@ -54,8 +93,18 @@ export const apiKeyApi = {
     request<ApiKey>({ url: "/admin/api-keys", method: "post", data: body }),
   update: (id: string, body: UpdateApiKeyBody) =>
     request<ApiKey>({ url: `/admin/api-keys/${id}`, method: "patch", data: body }),
+  /** 查看明文密钥（管理员，后端写审计日志） */
+  reveal: (id: string) =>
+    request<RevealedKey>({ url: `/admin/api-keys/${id}/secret`, method: "get" }),
   delete: (id: string) => request<void>({ url: `/admin/api-keys/${id}`, method: "delete" }),
   refresh: (id: string) =>
-    request<ApiKey>({ url: `/admin/api-keys/${id}/refresh`, method: "post" }),
-  balanceLogs: () => request<BalanceLog[]>({ url: "/admin/api-keys/balance-logs", method: "get" })
+    request<RefreshBalanceResult>({ url: `/admin/api-keys/${id}/refresh`, method: "post" }),
+  balanceLogs: (params?: BalanceLogListQuery) =>
+    request<BalanceLogListResponse>({ url: "/admin/api-keys/balance-logs", method: "get", params }),
+  deleteBalanceLog: (id: string) =>
+    request<void>({ url: `/admin/api-keys/balance-logs/${id}`, method: "delete" }),
+  clearBalanceLogs: () =>
+    request<ClearBalanceLogsResponse>({ url: "/admin/api-keys/balance-logs", method: "delete" }),
+  internalToken: () =>
+    request<InternalTokenInfo>({ url: "/admin/api-keys/internal-token", method: "get" })
 };

@@ -10,6 +10,7 @@ use uuid::Uuid;
 use crate::domain::auth::{Account, NewAccount, NewSession, Session};
 use crate::domain::ports::{
     AccountRepo, IdentityRepo, ProfileExtras, ProfilePatch, RepoError, RepoResult, SessionRepo,
+    StudentFilePatch,
 };
 use crate::domain::user::{Profile, Role, RoleAssignment, Scope};
 
@@ -165,8 +166,45 @@ impl AccountRepo for SqlxAccountRepo {
         Ok(())
     }
 
-    async fn set_password(&self, user_id: Uuid, password_hash: &str) -> RepoResult<()> {
+    /// 学籍档案 upsert：行不存在则以传入值建行（student_no 缺省空串占位），
+    /// 存在则只覆盖显式传入（Some）的字段；文本空串清空，skill_tags 整体替换。
+    async fn update_student_file(&self, user_id: Uuid, patch: &StudentFilePatch) -> RepoResult<()> {
         let pool = pool_or_unavailable(&self.pool)?;
+        sqlx::query(
+            "INSERT INTO student_profiles \
+                 (user_id, student_no, grade, class_name, major, gpa, goal_direction, skill_tags) \
+             VALUES ($1, COALESCE($2, ''), \
+                     CASE WHEN $3::text IS NULL THEN NULL ELSE NULLIF($3, '') END, \
+                     CASE WHEN $4::text IS NULL THEN NULL ELSE NULLIF($4, '') END, \
+                     CASE WHEN $5::text IS NULL THEN NULL ELSE NULLIF($5, '') END, \
+                     CASE WHEN $6::text IS NULL THEN NULL ELSE NULLIF($6, '')::numeric END, \
+                     CASE WHEN $7::text IS NULL THEN NULL ELSE NULLIF($7, '') END, \
+                     COALESCE($8, '{}')) \
+             ON CONFLICT (user_id) DO UPDATE SET \
+                 student_no = CASE WHEN $2::text IS NULL THEN student_profiles.student_no ELSE $2 END, \
+                 grade = CASE WHEN $3::text IS NULL THEN student_profiles.grade ELSE NULLIF($3, '') END, \
+                 class_name = CASE WHEN $4::text IS NULL THEN student_profiles.class_name ELSE NULLIF($4, '') END, \
+                 major = CASE WHEN $5::text IS NULL THEN student_profiles.major ELSE NULLIF($5, '') END, \
+                 gpa = CASE WHEN $6::text IS NULL THEN student_profiles.gpa ELSE NULLIF($6, '')::numeric END, \
+                 goal_direction = CASE WHEN $7::text IS NULL THEN student_profiles.goal_direction ELSE NULLIF($7, '') END, \
+                 skill_tags = CASE WHEN $8::text[] IS NULL THEN student_profiles.skill_tags ELSE $8 END, \
+                 updated_at = now()",
+        )
+        .bind(user_id)
+        .bind(patch.student_no.as_deref())
+        .bind(patch.grade.as_deref())
+        .bind(patch.class_name.as_deref())
+        .bind(patch.major.as_deref())
+        .bind(patch.gpa.as_deref())
+        .bind(patch.goal_direction.as_deref())
+        .bind(patch.skill_tags.as_deref())
+        .execute(pool)
+        .await
+        .map_err(map_db_error)?;
+        Ok(())
+    }
+
+    async fn set_password(&self, user_id: Uuid, password_hash: &str) -> RepoResult<()> {        let pool = pool_or_unavailable(&self.pool)?;
         sqlx::query("UPDATE users SET password_hash = $2, updated_at = now() WHERE id = $1")
             .bind(user_id)
             .bind(password_hash)
@@ -323,19 +361,24 @@ impl IdentityRepo for SqlxIdentityRepo {
                 Option<String>,
                 Option<String>,
                 Option<String>,
+                Option<String>,
+                Option<String>,
+                Option<String>,
+                Vec<String>,
             ),
         >(
-            "SELECT sp.student_no, sp.school_id, sp.college, sp.major, sp.grade, u.display_name \
-             FROM student_profiles sp \
-             JOIN users u ON u.id = sp.user_id \
-             WHERE sp.user_id = $1",
+            "SELECT sp.student_no, sp.school_id, sp.college, sp.major, sp.grade, u.display_name, \
+                    sp.class_name, CAST(sp.gpa AS text), sp.goal_direction, COALESCE(sp.skill_tags, '{}') \
+             FROM users u \
+             LEFT JOIN student_profiles sp ON sp.user_id = u.id \
+             WHERE u.id = $1",
         )
         .bind(user_id)
         .fetch_optional(pool)
         .await
         .map_err(map_db_error)?;
         Ok(row.map(
-            |(student_no, school_id, college, major, grade, display_name)| Profile {
+            |(student_no, school_id, college, major, grade, display_name, class_name, gpa, goal_direction, skill_tags)| Profile {
                 student_no,
                 display_name,
                 school_id,
@@ -343,6 +386,10 @@ impl IdentityRepo for SqlxIdentityRepo {
                 college,
                 major,
                 grade,
+                class_name,
+                gpa,
+                goal_direction,
+                skill_tags,
             },
         ))
     }

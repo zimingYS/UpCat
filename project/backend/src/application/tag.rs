@@ -115,10 +115,10 @@ fn normalize(cmd: UpsertTag) -> Result<UpsertTag, AppError> {
     };
     if !matches!(
         kind.as_str(),
-        "institution_tag" | "level" | "article_category" | "job_category"
+        "institution_tag" | "level" | "article_category" | "job_category" | "skill"
     ) {
         return Err(AppError::validation(
-            "标签分类只允许 institution_tag / level / article_category / job_category",
+            "标签分类只允许 institution_tag / level / article_category / job_category / skill",
         ));
     }
     let color = cmd.color.trim().to_string();

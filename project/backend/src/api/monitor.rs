@@ -1,9 +1,11 @@
-//! 智能体运行记录 HTTP handler（管理端，只读）。
+//! 智能体运行记录 HTTP handler（管理端）。
 //!
 //! 路由：
 //! - `GET /admin/agent-runs`        列表（状态 / 分页）
 //! - `GET /admin/agent-runs/stats`  概览（成功率、平均耗时、token、意图分布）
 //! - `GET /admin/agent-runs/{id}`   详情（含节点事件时间线）
+//! - `DELETE /admin/agent-runs`     清空（可按状态过滤）
+//! - `DELETE /admin/agent-runs/{id}` 删除单条
 //!
 //! AI 引擎未接入时 `total` 为 0，属于真实状态；前端据此展示引导式空态。
 
@@ -39,6 +41,8 @@ pub struct AgentRunDto {
 #[derive(Serialize)]
 pub struct NodeEventDto {
     pub node: String,
+    /// 引擎写入的中文节点名；缺失时前端回退到 `node`。
+    pub label: Option<String>,
     pub status: String,
     pub cost_ms: i64,
     pub detail: Option<String>,
@@ -81,11 +85,22 @@ pub struct AgentRunStatsDto {
     pub engine_configured: bool,
 }
 
+#[derive(Serialize)]
+pub struct ClearRunsDto {
+    pub deleted: u64,
+}
+
 #[derive(Deserialize)]
 pub struct AgentRunListQuery {
     pub status: Option<String>,
     pub page: Option<u32>,
     pub page_size: Option<u32>,
+}
+
+/// 清空运行记录的查询参数：`?status=failed` 只清失败的。
+#[derive(Deserialize)]
+pub struct ClearRunsQuery {
+    pub status: Option<String>,
 }
 
 fn to_dto(record: AgentRunRecord) -> AgentRunDto {
@@ -188,6 +203,7 @@ pub async fn get_agent_run(
                 .into_iter()
                 .map(|e| NodeEventDto {
                     node: e.node,
+                    label: e.label,
                     status: e.status,
                     cost_ms: e.cost_ms,
                     detail: e.detail,
@@ -197,5 +213,40 @@ pub async fn get_agent_run(
         },
         &request_id,
         "请求成功",
+    )))
+}
+
+/// `DELETE /admin/agent-runs/{id}`：删除单条运行记录。
+pub async fn delete_agent_run(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    context: AuthContext,
+    Path(id): Path<Uuid>,
+) -> Result<Json<ApiResponse<()>>, ApiError> {
+    state
+        .monitor
+        .delete(&context.user, id)
+        .await
+        .map_err(|e| e.into_api(request_id.clone()))?;
+    Ok(Json(ApiResponse::ok((), &request_id, "运行记录已删除")))
+}
+
+/// `DELETE /admin/agent-runs`：清空运行记录（`?status=failed` 只清该状态）。
+pub async fn clear_agent_runs(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    context: AuthContext,
+    Query(query): Query<ClearRunsQuery>,
+) -> Result<Json<ApiResponse<ClearRunsDto>>, ApiError> {
+    let status = query.status.filter(|s| !s.trim().is_empty());
+    let deleted = state
+        .monitor
+        .clear(&context.user, status.as_deref())
+        .await
+        .map_err(|e| e.into_api(request_id.clone()))?;
+    Ok(Json(ApiResponse::ok(
+        ClearRunsDto { deleted },
+        &request_id,
+        "运行记录已清空",
     )))
 }

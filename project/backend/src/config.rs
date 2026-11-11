@@ -50,6 +50,11 @@ pub struct AppConfig {
     pub llm_base_url: String,
     /// 对话模型服务密钥（Python AI 服务侧；`Debug` 输出 `<redacted>`）。
     pub llm_api_key: String,
+    /// 联网搜索密钥（火山引擎「豆包搜索」/ Doubao Search；空表示未配置）。
+    ///
+    /// 只用于冷启动导入管理端 `api_keys`：真正生效的值以管理端为准，
+    /// Python 侧经 `/internal/tools/search-key` 回查（后台换 key 不用重启）。
+    pub doubao_search_api_key: String,
     /// Chat 模型名（本轮能力预留）。
     pub ai_chat_model: String,
     /// Embedding 模型名（入库必填）。
@@ -60,6 +65,11 @@ pub struct AppConfig {
     pub ai_request_timeout_seconds: u64,
     pub ai_max_retries: u32,
     pub ai_embedding_batch_size: usize,
+    /// 向量检索的相关性门槛（余弦相似度，`0.0` 表示关掉门槛）。
+    ///
+    /// 低于它的候选片段直接丢弃：pgvector 的 `ORDER BY <=> LIMIT k` 只会「凑满 k 条」，
+    /// 不相关片段也会被当作来源喂给模型，检索来源条数于是永远等于上限。
+    pub rag_min_score: f32,
     // ---- Python AI 服务（对话 / SSE）----
     /// AI 服务基础地址（空表示未部署；此时聊天接口直接回"引擎未配置"，不报 5xx）。
     pub ai_service_url: String,
@@ -115,6 +125,7 @@ impl fmt::Debug for AppConfig {
             .field("ai_api_key", &"<redacted>")
             .field("llm_base_url", &self.llm_base_url)
             .field("llm_api_key", &"<redacted>")
+            .field("doubao_search_api_key", &"<redacted>")
             .field("ai_chat_model", &self.ai_chat_model)
             .field("ai_embedding_model", &self.ai_embedding_model)
             .field("ai_embedding_dimensions", &self.ai_embedding_dimensions)
@@ -128,6 +139,7 @@ impl fmt::Debug for AppConfig {
             )
             .field("ai_max_retries", &self.ai_max_retries)
             .field("ai_embedding_batch_size", &self.ai_embedding_batch_size)
+            .field("rag_min_score", &self.rag_min_score)
             .field("ai_service_url", &self.ai_service_url)
             .field("internal_token", &"<redacted>")
             .field(
@@ -222,6 +234,34 @@ pub fn provider_label(base_url: &str) -> String {
         }
     }
     host
+}
+
+/// 供应商别名集合：用于把「管理端 `api_keys.provider`」与「当前配置的 base_url」对上。
+///
+/// 收进展示名、小写形式与域名三种写法——用户可能写「DeepSeek」也可能写「deepseek」
+/// 或直接写域名。匹配用**完全相等**（仓储 `provider = ANY($1)`），不做模糊，
+/// 避免把别家密钥错拿给本方使用。
+pub fn provider_aliases(base_url: &str) -> Vec<String> {
+    let label = provider_label(base_url);
+    let host = base_url
+        .split("://")
+        .last()
+        .unwrap_or(base_url)
+        .split('/')
+        .next()
+        .unwrap_or("")
+        .split(':')
+        .next()
+        .unwrap_or("")
+        .to_ascii_lowercase();
+
+    let mut aliases = vec![label.clone(), label.to_lowercase()];
+    if !host.is_empty() {
+        aliases.push(host);
+    }
+    aliases.sort();
+    aliases.dedup();
+    aliases
 }
 
 impl AppConfig {
@@ -351,6 +391,7 @@ impl AppConfig {
             ai_api_key: optional(&get, "AI_API_KEY", ""),
             llm_base_url: optional(&get, "LLM_BASE_URL", ""),
             llm_api_key: optional(&get, "LLM_API_KEY", ""),
+            doubao_search_api_key: optional(&get, "DOUBAO_SEARCH_API_KEY", ""),
             ai_chat_model: optional(&get, "AI_CHAT_MODEL", ""),
             ai_embedding_model: optional(&get, "AI_EMBEDDING_MODEL", ""),
             ai_embedding_dimensions: parse_ranged(
@@ -369,6 +410,9 @@ impl AppConfig {
             )?,
             ai_max_retries: parse_ranged(&get, "AI_MAX_RETRIES", 2u32, 0, 5)?,
             ai_embedding_batch_size: parse_ranged(&get, "AI_EMBEDDING_BATCH_SIZE", 16usize, 1, 64)?,
+            // bge-m3 的相似度分布被压缩在 0.4~0.6 之间，0.45 能挡掉明显不相关的尾部，
+            // 又不至于把正常命中一起清掉；实测可按需上调。
+            rag_min_score: parse_ranged(&get, "RAG_MIN_SCORE", 0.45f32, 0.0, 1.0)?,
             ai_service_url: optional(&get, "AI_SERVICE_URL", ""),
             internal_token: optional(&get, "INTERNAL_TOKEN", ""),
             ai_service_timeout_seconds: parse_bounded(

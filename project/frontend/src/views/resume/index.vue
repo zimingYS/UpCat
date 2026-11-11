@@ -11,7 +11,6 @@
         </p>
       </div>
       <div class="head-actions">
-        <el-button @click="handleUpload"><el-icon><Upload /></el-icon>上传简历文件</el-button>
         <el-button type="primary" @click="handleCreate"><el-icon><Plus /></el-icon>新建在线简历</el-button>
       </div>
     </header>
@@ -77,7 +76,7 @@
           <template v-else-if="uploadState === 'parsing'">
             <el-icon class="upload-icon spinning"><Loading /></el-icon>
             <p class="upload-main-text">AI 解析中…</p>
-            <p class="upload-sub-text">正在提取结构化信息</p>
+            <p class="upload-sub-text">正在提取结构化信息；扫描件需视觉识别，约 20–40 秒</p>
           </template>
           <template v-else-if="uploadState === 'done'">
             <el-icon class="upload-icon success"><CircleCheckFilled /></el-icon>
@@ -100,9 +99,14 @@
             <button type="button" :class="{ active: mode === 'preview' }" @click="mode = 'preview'">预览</button>
           </div>
           <div class="toolbar-actions">
-            <button v-if="mode === 'preview'" type="button" class="tool-btn" @click="handlePrint">
-              <el-icon><Printer /></el-icon>打印 / 导出 PDF
-            </button>
+            <template v-if="mode === 'preview'">
+              <button type="button" class="tool-btn" :disabled="pdfExporting" @click="handlePrint">
+                <el-icon><Printer /></el-icon>打印
+              </button>
+              <button type="button" class="tool-btn" :disabled="pdfExporting" @click="handleDownloadPdf">
+                <el-icon><Download /></el-icon>{{ pdfExporting ? "生成中…" : "下载 PDF" }}
+              </button>
+            </template>
             <button v-if="current.status === 'draft'" type="button" class="tool-btn primary" @click="handleSubmit">
               <el-icon><Promotion /></el-icon>提交审核
             </button>
@@ -127,6 +131,49 @@
         <div v-else class="review-banner pending">
           <el-icon><Clock /></el-icon>
           <span>审核结果：该简历待审核，提交后由就业指导老师审阅。</span>
+        </div>
+
+        <!-- AI 解析与诊断 -->
+        <div v-if="aiInfo" class="ai-panel">
+          <div class="ai-head">
+            <span class="ai-title">AI 简历诊断</span>
+            <span v-if="typeof aiInfo.score === 'number'" class="ai-score" :class="scoreClass">
+              {{ aiInfo.score }} 分
+            </span>
+            <span v-if="aiInfo.advised_at || aiInfo.parsed_at" class="ai-time">
+              {{ (aiInfo.advised_at ?? aiInfo.parsed_at)!.slice(0, 10) }}
+            </span>
+            <div class="ai-actions">
+              <button type="button" class="tool-btn" :disabled="aiLoading" @click="refreshAi">
+                <el-icon><MagicStick /></el-icon>{{ aiLoading ? "AI 分析中…" : "生成 / 刷新建议" }}
+              </button>
+              <button
+                v-if="canApplyOptimize"
+                type="button"
+                class="tool-btn primary"
+                :disabled="aiApplying"
+                @click="applyOptimize"
+              >
+                {{ aiApplying ? "应用中…" : "应用 AI 优化" }}
+              </button>
+            </div>
+          </div>
+          <p v-if="aiInfo.parse_failed" class="ai-warn">
+            <span>{{ parseFailText }}</span>
+            <button type="button" class="inline-link" @click="mode = 'edit'">直接编辑内容</button>
+            <span>后再生成 AI 建议。</span>
+          </p>
+          <p v-if="aiInfo.ocr && !aiInfo.parse_failed" class="ai-note">
+            这是扫描件，已用视觉模型识别为文字，建议核对姓名、电话等关键信息。
+          </p>
+          <p v-if="!aiInfo.parse_failed && aiInfo.summary" class="ai-summary">{{ aiInfo.summary }}</p>
+          <ul v-if="aiInfo.suggestions?.length" class="ai-suggestions">
+            <li v-for="(s, i) in aiInfo.suggestions" :key="i" class="ai-item" :class="s.severity">
+              <span class="sev-tag">{{ sevLabel(s.severity) }}</span>
+              <span class="sev-title">{{ s.title }}</span>
+              <span class="sev-detail">{{ s.detail }}</span>
+            </li>
+          </ul>
         </div>
 
         <!-- ===== 编辑模式 ===== -->
@@ -262,14 +309,37 @@
 
 <script setup lang="ts">
 import { ref, computed, onMounted } from "vue";
-import { Upload, Plus, Delete, CircleCheckFilled, WarningFilled, Clock, UploadFilled, Loading, Printer, Promotion } from "@element-plus/icons-vue";
+import { Plus, Delete, CircleCheckFilled, WarningFilled, Clock, UploadFilled, Loading, Printer, Promotion, Download, MagicStick } from "@element-plus/icons-vue";
 import { ElMessage, ElMessageBox } from "element-plus";
+import html2canvas from "html2canvas-pro";
+import { jsPDF } from "jspdf";
 import { useI18n } from "vue-i18n";
 import { myResumeApi, type MyResume } from "@/api/mine/resumes.ts";
 
 const { t } = useI18n();
 
 type ResumeStatus = "approved" | "pending" | "needs_revision" | "draft";
+
+/** content.ai：AI 解析与诊断结果 */
+interface AiSuggestion {
+  severity: "high" | "medium" | "low" | string;
+  title: string;
+  detail: string;
+}
+interface AiInfo {
+  score?: number | null;
+  summary?: string;
+  suggestions?: AiSuggestion[];
+  optimized_sections?: Array<{ title: string; items: unknown[] }> | null;
+  parsed_at?: string;
+  advised_at?: string;
+  parse_failed?: boolean;
+  /** 失败原因码：SCANNED_PDF / SCANNED_PDF_NO_OCR / LEGACY_DOC / BAD_FILE … */
+  error_code?: string;
+  /** 扫描件已用视觉模型识别 */
+  ocr?: boolean;
+  detail?: string;
+}
 
 interface Resume {
   id: string;
@@ -289,6 +359,8 @@ interface Resume {
   practice: { org: string; role: string; range: string; desc: string }[];
   projects: { name: string; role: string; range: string; desc: string; stack: string[] }[];
   skills: string[];
+  /** AI 解析与诊断（无则 null） */
+  ai: AiInfo | null;
 }
 
 /** 将后端 MyResume 映射为 UI Resume，解析 content jsonb 的 sections */
@@ -330,10 +402,13 @@ const mapResume = (r: MyResume): Resume => {
       stack: p.stack ?? [],
     })),
     skills: (skills?.items as string[] | undefined) ?? [],
+    ai: ((r.content?.ai as AiInfo | undefined) ?? null),
   };
 };
 
 const resumes = ref<Resume[]>([]);
+/** 原始 content jsonb（应用 AI 优化时需要原样保留其他键） */
+const rawContentById = ref<Record<string, Record<string, unknown>>>({});
 const loading = ref(false);
 const selectedId = ref("");
 const current = computed(() => resumes.value.find(r => r.id === selectedId.value));
@@ -346,6 +421,7 @@ const loadResumes = async () => {
   loading.value = true;
   try {
     const list = await myResumeApi.list();
+    rawContentById.value = Object.fromEntries(list.map(r => [r.id, r.content]));
     resumes.value = list.map(mapResume);
     if (resumes.value.length && !selectedId.value) {
       selectedId.value = resumes.value[0]!.id;
@@ -442,8 +518,124 @@ const handleSubmit = async () => {
 
 const handlePrint = () => window.print();
 
+/* ---------- AI 诊断 ---------- */
+const aiInfo = computed<AiInfo | null>(() => current.value?.ai ?? null);
+const aiLoading = ref(false);
+const aiApplying = ref(false);
+
+const scoreClass = computed(() => {
+  const s = aiInfo.value?.score;
+  if (typeof s !== "number") return "";
+  return s >= 80 ? "good" : s >= 60 ? "mid" : "low";
+});
+const sevLabel = (sev: string) =>
+  sev === "high" ? "重点" : sev === "low" ? "锦上添花" : "建议";
+
+/** 解析失败的原因码 → 可执行引导（不同坑给不同的填法） */
+const PARS_FAIL_TEXT: Record<string, string> = {
+  SCANNED_PDF_NO_OCR:
+    "这是扫描版 PDF（整页是图片，没有文字层）。请用 Word 另存为 PDF 后重新上传，或上传 .docx；也可以",
+  SCANNED_PDF_OCR_FAILED:
+    "扫描件识别失败（图片太模糊或识别服务暂时不可用）。请上传可复制文字的 PDF / .docx，或",
+  SCANNED_PDF: "这是扫描版 PDF，服务端没能读到文字。请上传可复制文字的 PDF / .docx，或",
+  LEGACY_DOC:
+    "旧版 .doc 里没读到可用文字（格式老旧或已加密）。请用 Word 打开后「另存为 .docx」再上传，或",
+  BAD_FILE: "文件损坏或不是有效的 Word / PDF。请重新导出后上传，或",
+  ENCRYPTED_PDF: "PDF 设了打开密码。请取消密码后重新上传，或",
+  EMPTY_TEXT: "文件里没有正文（可能是空文档或纯图片）。请上传有文字的版本，或",
+};
+const parseFailText = computed(() => {
+  const info = aiInfo.value;
+  if (!info?.parse_failed) return "";
+  const hint = info.error_code ? PARS_FAIL_TEXT[info.error_code] : undefined;
+  return hint ?? `AI 解析失败：${info.detail ?? "未知原因"}。也可以`;
+});
+
+const canApplyOptimize = computed(() => {
+  const info = aiInfo.value;
+  if (!info?.optimized_sections?.length) return false;
+  return current.value?.status === "draft" || current.value?.status === "needs_revision";
+});
+
+/** 更新列表里当前简历（mapResume 重建响应式） */
+const replaceCurrent = (updated: MyResume) => {
+  rawContentById.value = { ...rawContentById.value, [updated.id]: updated.content };
+  const idx = resumes.value.findIndex(r => r.id === updated.id);
+  if (idx >= 0) resumes.value[idx] = mapResume(updated);
+};
+
+const refreshAi = async () => {
+  if (!current.value || aiLoading.value) return;
+  aiLoading.value = true;
+  try {
+    const updated = await myResumeApi.aiReview(current.value.id);
+    replaceCurrent(updated);
+    ElMessage.success("AI 建议已生成");
+  } catch {
+    /* 拦截器已提示具体原因（如内容为空 / AI 服务不可用） */
+  } finally {
+    aiLoading.value = false;
+  }
+};
+
+const applyOptimize = async () => {
+  const info = aiInfo.value;
+  const cur = current.value;
+  if (!cur || !info?.optimized_sections?.length || aiApplying.value) return;
+  try {
+    await ElMessageBox.confirm("将用 AI 优化稿覆盖当前正文（可在编辑模式继续微调），确定应用？", "应用 AI 优化", {
+      confirmButtonText: "应用", cancelButtonText: "取消", type: "info",
+    });
+  } catch { return; }
+  aiApplying.value = true;
+  try {
+    const raw = rawContentById.value[cur.id] ?? {};
+    const newContent = {
+      ...raw,
+      sections: info.optimized_sections,
+      ai: { ...info, optimized_sections: null, applied_at: new Date().toISOString() },
+    };
+    const updated = await myResumeApi.update(cur.id, cur.title, newContent);
+    replaceCurrent(updated);
+    ElMessage.success("已应用 AI 优化，可在编辑模式继续微调");
+  } catch {
+    /* 拦截器已提示 */
+  } finally {
+    aiApplying.value = false;
+  }
+};
+
+/* ---------- 下载 PDF（html2canvas + jsPDF，A4 多页切分） ---------- */
+const pdfExporting = ref(false);
+
+const handleDownloadPdf = async () => {
+  const el = document.getElementById("resume-paper");
+  if (!el || pdfExporting.value) return;
+  pdfExporting.value = true;
+  try {
+    const canvas = await html2canvas(el, { scale: 2, backgroundColor: "#ffffff", useCORS: true });
+    const pdf = new jsPDF({ unit: "mm", format: "a4", orientation: "portrait" });
+    const pageW = 210, pageH = 297;
+    const imgH = (canvas.height * pageW) / canvas.width;
+    const img = canvas.toDataURL("image/jpeg", 0.95);
+    // 逐页偏移绘制：超出 A4 高度的部分切到下一页
+    let rendered = 0;
+    while (rendered < imgH - 1) {
+      pdf.addImage(img, "JPEG", 0, -rendered, pageW, imgH);
+      rendered += pageH;
+      if (rendered < imgH - 1) pdf.addPage();
+    }
+    const filename = `${(current.value?.name || current.value?.title || "简历").replace(/[\\/:*?"<>|]/g, "_")}.pdf`;
+    pdf.save(filename);
+    ElMessage.success("PDF 已下载");
+  } catch {
+    ElMessage.error("生成 PDF 失败，请重试或改用打印");
+  } finally {
+    pdfExporting.value = false;
+  }
+};
+
 /* ---------- 拖拽上传 ---------- */
-const handleUpload = () => triggerFileInput();
 type UploadState = "idle" | "uploading" | "parsing" | "done" | "error";
 const uploadState = ref<UploadState>("idle");
 const uploadProgress = ref(0);
@@ -713,6 +905,63 @@ const doUpload = async (file: File) => {
 }
 
 /* 表单区块 */
+.ai-panel {
+  margin: 12px 0;
+  padding: 14px 16px;
+  border: 1px solid color-mix(in srgb, #8b5cf6 22%, transparent);
+  border-radius: 12px;
+  background: color-mix(in srgb, #8b5cf6 5%, transparent);
+}
+.ai-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.ai-title { font-size: 14px; font-weight: 700; color: #7c3aed; }
+.ai-score {
+  padding: 1px 10px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #fff;
+  &.good { background: var(--el-color-success); }
+  &.mid { background: var(--el-color-warning); }
+  &.low { background: var(--el-color-danger); }
+}
+.ai-time { font-size: 12px; color: var(--el-text-color-secondary); }
+.ai-actions { margin-left: auto; display: flex; gap: 8px; }
+.ai-warn { margin: 8px 0 0; font-size: 12.5px; line-height: 1.6; color: var(--el-color-danger); }
+.inline-link {
+  padding: 0 2px;
+  border: none;
+  background: none;
+  font: inherit;
+  color: var(--el-color-primary);
+  text-decoration: underline;
+  cursor: pointer;
+}
+.inline-link:hover { opacity: 0.8; }
+.ai-note {
+  margin: 8px 0 0;
+  padding: 6px 10px;
+  border-radius: 6px;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--el-color-success);
+  background: color-mix(in srgb, var(--el-color-success) 10%, transparent);
+}
+.ai-summary { margin: 8px 0 0; font-size: 13px; line-height: 1.7; color: var(--el-text-color-regular); }
+.ai-suggestions { margin: 10px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
+.ai-item {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 12.5px;
+  line-height: 1.6;
+  .sev-tag { flex-shrink: 0; padding: 0 8px; border-radius: 4px; font-size: 11px; line-height: 18px; font-weight: 600; }
+  &.high .sev-tag { color: var(--el-color-danger); background: color-mix(in srgb, var(--el-color-danger) 10%, transparent); }
+  &.medium .sev-tag { color: var(--el-color-warning); background: color-mix(in srgb, var(--el-color-warning) 12%, transparent); }
+  &.low .sev-tag { color: var(--el-color-success); background: color-mix(in srgb, var(--el-color-success) 10%, transparent); }
+  .sev-title { font-weight: 600; color: var(--el-text-color-primary); flex-shrink: 0; }
+  .sev-detail { color: var(--el-text-color-secondary); }
+}
+
 .form-block {
   padding: 14px 0;
   border-bottom: 1px solid var(--el-border-color-lighter);
@@ -839,6 +1088,7 @@ const doUpload = async (file: File) => {
   .resume-list { display: none !important; }
   .detail-toolbar { display: none !important; }
   .review-banner { display: none !important; }
+  .ai-panel { display: none !important; }
   .upload-zone { display: none !important; }
   .resume-detail { border: 0; padding: 0; background: #fff; }
   .paper-sheet {

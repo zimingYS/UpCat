@@ -133,7 +133,8 @@ const kinds = [
   { key: "institution_tag", label: "院校标签" },
   { key: "level", label: "院校层级" },
   { key: "article_category", label: "文章分类" },
-  { key: "job_category", label: "职位分类" }
+  { key: "job_category", label: "职位分类" },
+  { key: "skill", label: "技能标签" }
 ];
 
 const kindLabel = (kind: string) => kinds.find((k) => k.key === kind)?.label ?? kind;

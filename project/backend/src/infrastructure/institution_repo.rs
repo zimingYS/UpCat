@@ -8,7 +8,7 @@ use uuid::Uuid;
 
 use crate::domain::institution::{
     AdmissionRecord, InstitutionDetail, InstitutionFilter, InstitutionRepo, InstitutionSummary,
-    MajorSummary, UpsertInstitution, UpsertMajor,
+    MajorSummary, SchoolHit, UpsertInstitution, UpsertMajor,
 };
 use crate::domain::ports::{RepoError, RepoResult};
 use crate::domain::tag::TagChip;
@@ -577,5 +577,81 @@ impl InstitutionRepo for SqlxInstitutionRepo {
             }
         }
         Ok(items)
+    }
+
+    async fn search_for_ai(&self, query: &str, limit: i64) -> RepoResult<Vec<SchoolHit>> {
+        let pool = pool_or_unavailable(&self.pool)?;
+        // `word_similarity(院校名, 问题)`：院校名作为较短一侧在问题里找最佳匹配段——
+        // 问句包含「清华大学 / 华科」这类简称时仍能命中，整句 ILIKE 则永远匹配不上。
+        // 阈值 0.3：完全无关的问题所有院校都在 0.2 以下，不会误召回。
+        let rows = sqlx::query_as::<
+            _,
+            (
+                Uuid,
+                String,
+                String,
+                Option<String>,
+                Option<String>,
+                f32,
+                Option<i32>,
+                Option<i32>,
+                Option<String>,
+                Option<String>,
+                Option<i32>,
+                Option<i32>,
+            ),
+        >(
+            "SELECT i.id, i.name, i.level, i.province, i.city, \
+                    word_similarity(i.name, $1)::real AS score, \
+                    best.min_rank, best.year AS min_rank_year, \
+                    adm.major_name, adm.exam_type, adm.year AS adm_year, adm.min_score \
+             FROM institutions i \
+             LEFT JOIN LATERAL ( \
+                 SELECT a.min_rank, a.year \
+                 FROM admission_records a \
+                 JOIN majors m2 ON m2.id = a.major_id \
+                 WHERE m2.institution_id = i.id AND a.min_rank IS NOT NULL \
+                 ORDER BY a.year DESC, a.min_rank ASC \
+                 LIMIT 1 \
+             ) best ON TRUE \
+             LEFT JOIN LATERAL ( \
+                 SELECT m.name AS major_name, a.exam_type, a.year, a.min_score \
+                 FROM admission_records a \
+                 JOIN majors m ON m.id = a.major_id \
+                 WHERE m.institution_id = i.id AND a.min_score IS NOT NULL \
+                 ORDER BY a.year DESC, a.min_score DESC NULLS LAST \
+                 LIMIT 1 \
+             ) adm ON TRUE \
+             WHERE word_similarity(i.name, $1) > 0.3 \
+             ORDER BY score DESC, i.name \
+             LIMIT $2",
+        )
+        .bind(query)
+        .bind(limit)
+        .fetch_all(pool)
+        .await
+        .map_err(map_db_error)?;
+
+        Ok(rows
+            .into_iter()
+            .map(
+                |(institution_id, name, level, province, city, score, min_rank, min_rank_year, latest_major, latest_exam_type, latest_year, latest_min_score)| {
+                    SchoolHit {
+                        institution_id,
+                        name,
+                        level,
+                        province,
+                        city,
+                        score,
+                        min_rank,
+                        min_rank_year,
+                        latest_major,
+                        latest_exam_type,
+                        latest_year,
+                        latest_min_score,
+                    }
+                },
+            )
+            .collect())
     }
 }

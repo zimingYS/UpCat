@@ -3,7 +3,7 @@
 //! 分层约束：业务规则委托 `domain::knowledge`；本层只做授权/范围隔离、取数、事务结果映射，
 //! 不依赖 `sqlx`/`reqwest`/`axum`，也不返回 SQLx 实体。
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use chrono::{Datelike, NaiveDate, Utc};
@@ -104,6 +104,8 @@ pub struct KnowledgeService {
     embedding: Arc<dyn EmbeddingProvider>,
     max_attempts: i32,
     max_document_bytes: u64,
+    /// 向量检索的相关性门槛（余弦相似度）；`0.0` 表示不过滤。
+    min_score: f32,
 }
 
 impl KnowledgeService {
@@ -115,6 +117,7 @@ impl KnowledgeService {
         embedding: Arc<dyn EmbeddingProvider>,
         max_attempts: i32,
         max_document_bytes: u64,
+        min_score: f32,
     ) -> Self {
         Self {
             documents,
@@ -124,6 +127,7 @@ impl KnowledgeService {
             embedding,
             max_attempts,
             max_document_bytes,
+            min_score: min_score.clamp(0.0, 1.0),
         }
     }
 
@@ -761,7 +765,7 @@ impl KnowledgeService {
         // 这类精确词命中（小语料下尤其明显），纯关键词又召不回同义表述。
         let (hits, mode) = match query_vec {
             Some(vector) => {
-                let vector_hits = self
+                let raw_vector_hits = self
                     .documents
                     .search_chunks(&RetrievalFilter {
                         query_vec: Some(vector),
@@ -774,8 +778,11 @@ impl KnowledgeService {
                     .search_chunks(&base)
                     .await
                     .map_err(map_repo_error)?;
+                let (vector_hits, keyword_hits) =
+                    gate_by_score(raw_vector_hits, keyword_hits, self.min_score);
                 (
-                    fuse_rrf(vector_hits, keyword_hits, limit as usize),
+                    // 后面还要按文档去重，这里多留些余量，避免去重后不足 limit 条。
+                    fuse_rrf(vector_hits, keyword_hits, limit as usize * 3),
                     RetrievalMode::Hybrid,
                 )
             }
@@ -788,8 +795,12 @@ impl KnowledgeService {
             ),
         };
 
-        // 融合后两路各多取了一倍，这里统一裁到调用方要的条数。
-        let hits = hits.into_iter().take(limit as usize).collect();
+        // 同一文档只保留得分最高的片段，再裁到调用方要的条数：
+        // 一篇长文档被切成多个 chunk 时会连着排进前几名，让「K 条来源」看起来只有一两篇资料。
+        let hits = dedup_by_document(hits)
+            .into_iter()
+            .take(limit as usize)
+            .collect();
 
         Ok(RetrievalOutcome {
             mode,
@@ -966,6 +977,52 @@ fn keyword_windows(text: &str) -> Vec<String> {
     windows
 }
 
+/// 按相关性门槛过滤候选片段。
+///
+/// 只作用于向量那一路：`score` 此时是余弦相似度，量纲统一；关键词那一路是
+/// `word_similarity`（另有 `> 0.5` 的召回守卫），两者不能共用同一个阈值。
+///
+/// 两路都被清空时保留向量最近的一条：宁可给模型一条勉强相关的资料，
+/// 也不要让「本次没有检索到片段」变成常态——模型拿不到片段就只能空口作答。
+fn gate_by_score(
+    vector_hits: Vec<RetrievalHit>,
+    keyword_hits: Vec<RetrievalHit>,
+    min_score: f32,
+) -> (Vec<RetrievalHit>, Vec<RetrievalHit>) {
+    if min_score <= 0.0 {
+        return (vector_hits, keyword_hits);
+    }
+
+    let kept: Vec<RetrievalHit> = vector_hits
+        .iter()
+        .filter(|hit| hit.score >= min_score)
+        .cloned()
+        .collect();
+    if !kept.is_empty() || !keyword_hits.is_empty() {
+        return (kept, keyword_hits);
+    }
+
+    match vector_hits.into_iter().next() {
+        // 已按距离升序返回，第一条就是最接近的。
+        Some(best) => (vec![best], keyword_hits),
+        None => (Vec::new(), keyword_hits),
+    }
+}
+
+/// 同一文档只保留排名最靠前（得分最高）的片段。
+///
+/// 输入需已按相关性排序；`document_id` 首次出现的那条胜出。
+fn dedup_by_document(hits: Vec<RetrievalHit>) -> Vec<RetrievalHit> {
+    let mut seen: HashSet<Uuid> = HashSet::with_capacity(hits.len());
+    let mut out = Vec::with_capacity(hits.len());
+    for hit in hits {
+        if seen.insert(hit.document_id) {
+            out.push(hit);
+        }
+    }
+    out
+}
+
 /// RRF（Reciprocal Rank Fusion）融合两路召回结果。
 ///
 /// 只用**排名**不用原始分：向量余弦与 trigram 相似度不同量纲，直接加权相加没有意义；
@@ -1056,5 +1113,73 @@ mod tests {
         assert!(fuse_rrf(Vec::new(), Vec::new(), 5).is_empty());
         let only_keyword = fuse_rrf(Vec::new(), vec![hit(9, 0.2)], 5);
         assert_eq!(only_keyword.len(), 1);
+    }
+
+    fn hit_of(document: u128, chunk: u128, score: f32) -> RetrievalHit {
+        RetrievalHit {
+            document_id: Uuid::from_u128(document),
+            ..hit(chunk, score)
+        }
+    }
+
+    #[test]
+    fn gate_drops_hits_below_threshold() {
+        let vector = vec![hit(1, 0.52), hit(2, 0.47), hit(3, 0.44), hit(4, 0.31)];
+        let (kept, keyword) = gate_by_score(vector, Vec::new(), 0.45);
+        let ids: Vec<Uuid> = kept.iter().map(|h| h.chunk_id).collect();
+        assert_eq!(
+            ids,
+            vec![Uuid::from_u128(1), Uuid::from_u128(2)],
+            "0.45 以下的候选应被丢弃，条数不再被凑满"
+        );
+        assert!(keyword.is_empty());
+    }
+
+    #[test]
+    fn gate_keeps_one_fallback_when_nothing_clears_threshold() {
+        let vector = vec![hit(1, 0.30), hit(2, 0.20)];
+        let (kept, _) = gate_by_score(vector, Vec::new(), 0.45);
+        assert_eq!(kept.len(), 1, "全被筛掉时保留最近一条兜底");
+        assert_eq!(kept[0].chunk_id, Uuid::from_u128(1));
+    }
+
+    #[test]
+    fn gate_does_not_touch_keyword_hits() {
+        // 关键词那一路是 word_similarity，量纲不同，不能套用余弦阈值。
+        let keyword = vec![hit(9, 0.12)];
+        let (vector, keyword) = gate_by_score(vec![hit(1, 0.30)], keyword, 0.45);
+        assert!(vector.is_empty());
+        assert_eq!(keyword.len(), 1, "关键词命中不应被余弦阈值清掉");
+    }
+
+    #[test]
+    fn gate_is_noop_when_threshold_disabled() {
+        let vector = vec![hit(1, 0.10)];
+        let (kept, _) = gate_by_score(vector, Vec::new(), 0.0);
+        assert_eq!(kept.len(), 1);
+    }
+
+    #[test]
+    fn dedup_keeps_best_chunk_per_document() {
+        let hits = vec![
+            hit_of(10, 1, 0.61),
+            hit_of(10, 2, 0.58),
+            hit_of(11, 3, 0.55),
+            hit_of(10, 4, 0.52),
+            hit_of(12, 5, 0.50),
+        ];
+        let deduped = dedup_by_document(hits);
+        let docs: Vec<Uuid> = deduped.iter().map(|h| h.document_id).collect();
+        assert_eq!(deduped.len(), 3, "同一文档只留一条");
+        assert_eq!(
+            docs,
+            vec![
+                Uuid::from_u128(10),
+                Uuid::from_u128(11),
+                Uuid::from_u128(12)
+            ]
+        );
+        // 保留的是该文档排名最靠前（分数最高）的片段
+        assert_eq!(deduped[0].chunk_id, Uuid::from_u128(1));
     }
 }

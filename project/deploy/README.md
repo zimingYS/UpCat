@@ -194,6 +194,7 @@ AI_BASE_URL=https://api.siliconflow.cn/v1
 AI_API_KEY=sk-...
 AI_EMBEDDING_MODEL=BAAI/bge-m3
 AI_EMBEDDING_DIMENSIONS=1024   # 必须与 document_chunks.embedding 列一致
+RAG_MIN_SCORE=0.45             # 向量相关性门槛（余弦），0 关闭；同一文档只留最高分片段
 
 INTERNAL_TOKEN=<openssl rand -hex 16>
 ```

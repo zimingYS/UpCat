@@ -14,8 +14,8 @@ use crate::api::auth_middleware::auth_guard;
 use crate::api::middleware::request_id;
 use crate::api::{
     api_key, article, assistant, auth, consultation, dashboard, destination, health, institution,
-    internal, job, knowledge, monitor, notification, ops, plan, realtime, report, resume, school,
-    stats, tag, user_manage,
+    internal, job, knowledge, monitor, notification, ops, plan, prompt, realtime, report, resume,
+    school, stats, tag, user_manage,
 };
 use crate::error::{ApiError, AppError, ErrorCode, RequestId};
 use crate::state::AppState;
@@ -39,6 +39,10 @@ pub fn build_router(state: AppState) -> Router {
             get(resume::get_my_resume)
                 .patch(resume::update_my_resume)
                 .delete(resume::delete_my_resume),
+        )
+        .route(
+            "/me/resumes/{id}/ai-review",
+            post(resume::ai_review_my_resume),
         )
         .route("/me/resumes/{id}/submit", post(resume::submit_my_resume))
         .route(
@@ -89,6 +93,14 @@ pub fn build_router(state: AppState) -> Router {
         .route("/auth/register", post(auth::register))
         // 内网工具接口：服务令牌鉴权（不走用户令牌），未配置 INTERNAL_TOKEN 时 503
         .route("/internal/tools/rag", post(internal::rag_search))
+        // 院校库检索：AI 的 school_search 节点回调（分数线/位次/层次对比类问题）
+        .route("/internal/tools/schools", post(internal::school_search))
+        // 运行时密钥回查：管理端为准，Python/Rust 各自带 TTL 缓存调用
+        .route("/internal/tools/api-key", get(internal::api_key))
+        // 兼容旧路径（等价于 ?kind=search），便于滚动升级时不中断
+        .route("/internal/tools/search-key", get(internal::api_key))
+        // 提示词库：AI 服务读启用项拼 system prompt（60s 缓存，后台改完即生效）
+        .route("/internal/tools/prompts", get(internal::prompts))
         .route(
             "/me/dashboard",
             post(dashboard::method_not_implemented).patch(dashboard::method_not_implemented),
@@ -188,6 +200,7 @@ pub fn build_router(state: AppState) -> Router {
         .merge(report_routes(state.clone()))
         .merge(monitor_routes(state.clone()))
         .merge(api_key_routes(state.clone()))
+        .merge(prompt_routes(state.clone()))
         .merge(ops_routes(state.clone()));
 
     Router::new()
@@ -276,6 +289,8 @@ fn ai_routes(state: AppState) -> Router<AppState> {
             get(assistant::get_session).delete(assistant::delete_session),
         )
         .route("/ai/chat/stream", post(assistant::chat_stream))
+        // 首页候选问题推荐（LLM 个性化 + 模板兜底；?refresh=1 跳过缓存）
+        .route("/ai/suggestions", get(assistant::suggestions))
         .route("/ai/feedback", post(assistant::submit_feedback))
         .route_layer(axum::middleware::from_fn_with_state(
             state.clone(),
@@ -303,13 +318,19 @@ fn report_routes(state: AppState) -> Router<AppState> {
         .with_state(state)
 }
 
-/// 智能体监控路由：只读 `agent_runs`，仅管理员。
+/// 智能体监控路由：查询 `agent_runs` + 管理员清理，仅管理员。
 #[allow(clippy::needless_pass_by_value)]
 fn monitor_routes(state: AppState) -> Router<AppState> {
     Router::new()
-        .route("/admin/agent-runs", get(monitor::list_agent_runs))
+        .route(
+            "/admin/agent-runs",
+            get(monitor::list_agent_runs).delete(monitor::clear_agent_runs),
+        )
         .route("/admin/agent-runs/stats", get(monitor::agent_run_stats))
-        .route("/admin/agent-runs/{id}", get(monitor::get_agent_run))
+        .route(
+            "/admin/agent-runs/{id}",
+            get(monitor::get_agent_run).delete(monitor::delete_agent_run),
+        )
         .route_layer(axum::middleware::from_fn_with_state(
             state.clone(),
             auth_guard,
@@ -327,15 +348,46 @@ fn api_key_routes(state: AppState) -> Router<AppState> {
         )
         .route(
             "/admin/api-keys/balance-logs",
-            get(api_key::list_balance_logs),
+            get(api_key::list_balance_logs).delete(api_key::clear_balance_logs),
+        )
+        .route(
+            "/admin/api-keys/balance-logs/{id}",
+            axum::routing::delete(api_key::delete_balance_log),
+        )
+        .route(
+            "/admin/api-keys/internal-token",
+            get(api_key::internal_token_info),
         )
         .route(
             "/admin/api-keys/{id}",
             axum::routing::patch(api_key::update_api_key).delete(api_key::delete_api_key),
         )
         .route(
+            "/admin/api-keys/{id}/secret",
+            get(api_key::reveal_api_key),
+        )
+        .route(
             "/admin/api-keys/{id}/refresh",
             post(api_key::refresh_api_key),
+        )
+        .route_layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            auth_guard,
+        ))
+        .with_state(state)
+}
+
+/// 提示词库路由：管理端在线编辑 system prompt 片段，仅管理员。
+#[allow(clippy::needless_pass_by_value)]
+fn prompt_routes(state: AppState) -> Router<AppState> {
+    Router::new()
+        .route(
+            "/admin/prompts",
+            get(prompt::list_prompts).post(prompt::create_prompt),
+        )
+        .route(
+            "/admin/prompts/{id}",
+            axum::routing::patch(prompt::update_prompt).delete(prompt::delete_prompt),
         )
         .route_layer(axum::middleware::from_fn_with_state(
             state.clone(),

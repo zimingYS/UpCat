@@ -25,7 +25,7 @@ const SEED_LOCK_KEY: &str = "campuslife_seed_demo";
 
 const DEMO_SCHOOL_NAME: &str = "科文学院";
 const DEMO_SCHOOL_CODE: &str = "KWXY";
-const DEMO_STUDENT_NO: &str = "2024DEMO001";
+const DEMO_STUDENT_NO: &str = "2023041199";
 const DEMO_PASSWORD: &str = "abc123456";
 
 /// 装载结果摘要（由调用方决定打印还是记日志）。
@@ -60,10 +60,15 @@ pub async fn seed_demo(pool: &PgPool, hasher: &Argon2PasswordHasher) -> Result<S
     let teacher_id = upsert_account(&mut tx, hasher, "teacher", "teacher", "李文静").await?;
     let _admin_id = upsert_account(&mut tx, hasher, "admin", "admin", "系统管理员").await?;
 
+    // 学籍档案预置对齐个人中心设计稿（软件工程 · 2023级 · 软工2303班 · GPA 3.41 · 就业），
+    // 技能标签 slug 与 tags(kind='skill') 字典一致（0029 迁移播种）。
+    // student_no/school_id 每次启动对齐；画像列用 COALESCE 保留用户已改值。
     sqlx::query(
         "INSERT INTO student_profiles
-             (user_id, student_no, school_id, college, major, grade, class_name, gpa)
-         VALUES ($1, $2, $3, '信息工程学院', '计算机科学与技术', '2023级', '计科2301', 3.60)
+             (user_id, student_no, school_id, college, major, grade, class_name, gpa,
+              goal_direction, skill_tags)
+         VALUES ($1, $2, $3, '信息工程学院', '软件工程', '2023级', '软工2303班', 3.41,
+              'employ', $4::text[])
          ON CONFLICT (user_id) DO UPDATE
          SET student_no = EXCLUDED.student_no,
              school_id = EXCLUDED.school_id,
@@ -72,11 +77,18 @@ pub async fn seed_demo(pool: &PgPool, hasher: &Argon2PasswordHasher) -> Result<S
              grade = COALESCE(student_profiles.grade, EXCLUDED.grade),
              class_name = COALESCE(student_profiles.class_name, EXCLUDED.class_name),
              gpa = COALESCE(student_profiles.gpa, EXCLUDED.gpa),
+             goal_direction = COALESCE(student_profiles.goal_direction, EXCLUDED.goal_direction),
+             skill_tags = CASE WHEN student_profiles.skill_tags = '{}' \
+                                THEN EXCLUDED.skill_tags ELSE student_profiles.skill_tags END,
              updated_at = now()",
     )
     .bind(student_id)
     .bind(DEMO_STUDENT_NO)
     .bind(school_id)
+    .bind(&[
+        "java", "spring-boot", "mysql", "redis", "rabbitmq", "junit", "docker", "git", "linux",
+        "python", "postgresql", "pgvector",
+    ])
     .execute(&mut *tx)
     .await
     .context("写入演示学生资料失败")?;

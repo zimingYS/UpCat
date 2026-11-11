@@ -8,7 +8,7 @@ use uuid::Uuid;
 use crate::domain::auth::{NewAccount, NewSession};
 use crate::domain::ports::{
     AccountRepo, CaptchaIssuer, IdentityRepo, PasswordHasher, PortError, ProfileExtras,
-    ProfilePatch, RepoError, SessionRepo, TokenService,
+    ProfilePatch, RepoError, SessionRepo, StudentFilePatch, TokenService,
 };
 use crate::domain::user::{CurrentUser, Profile};
 use crate::error::{AppError, ErrorCode};
@@ -121,6 +121,81 @@ impl AuthService {
             .profile_extras(user_id)
             .await
             .map_err(map_repo_error)
+    }
+
+    /// 更新学籍档案（PATCH /me 携带学籍字段时）：校验后写入 student_profiles，
+    /// 返回更新后的完整学生资料。
+    pub async fn update_student_file(
+        &self,
+        user_id: Uuid,
+        patch: StudentFilePatch,
+    ) -> Result<Profile, AppError> {
+        if let Some(no) = patch.student_no.as_deref() {
+            if no.is_empty() {
+                return Err(AppError::validation("学号不能为空"));
+            }
+            if no.chars().count() > 32 {
+                return Err(AppError::validation("学号长度不能超过 32 字"));
+            }
+        }
+        if let Some(g) = patch.grade.as_deref() {
+            if !g.is_empty() && (g.chars().count() > 16) {
+                return Err(AppError::validation("年级格式不合法"));
+            }
+        }
+        if let Some(c) = patch.class_name.as_deref() {
+            if c.chars().count() > 32 {
+                return Err(AppError::validation("班级长度不能超过 32 字"));
+            }
+        }
+        if let Some(m) = patch.major.as_deref() {
+            if m.is_empty() {
+                return Err(AppError::validation("专业不能为空"));
+            }
+            if m.chars().count() > 60 {
+                return Err(AppError::validation("专业长度不能超过 60 字"));
+            }
+        }
+        if let Some(gpa) = patch.gpa.as_deref() {
+            if !gpa.is_empty() {
+                let value: f32 = gpa.parse().map_err(|_| {
+                    AppError::validation("GPA 格式不合法，需为 0-5 之间的数字")
+                })?;
+                if !(0.0..=5.0).contains(&value) {
+                    return Err(AppError::validation("GPA 取值范围为 0-5（4 分制）"));
+                }
+            }
+        }
+        if let Some(d) = patch.goal_direction.as_deref() {
+            if !matches!(d, "" | "employ" | "kaoyan" | "baoyan" | "abroad" | "undecided") {
+                return Err(AppError::validation("目标方向取值不合法"));
+            }
+        }
+        if let Some(tags) = &patch.skill_tags {
+            if tags.len() > 30 {
+                return Err(AppError::validation("技能标签最多选择 30 项"));
+            }
+            for slug in tags {
+                let slug = slug.trim();
+                if slug.is_empty()
+                    || slug.len() > 40
+                    || !slug
+                        .chars()
+                        .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_')
+                {
+                    return Err(AppError::validation("技能标签标识不合法"));
+                }
+            }
+        }
+        self.accounts
+            .update_student_file(user_id, &patch)
+            .await
+            .map_err(map_repo_error)?;
+        self.identities
+            .load_profile(user_id)
+            .await
+            .map_err(map_repo_error)?
+            .ok_or_else(|| AppError::not_found("学生档案不存在"))
     }
 
     /// 修改密码：校验旧密码后写入新哈希。

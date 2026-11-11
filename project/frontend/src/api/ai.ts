@@ -20,6 +20,8 @@ export interface ChatSource {
   clause: string;
   page: number;
   snippet: string;
+  /** 网页来源链接（联网搜索命中时非空） */
+  url?: string;
 }
 
 /** 待确认动作字段 */
@@ -43,7 +45,7 @@ export interface TraceNode {
   label: string;
   status: "start" | "end" | "error";
   elapsed_ms?: number;
-  detail?: { route?: string; reason?: string; mode?: string; hits?: number };
+  detail?: { route?: string; reason?: string; mode?: string; hits?: number; provider?: string };
 }
 
 /** 知识引用（SSE citation 帧，含向量相似度分数） */
@@ -55,6 +57,20 @@ export interface ChatCitation {
   score?: number;
   heading_path?: string;
   category?: string;
+  /** 网页来源（category === "web" 时有值）：链接与站点域名 */
+  url?: string;
+  site?: string;
+  /** 院校库来源（category === "school" 时有值）：层级/地域/录取位次与分数 */
+  school_id?: string;
+  level?: string;
+  province?: string;
+  city?: string;
+  min_rank?: number;
+  min_rank_year?: number;
+  latest_major?: string;
+  latest_exam_type?: string;
+  latest_year?: number;
+  latest_min_score?: number;
 }
 
 /** 院校卡片（SSE schools 帧，AI 检索院校结果） */
@@ -124,6 +140,8 @@ export interface SessionDetailResult {
 export interface SendMessageParams {
   session_id?: string;
   content: string;
+  /** 智能联网搜索开关（默认开启） */
+  web_search?: boolean;
 }
 
 /** 反馈参数 */
@@ -162,6 +180,23 @@ export const deleteChatSessionApi = (id: string): Promise<void> => {
 /** 清空所有会话 */
 export const clearChatSessionsApi = (): Promise<void> => {
   return request<void>({ url: "/ai/sessions", method: "delete" });
+};
+
+/** 候选问题列表（首页空态：4 张卡片 + 4 个胶囊） */
+export interface SuggestionsResult {
+  items: string[];
+}
+
+/**
+ * 获取个性化候选问题。
+ * `refresh=true` 跳过服务端 3 分钟缓存（「换一批」），强制重新生成。
+ */
+export const getSuggestionsApi = (refresh = false): Promise<SuggestionsResult> => {
+  return request<SuggestionsResult>({
+    url: "/ai/suggestions",
+    method: "get",
+    params: refresh ? { refresh: "true" } : undefined
+  });
 };
 
 /**

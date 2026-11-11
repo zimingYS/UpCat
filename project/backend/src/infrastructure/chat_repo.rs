@@ -65,6 +65,7 @@ struct MessageRow {
     content: String,
     citations: Option<Value>,
     model: Option<Value>,
+    trace: Option<Value>,
     created_at: DateTime<Utc>,
 }
 
@@ -76,6 +77,7 @@ impl From<MessageRow> for ChatMessageRecord {
             content: row.content,
             citations: row.citations,
             model: row.model,
+            trace: row.trace,
             created_at: row.created_at,
         }
     }
@@ -94,11 +96,11 @@ const DELETE_SESSION_SQL: &str = "DELETE FROM chat_sessions WHERE id = $1 AND us
 
 const DELETE_ALL_SQL: &str = "DELETE FROM chat_sessions WHERE user_id = $1";
 
-const MESSAGES_SQL: &str = "SELECT id, role, content, citations, model, created_at \
+const MESSAGES_SQL: &str = "SELECT id, role, content, citations, model, trace, created_at \
      FROM chat_messages WHERE session_id = $1 ORDER BY created_at DESC LIMIT $2";
 
-const APPEND_MESSAGE_SQL: &str = "INSERT INTO chat_messages (session_id, role, content, citations, tokens, model) \
-     VALUES ($1, $2, $3, $4, $5, $6) RETURNING id, role, content, citations, model, created_at";
+const APPEND_MESSAGE_SQL: &str = "INSERT INTO chat_messages (session_id, role, content, citations, tokens, model, trace) \
+     VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id, role, content, citations, model, trace, created_at";
 
 const TOUCH_SESSION_SQL: &str = "UPDATE chat_sessions SET message_count = message_count + $2, \
             last_time = now(), title = COALESCE($3::text, title) WHERE id = $1";
@@ -248,6 +250,7 @@ impl ChatRepo for SqlxChatRepo {
             .bind(message.citations.as_ref())
             .bind(message.tokens)
             .bind(message.model.as_ref())
+            .bind(message.trace.as_ref())
             .fetch_one(pool)
             .await
             .map_err(map_db_error)?;
@@ -312,5 +315,26 @@ impl ChatRepo for SqlxChatRepo {
             return Err(RepoError::NotFound);
         }
         Ok(())
+    }
+
+    async fn recent_questions(&self, user_id: Uuid, limit: i64) -> RepoResult<Vec<String>> {
+        let pool = pool_or_unavailable(&self.pool)?;
+        let rows: Vec<(String,)> = sqlx::query_as(
+            "SELECT m.content FROM chat_messages m \
+             JOIN chat_sessions s ON s.id = m.session_id \
+             WHERE s.user_id = $1 AND m.role = 'user' \
+             ORDER BY m.created_at DESC LIMIT $2",
+        )
+        .bind(user_id)
+        .bind(limit)
+        .fetch_all(pool)
+        .await
+        .map_err(map_db_error)?;
+        // 裁到 80 字：推荐只需要"主题"，不需要完整长问题
+        Ok(rows
+            .into_iter()
+            .map(|(content,)| -> String { content.trim().chars().take(80).collect() })
+            .filter(|content: &String| !content.is_empty())
+            .collect())
     }
 }

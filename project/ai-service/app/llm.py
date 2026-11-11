@@ -11,6 +11,7 @@ from typing import AsyncIterator
 
 import httpx
 
+from . import keys
 from .config import Settings
 
 
@@ -46,13 +47,21 @@ async def stream_chat(
     settings: Settings,
     messages: list[dict[str, str]],
     usage_sink: dict[str, int],
+    temperature: float = 0.3,
 ) -> AsyncIterator[str]:
     """流式调用 `/chat/completions`，逐块 yield 文本增量。
 
     `usage_sink` 在流结束时被填入 `prompt_tokens / completion_tokens / total_tokens`
     （上游没给 usage 时按字符数估算，并在 `estimated` 标记）。
+
+    `temperature` 默认 0.3（事实类任务求稳）；创意生成类（如问题推荐）调高以增加多样性。
     """
     if not settings.llm_configured:
+        raise LlmError("NOT_CONFIGURED", "未配置模型密钥（LLM_API_KEY）")
+
+    # 密钥以管理端为准（60 秒缓存），环境变量兜底：换 key 不用重启服务
+    api_key = await keys.resolve(client, "llm", settings.llm_api_key)
+    if not api_key:
         raise LlmError("NOT_CONFIGURED", "未配置模型密钥（LLM_API_KEY）")
 
     payload = {
@@ -60,12 +69,12 @@ async def stream_chat(
         "messages": messages,
         "stream": True,
         "max_tokens": settings.llm_max_tokens,
-        "temperature": 0.3,
+        "temperature": temperature,
         # DeepSeek 与 OpenAI 均支持：让最后一个 chunk 带上用量
         "stream_options": {"include_usage": True},
     }
     headers = {
-        "Authorization": f"Bearer {settings.llm_api_key}",
+        "Authorization": f"Bearer {api_key}",
         "Content-Type": "application/json",
         "Accept": "text/event-stream",
     }

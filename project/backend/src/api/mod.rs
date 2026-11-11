@@ -18,6 +18,7 @@ pub mod monitor;
 pub mod notification;
 pub mod ops;
 pub mod plan;
+pub mod prompt;
 pub mod realtime;
 pub mod report;
 pub mod resume;

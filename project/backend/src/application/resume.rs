@@ -21,11 +21,13 @@ const MAX_COMMENT_CHARS: usize = 500;
 
 pub struct ResumeService {
     repo: Arc<dyn ResumeRepo>,
+    /// AI 服务客户端：上传解析与诊断建议共用，未配置时优雅降级。
+    ai: Arc<crate::infrastructure::ai_service::AiServiceClient>,
 }
 
 impl ResumeService {
-    pub fn new(repo: Arc<dyn ResumeRepo>) -> Self {
-        Self { repo }
+    pub fn new(repo: Arc<dyn ResumeRepo>, ai: Arc<crate::infrastructure::ai_service::AiServiceClient>) -> Self {
+        Self { repo, ai }
     }
 
     pub async fn list(
@@ -120,6 +122,10 @@ impl ResumeService {
     ///
     /// 当前版本仅校验文件并创建简历记录，content 为占位结构。
     /// AI 解析可在后续迭代中接入：提取 PDF/Word 文本 → 调用 LLM → 生成结构化 content。
+    /// 学生上传简历文件：抽取文本 → AI 结构化解析 + 诊断建议，落库为草稿。
+    ///
+    /// AI 不可用时优雅降级：仅保存文件名占位并在 `content.ai.parse_failed` 标记，
+    /// 上传本身不失败（文件已经传上来了，不能让用户白传）。
     pub async fn upload_mine(
         &self,
         actor: &CurrentUser,
@@ -147,14 +153,99 @@ impl ResumeService {
             .rsplit_once('.')
             .map(|(name, _)| name)
             .unwrap_or(file_name);
-        let content = serde_json::json!({
-            "sections": [
-                {"title": "上传文件", "items": [file_name]}
-            ]
-        });
+
+        // 真实 AI 解析：抽取文本 →（扫描件走视觉 OCR）→ LLM 结构化 + 诊断建议。
+        let content = match self.ai.parse_resume(file_name, file_bytes).await {
+            Ok(parsed) => {
+                let sections = parsed.get("sections").cloned().unwrap_or(Value::Array(vec![]));
+                if !sections.is_array() {
+                    return Err(AppError::service_unavailable("AI 解析返回结构异常，请稍后重试"));
+                }
+                let mut ai = parsed.get("ai").cloned().unwrap_or(Value::Null);
+                if let Some(obj) = ai.as_object_mut() {
+                    // 扫描件走了视觉识别：前端显示"已识别扫描件"，让用户知道结果来源
+                    if parsed.get("ocr").and_then(Value::as_bool) == Some(true) {
+                        obj.insert("ocr".into(), Value::Bool(true));
+                    }
+                }
+                tracing::info!(student_id = %actor.user_id, file = %file_name, "resume ai parse ok");
+                serde_json::json!({ "sections": sections, "ai": ai })
+            }
+            Err(err) => {
+                tracing::warn!(
+                    student_id = %actor.user_id,
+                    file = %file_name,
+                    code = %err.code,
+                    error = %err.message,
+                    "resume ai parse failed"
+                );
+                // error_code 供前端给针对性引导（换格式 / 粘贴文本 / 稍后重试）
+                serde_json::json!({
+                    "sections": [ { "title": "上传文件", "items": [file_name] } ],
+                    "ai": {
+                        "parse_failed": true,
+                        "error_code": err.code,
+                        "detail": err.message,
+                    }
+                })
+            }
+        };
 
         self.repo
             .create_uploaded(actor.user_id, title, None, content)
+            .await
+            .map_err(map_repo_error)
+    }
+
+    /// 对已有简历生成 / 刷新 AI 诊断建议与优化稿。
+    ///
+    /// 结果写回 `content.ai`（含 `optimized_sections`），返回更新后的记录；
+    /// 前端「应用优化」走既有 PATCH 更新接口，不需要单独落库端点。
+    pub async fn advise_mine(
+        &self,
+        actor: &CurrentUser,
+        id: Uuid,
+    ) -> Result<ResumeRecord, AppError> {
+        require_student(actor)?;
+
+        let record = self
+            .repo
+            .find_owned(id, actor.user_id)
+            .await
+            .map_err(map_repo_error)?
+            .ok_or_else(|| AppError::not_found("简历不存在"))?;
+        if !matches!(record.status.as_str(), "draft" | "needs_revision") {
+            return Err(AppError::validation(
+                "仅草稿或需修改状态的简历可以生成 AI 建议",
+            ));
+        }
+
+        let sections = record
+            .content
+            .get("sections")
+            .cloned()
+            .unwrap_or(Value::Array(vec![]));
+        if sections.as_array().is_none_or(|arr| arr.is_empty()) {
+            return Err(AppError::validation("简历内容为空，请先编辑后再生成 AI 建议"));
+        }
+
+        let advice = self
+            .ai
+            .advise_resume(&sections)
+            .await
+            .map_err(AppError::service_unavailable)?;
+
+        let mut content = record.content.clone();
+        content["ai"] = serde_json::json!({
+            "score": advice.get("score"),
+            "summary": advice.get("summary"),
+            "suggestions": advice.get("suggestions").cloned().unwrap_or(Value::Array(vec![])),
+            "optimized_sections": advice.get("optimized_sections").cloned().unwrap_or(Value::Null),
+            "advised_at": chrono::Utc::now().to_rfc3339(),
+        });
+
+        self.repo
+            .update_content(id, actor.user_id, &record.title, content)
             .await
             .map_err(map_repo_error)
     }

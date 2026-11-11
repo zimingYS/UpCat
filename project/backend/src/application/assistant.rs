@@ -146,6 +146,7 @@ impl AssistantService {
                 citations: None,
                 tokens: None,
                 model: None,
+                trace: None,
             })
             .await
             .map_err(map_repo_error)?;
@@ -177,6 +178,7 @@ impl AssistantService {
         content: &str,
         citations: Option<Value>,
         model: Option<Value>,
+        trace: Option<Value>,
     ) -> Result<ChatMessageRecord, AppError> {
         let message = self
             .repo
@@ -187,6 +189,7 @@ impl AssistantService {
                 citations,
                 tokens: None,
                 model,
+                trace,
             })
             .await
             .map_err(map_repo_error)?;
