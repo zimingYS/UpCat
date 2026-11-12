@@ -12,8 +12,8 @@
 //!
 //! 安全边界：明文只出现在本进程内存与请求头里，`Debug` 输出永远 `<redacted>`。
 
-use std::sync::{Arc, RwLock};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, RwLock};
 use std::time::{Duration, Instant};
 
 use crate::domain::api_key::ApiKeyRepo;
@@ -97,14 +97,14 @@ impl RuntimeKey {
         }
 
         let mut key = String::new();
-        if let Some(repo) = &self.repo {
-            if !self.aliases.is_empty() {
-                match repo.find_active_by_aliases(&self.aliases).await {
-                    Ok(Some((_, found))) => key = found,
-                    Ok(None) => {}
-                    Err(err) => {
-                        tracing::warn!(error = ?err, "读取管理端密钥失败，本次回退环境变量")
-                    }
+        if let Some(repo) = &self.repo
+            && !self.aliases.is_empty()
+        {
+            match repo.find_active_by_aliases(&self.aliases).await {
+                Ok(Some((_, found))) => key = found,
+                Ok(None) => {}
+                Err(err) => {
+                    tracing::warn!(error = ?err, "读取管理端密钥失败，本次回退环境变量")
                 }
             }
         }

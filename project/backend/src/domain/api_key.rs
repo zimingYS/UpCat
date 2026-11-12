@@ -69,7 +69,11 @@ pub trait ApiKeyRepo: Send + Sync {
     async fn update(&self, id: Uuid, patch: &ApiKeyPatch) -> RepoResult<ApiKeyRecord>;
     async fn delete(&self, id: Uuid) -> RepoResult<bool>;
     /// 余额变动日志（全部 Key，按时间倒序，分页；返回 `(items, total)`）。
-    async fn balance_logs(&self, page: u32, page_size: u32) -> RepoResult<(Vec<BalanceLogRecord>, i64)>;
+    async fn balance_logs(
+        &self,
+        page: u32,
+        page_size: u32,
+    ) -> RepoResult<(Vec<BalanceLogRecord>, i64)>;
     /// 删除单条余额变动日志；返回是否真的删了。
     async fn delete_balance_log(&self, id: Uuid) -> RepoResult<bool>;
     /// 清空全部余额变动日志，返回删除条数。

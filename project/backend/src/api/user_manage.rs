@@ -316,18 +316,18 @@ pub async fn list_students(
     Query(q): Query<ListStudentQuery>,
 ) -> Result<Json<ApiResponse<StudentListDto>>, ApiError> {
     let status = q.status.filter(|s| !s.trim().is_empty());
-    if let Some(ref status) = status {
-        if !matches!(status.as_str(), "active" | "disabled") {
-            return Err(AppError::validation("状态只允许 active / disabled").into_api(request_id));
-        }
+    if let Some(ref status) = status
+        && !matches!(status.as_str(), "active" | "disabled")
+    {
+        return Err(AppError::validation("状态只允许 active / disabled").into_api(request_id));
     }
     let dest_status = q.dest_status.filter(|s| !s.trim().is_empty());
-    if let Some(ref dest) = dest_status {
-        if !matches!(dest.as_str(), "pending" | "confirmed" | "none") {
-            return Err(
-                AppError::validation("去向状态只允许 pending / confirmed / none").into_api(request_id),
-            );
-        }
+    if let Some(ref dest) = dest_status
+        && !matches!(dest.as_str(), "pending" | "confirmed" | "none")
+    {
+        return Err(
+            AppError::validation("去向状态只允许 pending / confirmed / none").into_api(request_id),
+        );
     }
     let page = q.page.unwrap_or(1).max(1);
     let page_size = q.page_size.unwrap_or(10).clamp(1, 100);
@@ -519,19 +519,24 @@ pub async fn notify_student(
         return Err(AppError::validation("标题和内容不能为空").into_api(request_id));
     }
     if title.chars().count() > 60 || content.chars().count() > 500 {
-        return Err(AppError::validation("标题不超过 60 字，内容不超过 500 字").into_api(request_id));
+        return Err(
+            AppError::validation("标题不超过 60 字，内容不超过 500 字").into_api(request_id)
+        );
     }
-    state.notification.notify(
-        crate::domain::notification::NotificationDraft {
-            user_id: Some(user_id),
-            kind: "system".to_string(),
-            title: title.to_string(),
-            content: content.to_string(),
-            link: None,
-        },
-        "admin.message",
-        serde_json::json!({ "user_id": user_id }),
-    );
+    state
+        .notification
+        .notify(
+            crate::domain::notification::NotificationDraft {
+                user_id: Some(user_id),
+                kind: "system".to_string(),
+                title: title.to_string(),
+                content: content.to_string(),
+                link: None,
+            },
+            "admin.message",
+            serde_json::json!({ "user_id": user_id }),
+        )
+        .await;
     Ok(Json(ApiResponse::ok((), &request_id, "站内信已发送")))
 }
 
@@ -608,18 +613,21 @@ fn student_filter_from_query(
     request_id: &RequestId,
 ) -> Result<StudentFilter, ApiError> {
     let status = q.status.clone().filter(|s| !s.trim().is_empty());
-    if let Some(ref status) = status {
-        if !matches!(status.as_str(), "active" | "disabled") {
-            return Err(AppError::validation("状态只允许 active / disabled")
-                .into_api(request_id.clone()));
-        }
+    if let Some(ref status) = status
+        && !matches!(status.as_str(), "active" | "disabled")
+    {
+        return Err(
+            AppError::validation("状态只允许 active / disabled").into_api(request_id.clone())
+        );
     }
     let dest_status = q.dest_status.clone().filter(|s| !s.trim().is_empty());
-    if let Some(ref dest) = dest_status {
-        if !matches!(dest.as_str(), "pending" | "confirmed" | "none") {
-            return Err(AppError::validation("去向状态只允许 pending / confirmed / none")
-                .into_api(request_id.clone()));
-        }
+    if let Some(ref dest) = dest_status
+        && !matches!(dest.as_str(), "pending" | "confirmed" | "none")
+    {
+        return Err(
+            AppError::validation("去向状态只允许 pending / confirmed / none")
+                .into_api(request_id.clone()),
+        );
     }
     let page = q.page.unwrap_or(1).max(1);
     let page_size = q.page_size.unwrap_or(10).clamp(1, 100);

@@ -211,15 +211,15 @@ impl JobService {
             .await
             .map_err(map_repo_error)?
             .ok_or_else(|| AppError::not_found("职位不存在"))?;
-        if let ManageScope::Owned(owner) = scope {
-            if job.publisher_id != owner {
-                tracing::warn!(
-                    user_id = %actor.user_id,
-                    job_id = %id,
-                    "teacher tried to manage another publisher's job"
-                );
-                return Err(AppError::forbidden("只能管理自己发布的职位"));
-            }
+        if let ManageScope::Owned(owner) = scope
+            && job.publisher_id != owner
+        {
+            tracing::warn!(
+                user_id = %actor.user_id,
+                job_id = %id,
+                "teacher tried to manage another publisher's job"
+            );
+            return Err(AppError::forbidden("只能管理自己发布的职位"));
         }
         Ok(job)
     }
@@ -275,20 +275,20 @@ fn normalize(mut input: JobInput) -> Result<JobInput, AppError> {
     input.location = clean_optional(input.location, 40);
     input.degree_required = clean_optional(input.degree_required, 20);
 
-    if let Some(min) = input.salary_min {
-        if !(0..=1000).contains(&min) {
-            return Err(AppError::validation("最低薪资需在 0~1000 之间（单位 K）"));
-        }
+    if let Some(min) = input.salary_min
+        && !(0..=1000).contains(&min)
+    {
+        return Err(AppError::validation("最低薪资需在 0~1000 之间（单位 K）"));
     }
-    if let Some(max) = input.salary_max {
-        if !(0..=1000).contains(&max) {
-            return Err(AppError::validation("最高薪资需在 0~1000 之间（单位 K）"));
-        }
+    if let Some(max) = input.salary_max
+        && !(0..=1000).contains(&max)
+    {
+        return Err(AppError::validation("最高薪资需在 0~1000 之间（单位 K）"));
     }
-    if let (Some(min), Some(max)) = (input.salary_min, input.salary_max) {
-        if min > max {
-            return Err(AppError::validation("最低薪资不能高于最高薪资"));
-        }
+    if let (Some(min), Some(max)) = (input.salary_min, input.salary_max)
+        && min > max
+    {
+        return Err(AppError::validation("最低薪资不能高于最高薪资"));
     }
 
     let mut seen: HashSet<String> = HashSet::new();
@@ -380,7 +380,7 @@ mod tests {
             user_id,
             username: role.to_string(),
             roles: vec![RoleAssignment {
-                role: Role::from_str(role).expect("valid role"),
+                role: Role::from_label(role).expect("valid role"),
                 scope: Scope {
                     scope_type: "global".into(),
                     scope_id: None,

@@ -38,10 +38,10 @@ impl PlanService {
         if !TARGET_KINDS.contains(&kind) {
             return Err(AppError::validation("目标类型不合法"));
         }
-        if let Some(note) = note {
-            if note.chars().count() > 200 {
-                return Err(AppError::validation("备注不能超过 200 字"));
-            }
+        if let Some(note) = note
+            && note.chars().count() > 200
+        {
+            return Err(AppError::validation("备注不能超过 200 字"));
         }
         let input = NewTarget {
             kind: kind.to_string(),
@@ -71,10 +71,10 @@ impl PlanService {
                 return Err(AppError::validation("目标状态不合法"));
             }
         }
-        if let Some(note) = note {
-            if note.chars().count() > 200 {
-                return Err(AppError::validation("备注不能超过 200 字"));
-            }
+        if let Some(note) = note
+            && note.chars().count() > 200
+        {
+            return Err(AppError::validation("备注不能超过 200 字"));
         }
         self.repo
             .update_target(student_id, id, status, note)
@@ -184,18 +184,18 @@ impl PlanService {
         if task_key.is_empty() || task_key.chars().count() > 64 {
             return Err(AppError::validation("任务标识长度需为 1-64 字"));
         }
-        if minutes < 0 || minutes > 24 * 60 {
+        if !(0..=24 * 60).contains(&minutes) {
             return Err(AppError::validation("学习时长取值不合法"));
         }
-        if let Some(score) = mock_score {
-            if !(0.0..=500.0).contains(&score) {
-                return Err(AppError::validation("模考分数取值不合法"));
-            }
+        if let Some(score) = mock_score
+            && !(0.0..=500.0).contains(&score)
+        {
+            return Err(AppError::validation("模考分数取值不合法"));
         }
-        if let Some(note) = note {
-            if note.chars().count() > 200 {
-                return Err(AppError::validation("备注不能超过 200 字"));
-            }
+        if let Some(note) = note
+            && note.chars().count() > 200
+        {
+            return Err(AppError::validation("备注不能超过 200 字"));
         }
         let plan = self
             .repo

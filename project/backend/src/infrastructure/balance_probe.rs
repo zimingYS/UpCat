@@ -103,10 +103,8 @@ pub fn parse_deepseek_balance(body: &Value) -> Result<f64, ProbeError> {
 
     // 供应商把金额作为字符串返回（"4.81"），也兼容数字形态。
     let total = picked.get("total_balance").and_then(|v| {
-        v.as_f64().or_else(|| {
-            v.as_str()
-                .and_then(|s| s.trim().parse::<f64>().ok())
-        })
+        v.as_f64()
+            .or_else(|| v.as_str().and_then(|s| s.trim().parse::<f64>().ok()))
     });
     total.ok_or_else(|| ProbeError::Upstream("DeepSeek 余额字段格式异常".to_string()))
 }

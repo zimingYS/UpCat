@@ -212,6 +212,7 @@ impl AssistantService {
     }
 
     /// 记账：一次运行一行 `agent_runs`（失败也记，便于监控页看到真实失败率）。
+    #[allow(clippy::too_many_arguments)]
     pub async fn record_run(
         &self,
         session_id: Uuid,

@@ -51,7 +51,7 @@ mod tests {
     #[test]
     fn charset_excludes_confusable_characters() {
         // 剔除易混字符 0 / O / 1 / I。
-        for confusable in [b'0', b'O', b'1', b'I'] {
+        for confusable in *b"0O1I" {
             assert!(
                 !CHARSET.contains(&confusable),
                 "字符集不应包含易混字符 {}",

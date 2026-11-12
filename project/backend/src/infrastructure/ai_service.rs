@@ -231,10 +231,9 @@ impl AiServiceClient {
             .await
             .map_err(|err| AiCallError::new("TRANSPORT", format!("请求 AI 服务失败：{err}")))?;
         let status = response.status();
-        let body: Value = response
-            .json()
-            .await
-            .map_err(|err| AiCallError::new("BAD_RESPONSE", format!("AI 服务响应解析失败：{err}")))?;
+        let body: Value = response.json().await.map_err(|err| {
+            AiCallError::new("BAD_RESPONSE", format!("AI 服务响应解析失败：{err}"))
+        })?;
         if !status.is_success() {
             let message = body
                 .get("message")

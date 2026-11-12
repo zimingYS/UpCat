@@ -287,11 +287,7 @@ impl ApiKeyService {
                     status: Some("error".to_string()),
                     ..Default::default()
                 };
-                let updated = self
-                    .repo
-                    .update(id, &patch)
-                    .await
-                    .map_err(map_repo_error)?;
+                let updated = self.repo.update(id, &patch).await.map_err(map_repo_error)?;
                 Ok(BalanceRefresh {
                     record: updated,
                     warning: Some(message),
@@ -387,7 +383,12 @@ impl ApiKeyService {
                 crate::config::provider_label(&config.ai_base_url),
                 Some(config.ai_base_url.clone()),
             ),
-            ("search", "联网搜索", SEARCH_PROVIDER_LABEL.to_string(), None),
+            (
+                "search",
+                "联网搜索",
+                SEARCH_PROVIDER_LABEL.to_string(),
+                None,
+            ),
         ] {
             let found = self
                 .repo
@@ -395,7 +396,10 @@ impl ApiKeyService {
                 .await
                 .map_err(map_repo_error)?;
             let (provider, masked_key) = match found {
-                Some((name, full_key)) => (Some(name), Some(crate::domain::api_key::mask_key(&full_key))),
+                Some((name, full_key)) => (
+                    Some(name),
+                    Some(crate::domain::api_key::mask_key(&full_key)),
+                ),
                 None => (None, None),
             };
             slots.push(KeySlot {
@@ -486,7 +490,7 @@ pub fn usage_labels(provider: &str, remark: Option<&str>, config: &AppConfig) ->
     {
         labels.push("向量化");
     }
-    if SEARCH_PROVIDER_ALIASES.iter().any(|alias| *alias == provider) {
+    if SEARCH_PROVIDER_ALIASES.contains(&provider) {
         labels.push("联网搜索");
     }
     // 备注兜底（env 自动导入与手填备注里的用途关键词）
@@ -494,7 +498,11 @@ pub fn usage_labels(provider: &str, remark: Option<&str>, config: &AppConfig) ->
         && let Some(text) = remark
     {
         let text = text.trim();
-        for (keyword, label) in [("对话", "对话"), ("向量化", "向量化"), ("联网搜索", "联网搜索")] {
+        for (keyword, label) in [
+            ("对话", "对话"),
+            ("向量化", "向量化"),
+            ("联网搜索", "联网搜索"),
+        ] {
             if text.contains(keyword) {
                 labels.push(label);
             }
@@ -570,7 +578,10 @@ mod tests {
 
     #[test]
     fn usage_labels_match_runtime_aliases() {
-        let config = config_with("https://api.deepseek.com/v1", "https://api.siliconflow.cn/v1");
+        let config = config_with(
+            "https://api.deepseek.com/v1",
+            "https://api.siliconflow.cn/v1",
+        );
         assert_eq!(usage_labels("DeepSeek", None, &config), vec!["对话"]);
         // 小写写法同样命中（别名集合里包含小写形式）
         assert_eq!(usage_labels("deepseek", None, &config), vec!["对话"]);
@@ -580,24 +591,43 @@ mod tests {
 
     #[test]
     fn usage_labels_one_key_can_serve_multiple_kinds() {
-        let config = config_with("https://api.siliconflow.cn/v1", "https://api.siliconflow.cn/v1");
-        assert_eq!(usage_labels("硅基流动", None, &config), vec!["对话", "向量化"]);
+        let config = config_with(
+            "https://api.siliconflow.cn/v1",
+            "https://api.siliconflow.cn/v1",
+        );
+        assert_eq!(
+            usage_labels("硅基流动", None, &config),
+            vec!["对话", "向量化"]
+        );
     }
 
     #[test]
     fn usage_labels_fall_back_to_remark_keywords() {
-        let config = config_with("https://api.deepseek.com/v1", "https://api.siliconflow.cn/v1");
+        let config = config_with(
+            "https://api.deepseek.com/v1",
+            "https://api.siliconflow.cn/v1",
+        );
         // 用户手填的供应商名与运行配置对不上，但备注写明了用途
         assert_eq!(
-            usage_labels("我的DeepSeek中转", Some("启动时从 LLM_API_KEY 自动导入（对话）"), &config),
+            usage_labels(
+                "我的DeepSeek中转",
+                Some("启动时从 LLM_API_KEY 自动导入（对话）"),
+                &config
+            ),
             vec!["对话"]
         );
-        assert_eq!(usage_labels("随便写的名字", Some("联网搜索专用"), &config), vec!["联网搜索"]);
+        assert_eq!(
+            usage_labels("随便写的名字", Some("联网搜索专用"), &config),
+            vec!["联网搜索"]
+        );
     }
 
     #[test]
     fn usage_labels_empty_when_nothing_matches() {
-        let config = config_with("https://api.deepseek.com/v1", "https://api.siliconflow.cn/v1");
+        let config = config_with(
+            "https://api.deepseek.com/v1",
+            "https://api.siliconflow.cn/v1",
+        );
         assert!(usage_labels("智谱", None, &config).is_empty());
         assert!(usage_labels("智谱", Some("个人申请的备用 key"), &config).is_empty());
     }

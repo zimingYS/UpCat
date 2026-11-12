@@ -34,107 +34,418 @@ pub struct SeedSummary {
 
 /// 演示教师：(username, 姓名, 邮箱, 手机号)
 const DEMO_TEACHERS: &[(&str, &str, &str, &str)] = &[
-    ("teacher", "李文静", "liwenjing@campuspilot.cn", "13901010001"),
-    ("wangzhiyuan", "王志远", "wangzhiyuan@campuspilot.cn", "13901010002"),
-    ("chenxiaomei", "陈晓梅", "chenxiaomei@campuspilot.cn", "13901010003"),
-    ("zhaojianguo", "赵建国", "zhaojianguo@campuspilot.cn", "13901010004"),
+    (
+        "teacher",
+        "李文静",
+        "liwenjing@campuspilot.cn",
+        "13901010001",
+    ),
+    (
+        "wangzhiyuan",
+        "王志远",
+        "wangzhiyuan@campuspilot.cn",
+        "13901010002",
+    ),
+    (
+        "chenxiaomei",
+        "陈晓梅",
+        "chenxiaomei@campuspilot.cn",
+        "13901010003",
+    ),
+    (
+        "zhaojianguo",
+        "赵建国",
+        "zhaojianguo@campuspilot.cn",
+        "13901010004",
+    ),
 ];
 
 /// 演示学生：(username, 姓名, 学号, 邮箱, 手机号, 学院, 专业, 年级, 班级, GPA, 目标方向, 技能标签)
 ///
 /// 目标方向取值：employ / kaoyan / baoyan / abroad / undecided；
 /// 技能标签 slug 与 tags(kind='skill') 字典一致（0029 迁移播种）。
-const DEMO_STUDENTS: &[(
-    &str,
-    &str,
-    &str,
-    &str,
-    &str,
-    &str,
-    &str,
-    &str,
-    &str,
+type DemoStudentRow = (
+    &'static str,
+    &'static str,
+    &'static str,
+    &'static str,
+    &'static str,
+    &'static str,
+    &'static str,
+    &'static str,
+    &'static str,
     f64,
-    &str,
-    &[&str],
-)] = &[
+    &'static str,
+    &'static [&'static str],
+);
+
+const DEMO_STUDENTS: &[DemoStudentRow] = &[
     // 信息工程学院 · 软件工程
-    ("student", "许星河", "2023041199", "xuxinghe@stu.edu.cn", "15912340011",
-     "信息工程学院", "软件工程", "2023级", "软工2303班", 3.41, "employ",
-     &["java", "spring-boot", "mysql", "redis", "rabbitmq", "junit", "docker", "git", "linux"]),
-    ("zhangwei", "张伟", "2023010101", "zhangwei@stu.edu.cn", "15912340001",
-     "信息工程学院", "软件工程", "2023级", "软工2301班", 3.62, "employ",
-     &["java", "spring-boot", "mysql", "redis", "git", "linux"]),
-    ("linyang", "林阳", "2023010102", "linyang@stu.edu.cn", "15912340002",
-     "信息工程学院", "软件工程", "2023级", "软工2301班", 3.28, "employ",
-     &["vue", "javascript", "typescript", "html-css", "nodejs", "git"]),
-    ("chenjia", "陈佳", "2023010103", "chenjia@stu.edu.cn", "15912340003",
-     "信息工程学院", "软件工程", "2023级", "软工2302班", 3.55, "kaoyan",
-     &["python", "sql", "data-structure", "operation-system", "computer-network"]),
-    ("huanglei", "黄磊", "2022010104", "huanglei@stu.edu.cn", "15912340004",
-     "信息工程学院", "软件工程", "2022级", "软工2201班", 3.15, "employ",
-     &["spring-boot", "mybatis", "mysql", "rabbitmq", "docker"]),
+    (
+        "student",
+        "许星河",
+        "2023041199",
+        "xuxinghe@stu.edu.cn",
+        "15912340011",
+        "信息工程学院",
+        "软件工程",
+        "2023级",
+        "软工2303班",
+        3.41,
+        "employ",
+        &[
+            "java",
+            "spring-boot",
+            "mysql",
+            "redis",
+            "rabbitmq",
+            "junit",
+            "docker",
+            "git",
+            "linux",
+        ],
+    ),
+    (
+        "zhangwei",
+        "张伟",
+        "2023010101",
+        "zhangwei@stu.edu.cn",
+        "15912340001",
+        "信息工程学院",
+        "软件工程",
+        "2023级",
+        "软工2301班",
+        3.62,
+        "employ",
+        &["java", "spring-boot", "mysql", "redis", "git", "linux"],
+    ),
+    (
+        "linyang",
+        "林阳",
+        "2023010102",
+        "linyang@stu.edu.cn",
+        "15912340002",
+        "信息工程学院",
+        "软件工程",
+        "2023级",
+        "软工2301班",
+        3.28,
+        "employ",
+        &[
+            "vue",
+            "javascript",
+            "typescript",
+            "html-css",
+            "nodejs",
+            "git",
+        ],
+    ),
+    (
+        "chenjia",
+        "陈佳",
+        "2023010103",
+        "chenjia@stu.edu.cn",
+        "15912340003",
+        "信息工程学院",
+        "软件工程",
+        "2023级",
+        "软工2302班",
+        3.55,
+        "kaoyan",
+        &[
+            "python",
+            "sql",
+            "data-structure",
+            "operation-system",
+            "computer-network",
+        ],
+    ),
+    (
+        "huanglei",
+        "黄磊",
+        "2022010104",
+        "huanglei@stu.edu.cn",
+        "15912340004",
+        "信息工程学院",
+        "软件工程",
+        "2022级",
+        "软工2201班",
+        3.15,
+        "employ",
+        &["spring-boot", "mybatis", "mysql", "rabbitmq", "docker"],
+    ),
     // 信息工程学院 · 计算机科学与技术
-    ("wangfang", "王芳", "2022010105", "wangfang@stu.edu.cn", "15912340005",
-     "信息工程学院", "计算机科学与技术", "2022级", "计科2201班", 3.78, "baoyan",
-     &["cpp", "data-structure", "operation-system", "computer-network", "linux", "git"]),
-    ("liuyang", "刘洋", "2022010106", "liuyang@stu.edu.cn", "15912340006",
-     "信息工程学院", "计算机科学与技术", "2022级", "计科2202班", 3.44, "kaoyan",
-     &["python", "machine-learning", "data-analysis", "sql"]),
-    ("zhouxin", "周欣", "2024010107", "zhouxin@stu.edu.cn", "15912340007",
-     "信息工程学院", "计算机科学与技术", "2024级", "计科2401班", 3.05, "undecided",
-     &["c", "data-structure", "html-css"]),
-    ("sunlei", "孙磊", "2024010108", "sunlei@stu.edu.cn", "15912340008",
-     "信息工程学院", "计算机科学与技术", "2024级", "计科2401班", 3.36, "employ",
-     &["go", "docker", "kubernetes", "linux", "git"]),
+    (
+        "wangfang",
+        "王芳",
+        "2022010105",
+        "wangfang@stu.edu.cn",
+        "15912340005",
+        "信息工程学院",
+        "计算机科学与技术",
+        "2022级",
+        "计科2201班",
+        3.78,
+        "baoyan",
+        &[
+            "cpp",
+            "data-structure",
+            "operation-system",
+            "computer-network",
+            "linux",
+            "git",
+        ],
+    ),
+    (
+        "liuyang",
+        "刘洋",
+        "2022010106",
+        "liuyang@stu.edu.cn",
+        "15912340006",
+        "信息工程学院",
+        "计算机科学与技术",
+        "2022级",
+        "计科2202班",
+        3.44,
+        "kaoyan",
+        &["python", "machine-learning", "data-analysis", "sql"],
+    ),
+    (
+        "zhouxin",
+        "周欣",
+        "2024010107",
+        "zhouxin@stu.edu.cn",
+        "15912340007",
+        "信息工程学院",
+        "计算机科学与技术",
+        "2024级",
+        "计科2401班",
+        3.05,
+        "undecided",
+        &["c", "data-structure", "html-css"],
+    ),
+    (
+        "sunlei",
+        "孙磊",
+        "2024010108",
+        "sunlei@stu.edu.cn",
+        "15912340008",
+        "信息工程学院",
+        "计算机科学与技术",
+        "2024级",
+        "计科2401班",
+        3.36,
+        "employ",
+        &["go", "docker", "kubernetes", "linux", "git"],
+    ),
     // 信息工程学院 · 数据科学与大数据技术
-    ("wuqian", "吴倩", "2023010109", "wuqian@stu.edu.cn", "15912340009",
-     "信息工程学院", "数据科学与大数据技术", "2023级", "大数据2301班", 3.52, "kaoyan",
-     &["python", "sql", "data-analysis", "machine-learning", "postgresql"]),
-    ("xuting", "徐婷", "2023010110", "xuting@stu.edu.cn", "15912340010",
-     "信息工程学院", "数据科学与大数据技术", "2023级", "大数据2301班", 3.21, "employ",
-     &["sql", "python", "data-analysis", "office"]),
-    ("zhumin", "朱敏", "2024010111", "zhumin@stu.edu.cn", "15912340012",
-     "信息工程学院", "数据科学与大数据技术", "2024级", "大数据2401班", 3.49, "abroad",
-     &["python", "data-analysis", "machine-learning"]),
+    (
+        "wuqian",
+        "吴倩",
+        "2023010109",
+        "wuqian@stu.edu.cn",
+        "15912340009",
+        "信息工程学院",
+        "数据科学与大数据技术",
+        "2023级",
+        "大数据2301班",
+        3.52,
+        "kaoyan",
+        &[
+            "python",
+            "sql",
+            "data-analysis",
+            "machine-learning",
+            "postgresql",
+        ],
+    ),
+    (
+        "xuting",
+        "徐婷",
+        "2023010110",
+        "xuting@stu.edu.cn",
+        "15912340010",
+        "信息工程学院",
+        "数据科学与大数据技术",
+        "2023级",
+        "大数据2301班",
+        3.21,
+        "employ",
+        &["sql", "python", "data-analysis", "office"],
+    ),
+    (
+        "zhumin",
+        "朱敏",
+        "2024010111",
+        "zhumin@stu.edu.cn",
+        "15912340012",
+        "信息工程学院",
+        "数据科学与大数据技术",
+        "2024级",
+        "大数据2401班",
+        3.49,
+        "abroad",
+        &["python", "data-analysis", "machine-learning"],
+    ),
     // 信息工程学院 · 网络工程
-    ("huhao", "胡浩", "2023010112", "huhao@stu.edu.cn", "15912340013",
-     "信息工程学院", "网络工程", "2023级", "网工2301班", 2.96, "employ",
-     &["linux", "computer-network", "python", "docker"]),
-    ("guojing", "郭静", "2022010113", "guojing@stu.edu.cn", "15912340014",
-     "信息工程学院", "网络工程", "2022级", "网工2201班", 3.33, "employ",
-     &["computer-network", "linux", "python", "git"]),
+    (
+        "huhao",
+        "胡浩",
+        "2023010112",
+        "huhao@stu.edu.cn",
+        "15912340013",
+        "信息工程学院",
+        "网络工程",
+        "2023级",
+        "网工2301班",
+        2.96,
+        "employ",
+        &["linux", "computer-network", "python", "docker"],
+    ),
+    (
+        "guojing",
+        "郭静",
+        "2022010113",
+        "guojing@stu.edu.cn",
+        "15912340014",
+        "信息工程学院",
+        "网络工程",
+        "2022级",
+        "网工2201班",
+        3.33,
+        "employ",
+        &["computer-network", "linux", "python", "git"],
+    ),
     // 信息工程学院 · 物联网工程
-    ("heping", "何平", "2024010114", "heping@stu.edu.cn", "15912340015",
-     "信息工程学院", "物联网工程", "2024级", "物联网2401班", 3.10, "undecided",
-     &["cpp", "computer-network", "python"]),
-    ("gaofei", "高飞", "2022010115", "gaofei@stu.edu.cn", "15912340016",
-     "信息工程学院", "物联网工程", "2022级", "物联网2201班", 3.58, "kaoyan",
-     &["cpp", "linux", "data-structure", "operation-system"]),
+    (
+        "heping",
+        "何平",
+        "2024010114",
+        "heping@stu.edu.cn",
+        "15912340015",
+        "信息工程学院",
+        "物联网工程",
+        "2024级",
+        "物联网2401班",
+        3.10,
+        "undecided",
+        &["cpp", "computer-network", "python"],
+    ),
+    (
+        "gaofei",
+        "高飞",
+        "2022010115",
+        "gaofei@stu.edu.cn",
+        "15912340016",
+        "信息工程学院",
+        "物联网工程",
+        "2022级",
+        "物联网2201班",
+        3.58,
+        "kaoyan",
+        &["cpp", "linux", "data-structure", "operation-system"],
+    ),
     // 商学院 · 电子商务 / 信息管理
-    ("linyue", "林悦", "2023010116", "linyue@stu.edu.cn", "15912340017",
-     "商学院", "电子商务", "2023级", "电商2301班", 3.27, "employ",
-     &["office", "data-analysis", "html-css"]),
-    ("luoqi", "罗琪", "2023010117", "luoqi@stu.edu.cn", "15912340018",
-     "商学院", "信息管理与信息系统", "2023级", "信管2301班", 3.40, "employ",
-     &["sql", "python", "office", "data-analysis"]),
-    ("songnan", "宋楠", "2022010118", "songnan@stu.edu.cn", "15912340019",
-     "商学院", "信息管理与信息系统", "2022级", "信管2201班", 3.66, "baoyan",
-     &["sql", "python", "machine-learning", "data-analysis"]),
+    (
+        "linyue",
+        "林悦",
+        "2023010116",
+        "linyue@stu.edu.cn",
+        "15912340017",
+        "商学院",
+        "电子商务",
+        "2023级",
+        "电商2301班",
+        3.27,
+        "employ",
+        &["office", "data-analysis", "html-css"],
+    ),
+    (
+        "luoqi",
+        "罗琪",
+        "2023010117",
+        "luoqi@stu.edu.cn",
+        "15912340018",
+        "商学院",
+        "信息管理与信息系统",
+        "2023级",
+        "信管2301班",
+        3.40,
+        "employ",
+        &["sql", "python", "office", "data-analysis"],
+    ),
+    (
+        "songnan",
+        "宋楠",
+        "2022010118",
+        "songnan@stu.edu.cn",
+        "15912340019",
+        "商学院",
+        "信息管理与信息系统",
+        "2022级",
+        "信管2201班",
+        3.66,
+        "baoyan",
+        &["sql", "python", "machine-learning", "data-analysis"],
+    ),
     // 人文学院 · 网络与新媒体
-    ("tangyu", "唐宇", "2024010119", "tangyu@stu.edu.cn", "15912340020",
-     "人文学院", "网络与新媒体", "2024级", "新媒体2401班", 2.88, "undecided",
-     &["office", "html-css"]),
-    ("fengxue", "冯雪", "2023010120", "fengxue@stu.edu.cn", "15912340021",
-     "人文学院", "网络与新媒体", "2023级", "新媒体2301班", 3.19, "abroad",
-     &["office", "html-css", "javascript"]),
+    (
+        "tangyu",
+        "唐宇",
+        "2024010119",
+        "tangyu@stu.edu.cn",
+        "15912340020",
+        "人文学院",
+        "网络与新媒体",
+        "2024级",
+        "新媒体2401班",
+        2.88,
+        "undecided",
+        &["office", "html-css"],
+    ),
+    (
+        "fengxue",
+        "冯雪",
+        "2023010120",
+        "fengxue@stu.edu.cn",
+        "15912340021",
+        "人文学院",
+        "网络与新媒体",
+        "2023级",
+        "新媒体2301班",
+        3.19,
+        "abroad",
+        &["office", "html-css", "javascript"],
+    ),
     // 外国语学院 · 英语
-    ("dengkai", "邓凯", "2023010121", "dengkai@stu.edu.cn", "15912340022",
-     "外国语学院", "英语", "2023级", "英语2301班", 3.02, "employ",
-     &["office"]),
-    ("caoying", "蔡颖", "2022010122", "caoying@stu.edu.cn", "15912340023",
-     "外国语学院", "英语", "2022级", "英语2201班", 3.71, "kaoyan",
-     &["office", "data-analysis"]),
+    (
+        "dengkai",
+        "邓凯",
+        "2023010121",
+        "dengkai@stu.edu.cn",
+        "15912340022",
+        "外国语学院",
+        "英语",
+        "2023级",
+        "英语2301班",
+        3.02,
+        "employ",
+        &["office"],
+    ),
+    (
+        "caoying",
+        "蔡颖",
+        "2022010122",
+        "caoying@stu.edu.cn",
+        "15912340023",
+        "外国语学院",
+        "英语",
+        "2022级",
+        "英语2201班",
+        3.71,
+        "kaoyan",
+        &["office", "data-analysis"],
+    ),
 ];
 
 /// 装载演示初始数据（幂等；单事务；并发时经咨询锁串行化）。
@@ -161,21 +472,37 @@ pub async fn seed_demo(pool: &PgPool, hasher: &Argon2PasswordHasher) -> Result<S
 
     let mut teacher_id = Uuid::nil();
     for (username, name, email, phone) in DEMO_TEACHERS {
-        let id = upsert_account(&mut tx, hasher, username, "teacher", name, name, email, phone)
-            .await
-            .with_context(|| format!("写入演示教师 {username} 失败"))?;
+        let id = upsert_account(
+            &mut tx, hasher, username, "teacher", name, name, email, phone,
+        )
+        .await
+        .with_context(|| format!("写入演示教师 {username} 失败"))?;
         if *username == "teacher" {
             teacher_id = id;
         }
     }
 
     // 学生账号 + 学籍档案；姓名/邮箱/手机号/学号/画像每次启动对齐演示数据（幂等）。
-    for (username, name, student_no, email, phone, college, major, grade, class, gpa, goal, skills) in
-        DEMO_STUDENTS
+    for (
+        username,
+        name,
+        student_no,
+        email,
+        phone,
+        college,
+        major,
+        grade,
+        class,
+        gpa,
+        goal,
+        skills,
+    ) in DEMO_STUDENTS
     {
-        let user_id = upsert_account(&mut tx, hasher, username, "student", name, name, email, phone)
-            .await
-            .with_context(|| format!("写入演示学生 {username} 失败"))?;
+        let user_id = upsert_account(
+            &mut tx, hasher, username, "student", name, name, email, phone,
+        )
+        .await
+        .with_context(|| format!("写入演示学生 {username} 失败"))?;
 
         sqlx::query(
             "INSERT INTO student_profiles
@@ -222,7 +549,10 @@ pub async fn seed_demo(pool: &PgPool, hasher: &Argon2PasswordHasher) -> Result<S
     })
 }
 
-async fn demo_student_id(tx: &mut sqlx::Transaction<'_, sqlx::Postgres>, username: &str) -> Result<Uuid> {
+async fn demo_student_id(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    username: &str,
+) -> Result<Uuid> {
     let id: Uuid = sqlx::query_scalar("SELECT id FROM users WHERE username = $1")
         .bind(username)
         .fetch_one(&mut **tx)
@@ -233,6 +563,7 @@ async fn demo_student_id(tx: &mut sqlx::Transaction<'_, sqlx::Postgres>, usernam
 
 /// 写入演示账号（幂等）：演示名/邮箱/手机号/角色每次启动对齐，
 /// 密码哈希同步刷新（演示口令 abc123456）。
+#[allow(clippy::too_many_arguments)]
 async fn upsert_account(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     hasher: &Argon2PasswordHasher,
@@ -292,7 +623,21 @@ const DEMO_JOB_CATEGORIES: &[(&str, &str, &str, i32, &str)] = &[
 ];
 
 /// 演示职位：(标题, 公司, 类型, 城市, 薪资下, 薪资上, 学历, 技能, 描述, 分类slug)
-const DEMO_JOBS: &[(&str, &str, &str, &str, i32, i32, &str, &[&str], &str, &str)] = &[
+/// 演示岗位行：(编号, 标题, 公司, 城市, 招聘人数, 周期月数, 岗位说明, 福利标签, 学历要求, 方向)。
+type DemoJobRow = (
+    &'static str,
+    &'static str,
+    &'static str,
+    &'static str,
+    i32,
+    i32,
+    &'static str,
+    &'static [&'static str],
+    &'static str,
+    &'static str,
+);
+
+const DEMO_JOBS: &[DemoJobRow] = &[
     (
         "Java后端开发工程师",
         "字节跳动",
@@ -994,11 +1339,12 @@ async fn seed_applications(
     operator_id: Uuid,
 ) -> Result<()> {
     for (username, job_title, company, status, resume_title, cover, remark) in DEMO_APPLICATIONS {
-        let student_id: Option<Uuid> = sqlx::query_scalar("SELECT id FROM users WHERE username = $1")
-            .bind(username)
-            .fetch_optional(&mut **tx)
-            .await
-            .with_context(|| format!("查询演示学生 {username} 失败"))?;
+        let student_id: Option<Uuid> =
+            sqlx::query_scalar("SELECT id FROM users WHERE username = $1")
+                .bind(username)
+                .fetch_optional(&mut **tx)
+                .await
+                .with_context(|| format!("查询演示学生 {username} 失败"))?;
         let Some(student_id) = student_id else {
             continue;
         };
@@ -1017,7 +1363,8 @@ async fn seed_applications(
 
         // 确保演示简历存在并刷新为最新模板（需在投递幂等跳过之前执行，
         // 否则已有投递的学生其简历内容不会再被更新）
-        let resume_id = ensure_demo_resume(tx, student_id, username, resume_title, job_title).await?;
+        let resume_id =
+            ensure_demo_resume(tx, student_id, username, resume_title, job_title).await?;
 
         // 幂等：同一学生对同一职位的活跃投递（status <> 'withdrawn'）只建一次
         let existing: Option<Uuid> = sqlx::query_scalar(
@@ -1053,10 +1400,26 @@ async fn seed_applications(
                     .await?;
             }
             "offer" | "accepted" => {
-                seed_demo_interview(tx, application_id, 1, -6, "onsite", "completed", operator_id)
-                    .await?;
-                seed_demo_interview(tx, application_id, 2, -3, "online", "completed", operator_id)
-                    .await?;
+                seed_demo_interview(
+                    tx,
+                    application_id,
+                    1,
+                    -6,
+                    "onsite",
+                    "completed",
+                    operator_id,
+                )
+                .await?;
+                seed_demo_interview(
+                    tx,
+                    application_id,
+                    2,
+                    -3,
+                    "online",
+                    "completed",
+                    operator_id,
+                )
+                .await?;
                 let offer_status = if *status == "accepted" {
                     "accepted"
                 } else {
@@ -1124,228 +1487,249 @@ async fn ensure_demo_resume(
 fn demo_resume_experiences(job_title: &str) -> (Vec<serde_json::Value>, Vec<serde_json::Value>) {
     let jt = |keywords: &[&str]| keywords.iter().any(|k| job_title.contains(k));
 
-    let practice;
-    let projects;
-
-    if jt(&["算法", "机器学习", "深度学习", "强化学习", "NLP", "推荐"]) {
-        practice = vec![
-            serde_json::json!({
-                "org": "学院智能计算实验室",
-                "role": "科研助理",
-                "range": "2025.03-至今",
-                "desc": "参与横向课题「校园舆情情感分析」，负责数据清洗与基线模型对比实验，整理实验报告 4 篇。"
-            }),
-            serde_json::json!({
-                "org": "数学建模协会",
-                "role": "副队长",
-                "range": "2024.09-至今",
-                "desc": "带队参加全国大学生数学建模竞赛（省级二等奖），负责特征工程与模型求解。"
-            }),
-        ];
-        projects = vec![
-            serde_json::json!({
-                "name": "校园资讯个性化推荐 Demo",
-                "role": "独立完成",
-                "range": "2025.04-2025.07",
-                "desc": "复现协同过滤 + 内容特征双路召回方案，在自建数据集上 Recall@10 达 0.62，完成答辩汇报。",
-                "stack": ["Python", "PyTorch", "Pandas", "scikit-learn"]
-            }),
-            serde_json::json!({
-                "name": "中文短文本分类比赛（Kaggle inClass）",
-                "role": "模型负责人",
-                "range": "2025.01-2025.03",
-                "desc": "微调预训练模型做课程评价情感分类，F1 0.89 进入榜单前 5%，沉淀完整实验记录。",
-                "stack": ["Transformers", "Python", "Jupyter"]
-            }),
-        ];
+    let (practice, projects) = if jt(&["算法", "机器学习", "深度学习", "强化学习", "NLP", "推荐"])
+    {
+        (
+            vec![
+                serde_json::json!({
+                    "org": "学院智能计算实验室",
+                    "role": "科研助理",
+                    "range": "2025.03-至今",
+                    "desc": "参与横向课题「校园舆情情感分析」，负责数据清洗与基线模型对比实验，整理实验报告 4 篇。"
+                }),
+                serde_json::json!({
+                    "org": "数学建模协会",
+                    "role": "副队长",
+                    "range": "2024.09-至今",
+                    "desc": "带队参加全国大学生数学建模竞赛（省级二等奖），负责特征工程与模型求解。"
+                }),
+            ],
+            vec![
+                serde_json::json!({
+                    "name": "校园资讯个性化推荐 Demo",
+                    "role": "独立完成",
+                    "range": "2025.04-2025.07",
+                    "desc": "复现协同过滤 + 内容特征双路召回方案，在自建数据集上 Recall@10 达 0.62，完成答辩汇报。",
+                    "stack": ["Python", "PyTorch", "Pandas", "scikit-learn"]
+                }),
+                serde_json::json!({
+                    "name": "中文短文本分类比赛（Kaggle inClass）",
+                    "role": "模型负责人",
+                    "range": "2025.01-2025.03",
+                    "desc": "微调预训练模型做课程评价情感分类，F1 0.89 进入榜单前 5%，沉淀完整实验记录。",
+                    "stack": ["Transformers", "Python", "Jupyter"]
+                }),
+            ],
+        )
     } else if jt(&["数据", "商业分析", "用户增长", "BI", "风控"]) {
-        practice = vec![
-            serde_json::json!({
-                "org": "校学生会·生活权益部",
-                "role": "数据组负责人",
-                "range": "2024.09-2025.06",
-                "desc": "基于食堂与超市匿名消费数据做满意度归因分析，输出 3 份数据简报，推动 2 项窗口整改。"
-            }),
-            serde_json::json!({
-                "org": "某互联网公司·数据分析岗（暑期实习）",
-                "role": "实习分析师",
-                "range": "2025.07-2025.09",
-                "desc": "负责活动复盘看板的口径梳理与 SQL 取数，参与 A/B 实验评估，独立产出周报模板被小组沿用。"
-            }),
-        ];
-        projects = vec![
-            serde_json::json!({
-                "name": "校园消费行为分析",
-                "role": "组长",
-                "range": "2025.03-2025.06",
-                "desc": "对 2.1 万条脱敏流水做 RFM 分层与时段热力分析，识别 4 类典型消费画像并给出运营建议。",
-                "stack": ["Python", "Pandas", "SQL", "Matplotlib"]
-            }),
-            serde_json::json!({
-                "name": "电商用户复购预测",
-                "role": "独立完成",
-                "range": "2024.11-2025.02",
-                "desc": "天池新人赛方案复现，特征重要性筛选 + LightGBM 调参，线下 AUC 0.83。",
-                "stack": ["Python", "LightGBM", "SQL"]
-            }),
-        ];
+        (
+            vec![
+                serde_json::json!({
+                    "org": "校学生会·生活权益部",
+                    "role": "数据组负责人",
+                    "range": "2024.09-2025.06",
+                    "desc": "基于食堂与超市匿名消费数据做满意度归因分析，输出 3 份数据简报，推动 2 项窗口整改。"
+                }),
+                serde_json::json!({
+                    "org": "某互联网公司·数据分析岗（暑期实习）",
+                    "role": "实习分析师",
+                    "range": "2025.07-2025.09",
+                    "desc": "负责活动复盘看板的口径梳理与 SQL 取数，参与 A/B 实验评估，独立产出周报模板被小组沿用。"
+                }),
+            ],
+            vec![
+                serde_json::json!({
+                    "name": "校园消费行为分析",
+                    "role": "组长",
+                    "range": "2025.03-2025.06",
+                    "desc": "对 2.1 万条脱敏流水做 RFM 分层与时段热力分析，识别 4 类典型消费画像并给出运营建议。",
+                    "stack": ["Python", "Pandas", "SQL", "Matplotlib"]
+                }),
+                serde_json::json!({
+                    "name": "电商用户复购预测",
+                    "role": "独立完成",
+                    "range": "2024.11-2025.02",
+                    "desc": "天池新人赛方案复现，特征重要性筛选 + LightGBM 调参，线下 AUC 0.83。",
+                    "stack": ["Python", "LightGBM", "SQL"]
+                }),
+            ],
+        )
     } else if jt(&["测试", "QA"]) {
-        practice = vec![
-            serde_json::json!({
-                "org": "学院教务系统运维组",
-                "role": "测试志愿者",
-                "range": "2024.10-2025.05",
-                "desc": "承担选课高峰期回归测试，累计提交有效缺陷单 47 个，编写选课模块测试用例 120+ 条。"
-            }),
-            serde_json::json!({
-                "org": "某外包测试团队（暑期实习）",
-                "role": "测试实习生",
-                "range": "2025.07-2025.09",
-                "desc": "参与政务类 App 兼容性测试与接口验证，学习缺陷生命周期管理与测试左移实践。"
-            }),
-        ];
-        projects = vec![
-            serde_json::json!({
-                "name": "接口自动化测试框架",
-                "role": "独立开发",
-                "range": "2025.02-2025.05",
-                "desc": "基于 pytest + requests 的数据驱动测试框架，支持 YAML 用例与 Allure 报告，覆盖 30+ 接口。",
-                "stack": ["Python", "pytest", "requests", "Allure", "Jenkins"]
-            }),
-            serde_json::json!({
-                "name": "校园服务平台性能压测",
-                "role": "核心成员",
-                "range": "2024.12-2025.01",
-                "desc": "用 JMeter 对选课接口做梯度压测，定位数据库慢查询 3 处并给出索引优化建议。",
-                "stack": ["JMeter", "PostgreSQL", "Linux"]
-            }),
-        ];
+        (
+            vec![
+                serde_json::json!({
+                    "org": "学院教务系统运维组",
+                    "role": "测试志愿者",
+                    "range": "2024.10-2025.05",
+                    "desc": "承担选课高峰期回归测试，累计提交有效缺陷单 47 个，编写选课模块测试用例 120+ 条。"
+                }),
+                serde_json::json!({
+                    "org": "某外包测试团队（暑期实习）",
+                    "role": "测试实习生",
+                    "range": "2025.07-2025.09",
+                    "desc": "参与政务类 App 兼容性测试与接口验证，学习缺陷生命周期管理与测试左移实践。"
+                }),
+            ],
+            vec![
+                serde_json::json!({
+                    "name": "接口自动化测试框架",
+                    "role": "独立开发",
+                    "range": "2025.02-2025.05",
+                    "desc": "基于 pytest + requests 的数据驱动测试框架，支持 YAML 用例与 Allure 报告，覆盖 30+ 接口。",
+                    "stack": ["Python", "pytest", "requests", "Allure", "Jenkins"]
+                }),
+                serde_json::json!({
+                    "name": "校园服务平台性能压测",
+                    "role": "核心成员",
+                    "range": "2024.12-2025.01",
+                    "desc": "用 JMeter 对选课接口做梯度压测，定位数据库慢查询 3 处并给出索引优化建议。",
+                    "stack": ["JMeter", "PostgreSQL", "Linux"]
+                }),
+            ],
+        )
     } else if jt(&["运维", "SRE", "DevOps", "云原生", "容器"]) {
-        practice = vec![
-            serde_json::json!({
-                "org": "校IT服务中心",
-                "role": "运维助理",
-                "range": "2024.11-至今",
-                "desc": "维护 6 台实验课服务器，负责巡检脚本与备份策略，参与 2 次故障复盘并沉淀 SOP 文档。"
-            }),
-            serde_json::json!({
-                "org": "学院开源社团",
-                "role": "基础设施组组长",
-                "range": "2024.09-至今",
-                "desc": "为社团 5 个项目搭建统一 CI/CD 流水线，部署耗时从手动 30 分钟降至 5 分钟。"
-            }),
-        ];
-        projects = vec![
-            serde_json::json!({
-                "name": "校园服务容器化改造",
-                "role": "主力",
-                "range": "2025.03-2025.06",
-                "desc": "将 3 个单体服务迁移至 Docker Compose + Nginx 反代，配置健康检查与日志轮转，可用性提升至 99.9%。",
-                "stack": ["Docker", "Nginx", "Shell", "Prometheus"]
-            }),
-            serde_json::json!({
-                "name": "个人监控告警平台",
-                "role": "独立开发",
-                "range": "2024.12-2025.02",
-                "desc": "Prometheus + Grafana 监控实验室服务器，配置 CPU/磁盘/证书过期三类告警，接入企业微信机器人。",
-                "stack": ["Prometheus", "Grafana", "Docker", "Linux"]
-            }),
-        ];
-    } else if jt(&["前端", "React", "Vue", "Web", "H5", "移动端", "全栈", "Node"]) {
-        practice = vec![
-            serde_json::json!({
-                "org": "校团委新媒体中心",
-                "role": "前端开发",
-                "range": "2024.09-2025.06",
-                "desc": "负责「青春科文」系列 H5 活动页开发，累计上线 6 个页面，最高 PV 1.2w，首屏加载优化至 1s 内。"
-            }),
-            serde_json::json!({
-                "org": "学院迎新志愿组",
-                "role": "信息采集工具开发者",
-                "range": "2024.09",
-                "desc": "两周内上线迎新信息登记页（表单校验 + 导出 Excel），服务 2024 级新生 800 余人。"
-            }),
-        ];
-        projects = vec![
-            serde_json::json!({
-                "name": "教务助手 Web 应用",
-                "role": "前端负责人",
-                "range": "2025.02-2025.06",
-                "desc": "课表查询、成绩计算与空教室检索三合一工具，Vue3 + Vite 实现，全院 2000+ 学生在用。",
-                "stack": ["Vue3", "TypeScript", "Vite", "Element Plus"]
-            }),
-            serde_json::json!({
-                "name": "个人组件库及文档站",
-                "role": "独立开发",
-                "range": "2024.10-2025.01",
-                "desc": "沉淀 12 个高频业务组件（级联选择、虚拟列表等），配套 VitePress 文档与在线 playground。",
-                "stack": ["Vue3", "pnpm", "VitePress"]
-            }),
-        ];
+        (
+            vec![
+                serde_json::json!({
+                    "org": "校IT服务中心",
+                    "role": "运维助理",
+                    "range": "2024.11-至今",
+                    "desc": "维护 6 台实验课服务器，负责巡检脚本与备份策略，参与 2 次故障复盘并沉淀 SOP 文档。"
+                }),
+                serde_json::json!({
+                    "org": "学院开源社团",
+                    "role": "基础设施组组长",
+                    "range": "2024.09-至今",
+                    "desc": "为社团 5 个项目搭建统一 CI/CD 流水线，部署耗时从手动 30 分钟降至 5 分钟。"
+                }),
+            ],
+            vec![
+                serde_json::json!({
+                    "name": "校园服务容器化改造",
+                    "role": "主力",
+                    "range": "2025.03-2025.06",
+                    "desc": "将 3 个单体服务迁移至 Docker Compose + Nginx 反代，配置健康检查与日志轮转，可用性提升至 99.9%。",
+                    "stack": ["Docker", "Nginx", "Shell", "Prometheus"]
+                }),
+                serde_json::json!({
+                    "name": "个人监控告警平台",
+                    "role": "独立开发",
+                    "range": "2024.12-2025.02",
+                    "desc": "Prometheus + Grafana 监控实验室服务器，配置 CPU/磁盘/证书过期三类告警，接入企业微信机器人。",
+                    "stack": ["Prometheus", "Grafana", "Docker", "Linux"]
+                }),
+            ],
+        )
+    } else if jt(&[
+        "前端",
+        "React",
+        "Vue",
+        "Web",
+        "H5",
+        "移动端",
+        "全栈",
+        "Node",
+    ]) {
+        (
+            vec![
+                serde_json::json!({
+                    "org": "校团委新媒体中心",
+                    "role": "前端开发",
+                    "range": "2024.09-2025.06",
+                    "desc": "负责「青春科文」系列 H5 活动页开发，累计上线 6 个页面，最高 PV 1.2w，首屏加载优化至 1s 内。"
+                }),
+                serde_json::json!({
+                    "org": "学院迎新志愿组",
+                    "role": "信息采集工具开发者",
+                    "range": "2024.09",
+                    "desc": "两周内上线迎新信息登记页（表单校验 + 导出 Excel），服务 2024 级新生 800 余人。"
+                }),
+            ],
+            vec![
+                serde_json::json!({
+                    "name": "教务助手 Web 应用",
+                    "role": "前端负责人",
+                    "range": "2025.02-2025.06",
+                    "desc": "课表查询、成绩计算与空教室检索三合一工具，Vue3 + Vite 实现，全院 2000+ 学生在用。",
+                    "stack": ["Vue3", "TypeScript", "Vite", "Element Plus"]
+                }),
+                serde_json::json!({
+                    "name": "个人组件库及文档站",
+                    "role": "独立开发",
+                    "range": "2024.10-2025.01",
+                    "desc": "沉淀 12 个高频业务组件（级联选择、虚拟列表等），配套 VitePress 文档与在线 playground。",
+                    "stack": ["Vue3", "pnpm", "VitePress"]
+                }),
+            ],
+        )
     } else if jt(&["产品", "运营", "增长"]) {
-        practice = vec![
-            serde_json::json!({
-                "org": "校学生会宣传部",
-                "role": "副部长",
-                "range": "2023.09-2024.09",
-                "desc": "策划 3 场校级活动，累计参与 2000+ 人次，公众号粉丝增长 40%。"
-            }),
-            serde_json::json!({
-                "org": "某教育科技公司·运营岗（暑期实习）",
-                "role": "运营实习生",
-                "range": "2025.07-2025.09",
-                "desc": "负责社群日常运营与活动数据周报，搭建选题库并沉淀 20+ 条可复用文案模板。"
-            }),
-        ];
-        projects = vec![
-            serde_json::json!({
-                "name": "校园二手交易平台产品设计",
-                "role": "产品负责人",
-                "range": "2025.03-2025.06",
-                "desc": "完成竞品分析、用户访谈 12 人与全套 PRD，推动技术组按优先级分两期上线。",
-                "stack": ["Axure", "墨刀", "Excel"]
-            }),
-            serde_json::json!({
-                "name": "迎新服务需求调研",
-                "role": "发起人",
-                "range": "2024.09-2024.10",
-                "desc": "设计问卷回收 560 份，聚类出 3 类新生痛点，推动学院上线 FAQ 专栏并接入自动答疑。",
-                "stack": ["问卷星", "SPSS"]
-            }),
-        ];
+        (
+            vec![
+                serde_json::json!({
+                    "org": "校学生会宣传部",
+                    "role": "副部长",
+                    "range": "2023.09-2024.09",
+                    "desc": "策划 3 场校级活动，累计参与 2000+ 人次，公众号粉丝增长 40%。"
+                }),
+                serde_json::json!({
+                    "org": "某教育科技公司·运营岗（暑期实习）",
+                    "role": "运营实习生",
+                    "range": "2025.07-2025.09",
+                    "desc": "负责社群日常运营与活动数据周报，搭建选题库并沉淀 20+ 条可复用文案模板。"
+                }),
+            ],
+            vec![
+                serde_json::json!({
+                    "name": "校园二手交易平台产品设计",
+                    "role": "产品负责人",
+                    "range": "2025.03-2025.06",
+                    "desc": "完成竞品分析、用户访谈 12 人与全套 PRD，推动技术组按优先级分两期上线。",
+                    "stack": ["Axure", "墨刀", "Excel"]
+                }),
+                serde_json::json!({
+                    "name": "迎新服务需求调研",
+                    "role": "发起人",
+                    "range": "2024.09-2024.10",
+                    "desc": "设计问卷回收 560 份，聚类出 3 类新生痛点，推动学院上线 FAQ 专栏并接入自动答疑。",
+                    "stack": ["问卷星", "SPSS"]
+                }),
+            ],
+        )
     } else {
         // 后端 / 其他技术岗默认素材
-        practice = vec![
-            serde_json::json!({
-                "org": "校IT服务中心·研发组",
-                "role": "后端开发实习生",
-                "range": "2025.03-2025.09",
-                "desc": "参与校园综合服务平台迭代，负责选课与报修模块接口开发，高峰期日请求 3w+，接口平均响应 < 80ms。"
-            }),
-            serde_json::json!({
-                "org": "学院科技创新协会",
-                "role": "技术部部长",
-                "range": "2024.09-至今",
-                "desc": "组织 2 期后端技术训练营（框架入门与数据库调优主题），累计培训 60 余人。"
-            }),
-        ];
-        projects = vec![
-            serde_json::json!({
-                "name": "校园二手交易平台",
-                "role": "后端负责人",
-                "range": "2024.10-2025.05",
-                "desc": "负责鉴权、订单与消息模块设计，支撑全院 3000+ 注册用户，订单接口 P99 < 120ms。",
-                "stack": ["Java", "Spring Boot", "PostgreSQL", "Redis", "RabbitMQ"]
-            }),
-            serde_json::json!({
-                "name": "分布式短链服务",
-                "role": "独立开发",
-                "range": "2025.06-2025.08",
-                "desc": "Go 实现的高并发短链服务，布隆过滤器防穿透 + 双 buffer 预生成号段，单机压测 QPS 8k+。",
-                "stack": ["Go", "Redis", "MySQL", "Docker"]
-            }),
-        ];
-    }
+        (
+            vec![
+                serde_json::json!({
+                    "org": "校IT服务中心·研发组",
+                    "role": "后端开发实习生",
+                    "range": "2025.03-2025.09",
+                    "desc": "参与校园综合服务平台迭代，负责选课与报修模块接口开发，高峰期日请求 3w+，接口平均响应 < 80ms。"
+                }),
+                serde_json::json!({
+                    "org": "学院科技创新协会",
+                    "role": "技术部部长",
+                    "range": "2024.09-至今",
+                    "desc": "组织 2 期后端技术训练营（框架入门与数据库调优主题），累计培训 60 余人。"
+                }),
+            ],
+            vec![
+                serde_json::json!({
+                    "name": "校园二手交易平台",
+                    "role": "后端负责人",
+                    "range": "2024.10-2025.05",
+                    "desc": "负责鉴权、订单与消息模块设计，支撑全院 3000+ 注册用户，订单接口 P99 < 120ms。",
+                    "stack": ["Java", "Spring Boot", "PostgreSQL", "Redis", "RabbitMQ"]
+                }),
+                serde_json::json!({
+                    "name": "分布式短链服务",
+                    "role": "独立开发",
+                    "range": "2025.06-2025.08",
+                    "desc": "Go 实现的高并发短链服务，布隆过滤器防穿透 + 双 buffer 预生成号段，单机压测 QPS 8k+。",
+                    "stack": ["Go", "Redis", "MySQL", "Docker"]
+                }),
+            ],
+        )
+    };
 
     (practice, projects)
 }
@@ -1386,7 +1770,10 @@ async fn demo_resume_content(
         .collect();
 
     // 年级 → 在校区间（2023级 → 2023-2027）
-    let start = grade.chars().filter(|c| c.is_ascii_digit()).collect::<String>();
+    let start = grade
+        .chars()
+        .filter(|c| c.is_ascii_digit())
+        .collect::<String>();
     let start_year: i32 = start.parse().unwrap_or(2023);
     let range = format!("{start_year}-{}", start_year + 4);
 
@@ -1527,19 +1914,21 @@ async fn seed_demo_offer(
     Ok(())
 }
 
-/// 演示院校库：(名称, 省份, 城市, 层次, 官网, 简介, [(专业, 类别, 3 年位次区间)])
+/// 演示院校行：(名称, 省份, 城市, 层次, 官网, 简介, 专业列表[(专业, 类别, 3 年位次区间)])。
 ///
 /// 层次覆盖 `institutions.level` 全部枚举值：985 / 211 / double_first_class /
 /// undergraduate / vocational / overseas，便于三端筛选页签做全量演示。
-const DEMO_INSTITUTIONS: &[(
-    &str,
-    &str,
-    &str,
-    &str,
-    &str,
-    &str,
-    &[(&str, &str, [i32; 3])],
-)] = &[
+type DemoInstitutionRow = (
+    &'static str,
+    &'static str,
+    &'static str,
+    &'static str,
+    &'static str,
+    &'static str,
+    &'static [(&'static str, &'static str, [i32; 3])],
+);
+
+const DEMO_INSTITUTIONS: &[DemoInstitutionRow] = &[
     // ---------- 985 ----------
     (
         "清华大学",

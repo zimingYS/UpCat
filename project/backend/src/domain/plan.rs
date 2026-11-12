@@ -95,6 +95,7 @@ pub trait PlanRepo: Send + Sync {
     async fn ensure_current_plan(&self, student_id: Uuid) -> RepoResult<StudyPlan>;
 
     /// 打卡 upsert（`plan_id + log_date + task_key` 唯一）。
+    #[allow(clippy::too_many_arguments)]
     async fn upsert_checkin(
         &self,
         student_id: Uuid,

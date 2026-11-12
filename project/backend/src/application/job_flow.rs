@@ -58,7 +58,9 @@ impl JobFlowService {
             ));
         }
         if matches!(status, "submitted" | "withdrawn") {
-            return Err(AppError::validation("submitted / withdrawn 不是可推进的目标状态"));
+            return Err(AppError::validation(
+                "submitted / withdrawn 不是可推进的目标状态",
+            ));
         }
         self.repo
             .set_application_status(id, status, actor.user_id, remark.as_deref())
@@ -125,7 +127,9 @@ fn require_admin(actor: &CurrentUser) -> Result<(), AppError> {
 
 fn map_repo_error(err: crate::domain::ports::RepoError) -> AppError {
     match err {
-        crate::domain::ports::RepoError::Unavailable => AppError::service_unavailable("数据库不可用"),
+        crate::domain::ports::RepoError::Unavailable => {
+            AppError::service_unavailable("数据库不可用")
+        }
         crate::domain::ports::RepoError::Conflict => {
             AppError::business_rule_violation("已投递过该职位，请勿重复投递")
         }

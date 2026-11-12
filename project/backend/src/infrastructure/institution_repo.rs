@@ -635,7 +635,20 @@ impl InstitutionRepo for SqlxInstitutionRepo {
         Ok(rows
             .into_iter()
             .map(
-                |(institution_id, name, level, province, city, score, min_rank, min_rank_year, latest_major, latest_exam_type, latest_year, latest_min_score)| {
+                |(
+                    institution_id,
+                    name,
+                    level,
+                    province,
+                    city,
+                    score,
+                    min_rank,
+                    min_rank_year,
+                    latest_major,
+                    latest_exam_type,
+                    latest_year,
+                    latest_min_score,
+                )| {
                     SchoolHit {
                         institution_id,
                         name,

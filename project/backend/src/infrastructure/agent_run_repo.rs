@@ -172,13 +172,11 @@ impl AgentRunRepo for SqlxAgentRunRepo {
 
     async fn clear(&self, status: Option<&str>) -> RepoResult<u64> {
         let pool = pool_or_unavailable(&self.pool)?;
-        let result = sqlx::query(
-            "DELETE FROM agent_runs WHERE ($1::text IS NULL OR status = $1)",
-        )
-        .bind(status)
-        .execute(pool)
-        .await
-        .map_err(map_db_error)?;
+        let result = sqlx::query("DELETE FROM agent_runs WHERE ($1::text IS NULL OR status = $1)")
+            .bind(status)
+            .execute(pool)
+            .await
+            .map_err(map_db_error)?;
         Ok(result.rows_affected())
     }
 }

@@ -64,16 +64,13 @@ impl From<PromptRow> for PromptTemplate {
     }
 }
 
-const LIST_SQL: &str =
-    "SELECT id, slug, title, category, content, enabled, sort_order, updated_by, created_at, \
+const LIST_SQL: &str = "SELECT id, slug, title, category, content, enabled, sort_order, updated_by, created_at, \
      updated_at FROM prompt_templates ORDER BY sort_order, created_at";
 
-const LIST_ENABLED_SQL: &str =
-    "SELECT id, slug, title, category, content, enabled, sort_order, updated_by, created_at, \
+const LIST_ENABLED_SQL: &str = "SELECT id, slug, title, category, content, enabled, sort_order, updated_by, created_at, \
      updated_at FROM prompt_templates WHERE enabled ORDER BY sort_order, created_at";
 
-const FIND_SQL: &str =
-    "SELECT id, slug, title, category, content, enabled, sort_order, updated_by, created_at, \
+const FIND_SQL: &str = "SELECT id, slug, title, category, content, enabled, sort_order, updated_by, created_at, \
      updated_at FROM prompt_templates WHERE id = $1";
 
 #[async_trait::async_trait]

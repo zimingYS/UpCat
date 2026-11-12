@@ -74,10 +74,11 @@ impl SuggestionService {
     ) -> Vec<String> {
         if !refresh {
             let guard = self.cache.lock().await;
-            if let Some((at, items)) = guard.get(&user_id) {
-                if at.elapsed() < CACHE_TTL && !items.is_empty() {
-                    return items.clone();
-                }
+            if let Some((at, items)) = guard.get(&user_id)
+                && at.elapsed() < CACHE_TTL
+                && !items.is_empty()
+            {
+                return items.clone();
             }
         }
 
@@ -103,7 +104,11 @@ impl SuggestionService {
         user_id: Uuid,
         profile: Option<&Profile>,
     ) -> Option<Vec<String>> {
-        let recent = self.chat.recent_questions(user_id, HISTORY_LIMIT).await.ok()?;
+        let recent = self
+            .chat
+            .recent_questions(user_id, HISTORY_LIMIT)
+            .await
+            .ok()?;
         let payload = json!({
             "profile": profile_map(profile),
             "recent_questions": recent,
@@ -226,7 +231,10 @@ mod tests {
         // 求职方向的前几条应围绕岗位/简历，而不是考研规划
         let head = items.first().cloned().unwrap_or_default();
         assert!(
-            head.contains("岗位") || head.contains("简历") || head.contains("秋招") || head.contains("面试"),
+            head.contains("岗位")
+                || head.contains("简历")
+                || head.contains("秋招")
+                || head.contains("面试"),
             "head={head}"
         );
     }

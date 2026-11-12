@@ -85,11 +85,7 @@ pub async fn preset_file(
         .iter()
         .position(|k| *k == key)
         .ok_or_else(|| AppError::not_found("头像不存在").into_api(request_id))?;
-    Ok((
-        [(header::CONTENT_TYPE, "image/jpeg")],
-        PRESET_BYTES[idx],
-    )
-        .into_response())
+    Ok(([(header::CONTENT_TYPE, "image/jpeg")], PRESET_BYTES[idx]).into_response())
 }
 
 /// `GET /api/v1/avatars/uploads/{file}`（公开）：读取上传头像。
@@ -158,9 +154,11 @@ pub async fn upload(
         AppError::validation("请以 multipart 表单上传头像文件").into_api(request_id.clone())
     })?;
     let mut file_bytes: Option<Vec<u8>> = None;
-    while let Some(field) = multipart.next_field().await.map_err(|_| {
-        AppError::validation("头像文件读取失败").into_api(request_id.clone())
-    })? {
+    while let Some(field) = multipart
+        .next_field()
+        .await
+        .map_err(|_| AppError::validation("头像文件读取失败").into_api(request_id.clone()))?
+    {
         if field.name() == Some("file") {
             let bytes = field.bytes().await.map_err(|_| {
                 AppError::validation("头像文件读取失败").into_api(request_id.clone())
@@ -169,8 +167,9 @@ pub async fn upload(
             break;
         }
     }
-    let bytes = file_bytes
-        .ok_or_else(|| AppError::validation("缺少头像文件字段 file").into_api(request_id.clone()))?;
+    let bytes = file_bytes.ok_or_else(|| {
+        AppError::validation("缺少头像文件字段 file").into_api(request_id.clone())
+    })?;
     if bytes.is_empty() {
         return Err(AppError::validation("头像文件为空").into_api(request_id));
     }
@@ -187,7 +186,10 @@ pub async fn upload(
 
     // 查询参数版本戳：浏览器/CDN 缓存失效（同一文件名内容会变）
     let version = chrono::Utc::now().timestamp_millis();
-    let url = format!("/api/v1/avatars/uploads/{}.jpg?v={}", context.user.user_id, version);
+    let url = format!(
+        "/api/v1/avatars/uploads/{}.jpg?v={}",
+        context.user.user_id, version
+    );
     state
         .auth
         .set_avatar(context.user.user_id, Some(&url))

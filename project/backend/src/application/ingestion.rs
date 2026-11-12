@@ -218,7 +218,9 @@ impl IngestionService {
 
         // 文章同步语料：入库成功即自动发布，学生端文章与智能体知识库保持同频可见。
         // 失败只记日志，不影响任务成功状态（管理员可在知识库页手动发布）。
-        if document.source_type == "article" && document.publish_status == PublishStatus::PendingReview {
+        if document.source_type == "article"
+            && document.publish_status == PublishStatus::PendingReview
+        {
             match self
                 .documents
                 .apply_publish(document.id, document.uploaded_by)

@@ -145,10 +145,7 @@ impl UserManageService {
     // ---- 师生绑定 ----
 
     /// 教师账号列表（含名下学生数），供管理端分配指导老师。
-    pub async fn list_teachers(
-        &self,
-        actor: &CurrentUser,
-    ) -> Result<Vec<TeacherRecord>, AppError> {
+    pub async fn list_teachers(&self, actor: &CurrentUser) -> Result<Vec<TeacherRecord>, AppError> {
         require_system_admin(actor)?;
         self.repo.list_teachers().await.map_err(map_repo_error)
     }

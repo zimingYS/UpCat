@@ -166,18 +166,24 @@ pub async fn apply_job(
         .map_err(|e| e.into_api(request_id.clone()))?;
 
     // 通知全体教师/管理员有新投递（副产物，失败不影响投递结果）
-    state.notification.notify_role(
-        "admin",
-        NotificationDraft {
-            user_id: None,
-            kind: "job".to_string(),
-            title: "收到新的职位投递".to_string(),
-            content: format!("{} 投递了新职位，请到「招聘信息 · 投递处理」跟进", context.user.username),
-            link: Some("/admin/jobs".to_string()),
-        },
-        "application.submitted",
-        json!({ "application_id": id, "job_id": body.job_id }),
-    ).await;
+    state
+        .notification
+        .notify_role(
+            "admin",
+            NotificationDraft {
+                user_id: None,
+                kind: "job".to_string(),
+                title: "收到新的职位投递".to_string(),
+                content: format!(
+                    "{} 投递了新职位，请到「招聘信息 · 投递处理」跟进",
+                    context.user.username
+                ),
+                link: Some("/admin/jobs".to_string()),
+            },
+            "application.submitted",
+            json!({ "application_id": id, "job_id": body.job_id }),
+        )
+        .await;
 
     Ok(Json(ApiResponse::created(
         id,
@@ -240,17 +246,20 @@ pub async fn update_application_status(
         "rejected" => "很遗憾，本次投递未能通过",
         _ => "投递状态已更新",
     };
-    state.notification.notify(
-        NotificationDraft {
-            user_id: Some(student_id),
-            kind: "job".to_string(),
-            title: format!("「{job_title}」投递进展"),
-            content: status_label.to_string(),
-            link: Some("/applications".to_string()),
-        },
-        "application.updated",
-        json!({ "application_id": id, "status": body.status.trim() }),
-    );
+    state
+        .notification
+        .notify(
+            NotificationDraft {
+                user_id: Some(student_id),
+                kind: "job".to_string(),
+                title: format!("「{job_title}」投递进展"),
+                content: status_label.to_string(),
+                link: Some("/applications".to_string()),
+            },
+            "application.updated",
+            json!({ "application_id": id, "status": body.status.trim() }),
+        )
+        .await;
 
     Ok(Json(ApiResponse::ok(
         (),
