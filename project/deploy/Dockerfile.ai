@@ -2,7 +2,7 @@
 #
 # 构建：docker build -f project/deploy/Dockerfile.ai -t campuslife-ai:0.1.0 project/ai-service
 
-FROM python:3.11-slim
+FROM python:3.15-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \

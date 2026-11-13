@@ -5,7 +5,7 @@
 
 # ---------- build ----------
 # Node 版本须满足 package.json engines: ^22.18.0 || >=24.12.0
-FROM node:24-bookworm-slim AS build
+FROM node:25-bookworm-slim AS build
 
 WORKDIR /app
 
@@ -46,7 +46,7 @@ RUN --network=none npm run build
 
 # ---------- serve ----------
 # unprivileged（非 root）Nginx 变体，默认监听 8080
-FROM nginxinc/nginx-unprivileged:1.27-alpine AS serve
+FROM nginxinc/nginx-unprivileged:1.31-alpine AS serve
 
 COPY --from=build /app/dist /usr/share/nginx/html
 # 静态服务配置随构建上下文提供（COPY 源路径相对构建上下文）
