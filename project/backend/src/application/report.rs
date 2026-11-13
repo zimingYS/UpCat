@@ -15,7 +15,9 @@ use serde_json::json;
 use uuid::Uuid;
 
 use crate::domain::ports::RepoError;
-use crate::domain::report::{ReportDraft, ReportFilter, ReportRecord, ReportRepo, ReportStats};
+use crate::domain::report::{
+    CohortStats, ReportDraft, ReportFilter, ReportRecord, ReportRepo, ReportStats, ScopeOptions,
+};
 use crate::domain::resume::ResumeRepo;
 use crate::domain::stats::{AdminOverview, StatsRepo};
 use crate::domain::user::CurrentUser;
@@ -40,48 +42,86 @@ impl ReportService {
         }
     }
 
+    /// 报告可见范围：admin 全量；teacher 只看自己生成的报告；学生禁止。
+    fn scope_filter(&self, actor: &CurrentUser, mut filter: ReportFilter) -> Result<ReportFilter, AppError> {
+        require_actor(actor)?;
+        if !actor.is_admin() {
+            filter.generated_by = Some(actor.user_id);
+        }
+        Ok(filter)
+    }
+
     pub async fn list(
         &self,
         actor: &CurrentUser,
         filter: ReportFilter,
     ) -> Result<(Vec<ReportRecord>, i64), AppError> {
-        require_admin(actor)?;
+        let filter = self.scope_filter(actor, filter)?;
         let items = self.reports.list(&filter).await.map_err(map_repo_error)?;
         let total = self.reports.count(&filter).await.map_err(map_repo_error)?;
         Ok((items, total))
     }
 
     pub async fn get(&self, actor: &CurrentUser, id: Uuid) -> Result<ReportRecord, AppError> {
-        require_admin(actor)?;
-        self.reports
+        require_actor(actor)?;
+        let record = self
+            .reports
             .find(id)
             .await
             .map_err(map_repo_error)?
-            .ok_or_else(|| AppError::not_found("报告不存在"))
+            .ok_or_else(|| AppError::not_found("报告不存在"))?;
+        ensure_readable(actor, &record)?;
+        Ok(record)
     }
 
     pub async fn stats(&self, actor: &CurrentUser) -> Result<ReportStats, AppError> {
-        require_admin(actor)?;
-        self.reports.stats().await.map_err(map_repo_error)
+        require_actor(actor)?;
+        let generated_by = (!actor.is_admin()).then_some(actor.user_id);
+        self.reports
+            .stats(generated_by)
+            .await
+            .map_err(map_repo_error)
+    }
+
+    /// 生成报告时可选的统计范围（年级 / 班级 / 专业 + 各口径学生数）。
+    ///
+    /// 教师只看自己名下学生的口径，管理端看全量并额外返回教师列表，
+    /// 让「统计范围」从手填改为下拉选择，避免口径拼错、生成空报告。
+    pub async fn scope_options(&self, actor: &CurrentUser) -> Result<ScopeOptions, AppError> {
+        require_actor(actor)?;
+        let advisor = (!actor.is_admin()).then_some(actor.user_id);
+        self.reports
+            .scope_options(advisor)
+            .await
+            .map_err(map_repo_error)
     }
 
     pub async fn delete(&self, actor: &CurrentUser, id: Uuid) -> Result<(), AppError> {
-        require_admin(actor)?;
+        require_actor(actor)?;
+        let record = self
+            .reports
+            .find(id)
+            .await
+            .map_err(map_repo_error)?
+            .ok_or_else(|| AppError::not_found("报告不存在"))?;
+        ensure_readable(actor, &record)?;
         self.reports.delete(id).await.map_err(map_repo_error)
     }
 
     /// 生成报告：先落 `running` 记录，再取数、生成、回写 `done`。
     ///
     /// 取数失败时把记录标成 `failed` 并返回错误，避免库里留下永久 `running` 的僵尸报告。
+    /// 教师生成时口径自动收窄到本人指导的学生；admin 全量。
     pub async fn generate(
         &self,
         actor: &CurrentUser,
         draft: ReportDraft,
     ) -> Result<ReportRecord, AppError> {
-        require_admin(actor)?;
+        require_actor(actor)?;
         let draft = draft
             .normalize()
             .map_err(|msg| AppError::validation(msg.to_string()))?;
+        let advisor = (!actor.is_admin()).then_some(actor.user_id);
 
         let id = self
             .reports
@@ -89,7 +129,7 @@ impl ReportService {
             .await
             .map_err(map_repo_error)?;
 
-        let metrics = match self.collect_metrics().await {
+        let metrics = match self.collect_metrics(advisor, &draft).await {
             Ok(metrics) => metrics,
             Err(err) => {
                 let _ = self.reports.fail(id, "聚合取数失败").await;
@@ -114,10 +154,19 @@ impl ReportService {
             .ok_or_else(|| AppError::not_found("报告不存在"))
     }
 
-    /// 取数：大盘聚合 + 简历统计。只取聚合值，不取任何个人信息。
-    async fn collect_metrics(&self) -> Result<serde_json::Value, AppError> {
+    /// 取数：大盘聚合 + 简历统计 + 口径内学生群像。只取聚合值，不取任何个人信息。
+    async fn collect_metrics(
+        &self,
+        advisor: Option<Uuid>,
+        draft: &ReportDraft,
+    ) -> Result<serde_json::Value, AppError> {
         let overview = self.stats.overview().await.map_err(map_repo_error)?;
         let resumes = self.resumes.stats().await.map_err(map_repo_error)?;
+        let cohort = self
+            .reports
+            .cohort(&draft.scope, draft.scope_value.as_deref(), advisor)
+            .await
+            .map_err(map_repo_error)?;
         Ok(json!({
             "overview": overview,
             "resumes": {
@@ -126,22 +175,37 @@ impl ReportService {
                 "approved": resumes.approved,
                 "needs_revision": resumes.needs_revision,
                 "draft": resumes.draft,
-            }
+            },
+            "cohort": cohort,
         }))
     }
 }
 
-fn require_admin(actor: &CurrentUser) -> Result<(), AppError> {
-    if actor.is_admin() {
+fn require_actor(actor: &CurrentUser) -> Result<(), AppError> {
+    if actor.is_admin() || actor.is_teacher() {
         Ok(())
     } else {
-        tracing::warn!(user_id = %actor.user_id, "report admin operation denied");
-        Err(AppError::forbidden("仅管理员可生成与查看分析报告"))
+        tracing::warn!(user_id = %actor.user_id, "report operation denied");
+        Err(AppError::forbidden("仅教师与管理员可生成与查看分析报告"))
     }
+}
+
+/// 读取 / 删除权限：admin 全量；teacher 只能读自己生成的报告。
+fn ensure_readable(actor: &CurrentUser, record: &ReportRecord) -> Result<(), AppError> {
+    if actor.is_admin() {
+        return Ok(());
+    }
+    if record.generated_by == Some(actor.user_id) {
+        return Ok(());
+    }
+    tracing::warn!(user_id = %actor.user_id, report_id = %record.id, "report read denied");
+    Err(AppError::forbidden("只能查看自己生成的报告"))
 }
 
 // ---- 模板生成 ----
 
+/// 按设计稿的四章结构渲染 Markdown：样本与统计口径 / 当前进展 / 观察与解释 / 分组行动。
+/// 全部数字来自 metrics 快照（业务表实时聚合），规则引擎只负责组织语言。
 fn render(draft: &ReportDraft, metrics: &serde_json::Value) -> (String, String) {
     let overview: AdminOverview = serde_json::from_value(
         metrics
@@ -150,10 +214,15 @@ fn render(draft: &ReportDraft, metrics: &serde_json::Value) -> (String, String) 
             .unwrap_or(serde_json::Value::Null),
     )
     .unwrap_or_default();
-    let resume_total = get_i64(metrics, &["resumes", "total"]);
     let resume_pending = get_i64(metrics, &["resumes", "pending"]);
     let resume_approved = get_i64(metrics, &["resumes", "approved"]);
-    let resume_revision = get_i64(metrics, &["resumes", "needs_revision"]);
+    let cohort: CohortStats = serde_json::from_value(
+        metrics
+            .get("cohort")
+            .cloned()
+            .unwrap_or(serde_json::Value::Null),
+    )
+    .unwrap_or_default();
 
     let scope_text = match draft.scope.as_str() {
         "platform" => "全平台".to_string(),
@@ -164,154 +233,118 @@ fn render(draft: &ReportDraft, metrics: &serde_json::Value) -> (String, String) 
     };
 
     let mut body = String::new();
-    body.push_str(&format!("# {}\n\n", draft.title));
+    // 标题由页面详情头承载，正文不再重复输出 H1
     body.push_str(&format!(
-        "> 统计范围：{scope_text} ｜ 生成时间：{} ｜ 引擎：聚合模板（rule，未接入大模型）\n\n",
+        "> 统计范围：{scope_text} ｜ 生成时间：{} ｜ 引擎：聚合模板（rule）\n\n",
         Utc::now().format("%Y-%m-%d %H:%M")
     ));
     body.push_str("> 本报告所有数字均来自业务表实时聚合，不含任何学生个人信息。\n\n");
 
-    match draft.kind.as_str() {
-        "ability" => {
-            body.push_str("## 一、简历审核概况\n\n");
-            body.push_str("| 指标 | 数值 |\n| --- | --- |\n");
-            body.push_str(&format!("| 简历总量 | {resume_total} |\n"));
-            body.push_str(&format!("| 待审核 | {resume_pending} |\n"));
-            body.push_str(&format!("| 已通过 | {resume_approved} |\n"));
-            body.push_str(&format!("| 需修改 | {resume_revision} |\n"));
-            body.push_str(&format!(
-                "| 审核通过率 | {} |\n\n",
-                ratio(resume_approved, resume_approved + resume_revision)
-            ));
-
-            body.push_str("## 二、问题诊断\n\n");
-            if resume_total == 0 {
-                body.push_str("- 暂无简历数据，需先开放学生端简历填写入口并完成首次提交。\n");
-            } else {
-                if resume_pending > 0 {
-                    body.push_str(&format!(
-                        "- 待审积压 {resume_pending} 份，审核队列是当前瓶颈；建议设定 3 个工作日内出结论的时限。\n"
-                    ));
-                }
-                if resume_revision > 0 {
-                    body.push_str(&format!(
-                        "- {resume_revision} 份简历因材料不足被退回，需在指导中明确量化成果与项目角色的写法。\n"
-                    ));
-                }
-                if resume_approved > 0 {
-                    body.push_str(&format!(
-                        "- 已通过 {resume_approved} 份，可直接进入投递推荐池。\n"
-                    ));
-                }
-            }
-
-            body.push_str("\n## 三、改进建议\n\n");
-            body.push_str("1. 把「项目经历是否可量化」作为审核的第一道检查项，减少反复退回。\n");
-            body.push_str("2. 对退回简历附带具体修改示例，而不是只写「内容不够」。\n");
-            body.push_str("3. 审核结论沉淀为模板化意见，后续可按专业统计高频问题。\n");
-        }
-        "market" => {
-            body.push_str("## 一、职位供给结构\n\n");
-            body.push_str("| 指标 | 数值 |\n| --- | --- |\n");
-            body.push_str(&format!("| 职位总量 | {} |\n", overview.jobs.total));
-            body.push_str(&format!("| 在招职位 | {} |\n", overview.jobs.published));
-            body.push_str(&format!(
-                "| 草稿 / 已下架 | {} / {} |\n\n",
-                overview.jobs.draft, overview.jobs.closed
-            ));
-
-            body.push_str("## 二、类目分布\n\n");
-            if overview.job_categories.is_empty() {
-                body.push_str("- 暂无已分类职位，建议先完成职位类目标注。\n");
-            } else {
-                body.push_str("| 类目 | 在招职位数 |\n| --- | --- |\n");
-                for category in &overview.job_categories {
-                    body.push_str(&format!("| {} | {} |\n", category.name, category.count));
-                }
-                body.push('\n');
-            }
-
-            body.push_str("## 三、研判\n\n");
-            if overview.jobs.published == 0 {
-                body.push_str("- 当前无在招职位，市场需求侧无有效供给，任何匹配分析都缺乏样本。\n");
-            } else {
-                body.push_str(&format!(
-                    "- 在招职位 {} 个，覆盖 {} 个类目；类目越集中，课程与实训资源的投放越应该向头部类目倾斜。\n",
-                    overview.jobs.published,
-                    overview.job_categories.len()
-                ));
-            }
-            body.push_str("- 建议每月刷新一次类目分布，与上一周期对比观察结构性变化。\n");
-        }
-        _ => {
-            body.push_str("## 一、总体规模\n\n");
-            body.push_str("| 指标 | 数值 |\n| --- | --- |\n");
-            body.push_str(&format!(
-                "| 注册账号 | {}（学生 {} / 教师 {} / 管理员 {}）|\n",
-                overview.users.total,
-                overview.users.students,
-                overview.users.teachers,
-                overview.users.admins
-            ));
-            body.push_str(&format!(
-                "| 在招职位 | {}（已发布 {} / 草稿 {} / 已下架 {}）|\n",
-                overview.jobs.total,
-                overview.jobs.published,
-                overview.jobs.draft,
-                overview.jobs.closed
-            ));
-            body.push_str(&format!("| 简历总量 | {resume_total} |\n"));
-            body.push_str(&format!(
-                "| 投递总量 | {} |\n\n",
-                overview.applications.total
-            ));
-
-            body.push_str("## 二、转化链路\n\n");
-            body.push_str("| 环节 | 数量 | 相对上一环节 |\n| --- | --- | --- |\n");
-            body.push_str(&format!("| 投递 | {} | — |\n", overview.applications.total));
-            body.push_str(&format!(
-                "| 筛选中 | {} | {} |\n",
-                overview.applications.screening,
-                ratio(overview.applications.screening, overview.applications.total)
-            ));
-            body.push_str(&format!(
-                "| 面试 | {} | {} |\n",
-                overview.applications.interview,
-                ratio(
-                    overview.applications.interview,
-                    overview.applications.screening
-                )
-            ));
-            body.push_str(&format!(
-                "| Offer | {} | {} |\n\n",
-                overview.applications.offer,
-                ratio(overview.applications.offer, overview.applications.interview)
-            ));
-
-            body.push_str("## 三、结论与建议\n\n");
-            if overview.applications.total == 0 {
-                body.push_str("- 投递链路尚无数据：职位已有供给，但学生无法完成投递，当前瓶颈在投递入口而不在岗位数量。\n");
-                body.push_str(
-                    "- 建议优先打通「简历 → 投递 → 状态流转」闭环，再评估就业质量指标。\n",
-                );
-            } else {
-                body.push_str(&format!(
-                    "- 投递转化：{} 次投递产生 {} 个 Offer。\n",
-                    overview.applications.total, overview.applications.offer
-                ));
-            }
-            body.push_str(&format!(
-                "- 简历审核通过率 {}（{resume_approved}/{}），待审 {resume_pending} 份。\n",
-                ratio(resume_approved, resume_approved + resume_revision),
-                resume_approved + resume_revision
-            ));
-            body.push_str("- 建议将「职位类目」与「学生目标方向」做交叉统计，识别供给错配。\n");
-        }
+    // ---- 样本与统计口径 ----
+    body.push_str("## 样本与统计口径\n\n");
+    body.push_str(&format!(
+        "统计范围：{scope_text}，共 {} 人。去向包括已登记与待确认记录，不能直接解释为最终毕业去向。\n\n",
+        cohort.students
+    ));
+    if cohort.students == 0 {
+        body.push_str("口径内暂无学生样本，以下分析仅反映平台整体运行状态，请先确认统计范围填写是否准确。\n\n");
     }
 
+    // ---- 当前进展 ----
+    body.push_str("## 当前进展\n\n");
+    body.push_str("| 指标 | 数量 | 解释 |\n| --- | --- | --- |\n");
+    body.push_str(&format!(
+        "| 投递 | {} | 每份有效投递计一条，不代表不同学生数 |\n",
+        cohort.applications
+    ));
+    body.push_str(&format!(
+        "| Offer | {} | 包含待发放、已发放、接受与拒绝 |\n",
+        cohort.offers
+    ));
+    body.push_str(&format!(
+        "| 就业登记 | {} | 包含毕业前签约，需核实材料 |\n",
+        cohort.employment
+    ));
+    body.push_str(&format!(
+        "| 升学登记 | {} | 拟录取和调剂结果，按关联院校核对 |\n",
+        cohort.further_study
+    ));
+    body.push_str(&format!(
+        "| 已登记去向 | {} | 已确认的就业与升学登记合计 |\n",
+        cohort.destinations
+    ));
+    body.push_str(&format!(
+        "| 简历通过 | {} | 审核通过的简历份数，待审 {} 份 |\n\n",
+        resume_approved, resume_pending
+    ));
+
+    // ---- 观察与解释 ----
+    body.push_str("## 观察与解释\n\n");
+    if cohort.students > 0 {
+        let registered_ratio = ratio(cohort.destinations, cohort.students);
+        body.push_str(&format!(
+            "- 去向登记覆盖 {registered_ratio}（{}/{}），未登记学生是后续跟进的重点对象。\n",
+            cohort.destinations, cohort.students
+        ));
+        if cohort.applications > 0 {
+            body.push_str(&format!(
+                "- 投递密度人均 {:.1} 次（{}/{}），投递集中在少数岗位时，应提醒学生把技能清单转换为可展示的项目证据。\n",
+                cohort.applications as f64 / cohort.students as f64,
+                cohort.applications, cohort.students
+            ));
+        } else {
+            body.push_str("- 口径内尚无投递记录，应优先推送匹配职位并开放投递入口。\n");
+        }
+        if cohort.offers > 0 {
+            body.push_str(&format!(
+                "- 已有 {} 个 Offer 产生，可将获 Offer 学生的简历与面试路径整理为案例供同侪参考。\n",
+                cohort.offers
+            ));
+        }
+        if resume_pending > 0 {
+            body.push_str(&format!(
+                "- 简历侧待审 {resume_pending} 份，审核结论以站内通知实时触达学生，压积会拖慢投递节奏。\n"
+            ));
+        }
+        match draft.kind.as_str() {
+            "ability" => body.push_str("- 能力维度建议结合技能标签与测评结果交叉解读，避免单一看简历结论。\n"),
+            "market" => body.push_str(&format!(
+                "- 市场侧在招职位 {} 个，覆盖 {} 个类目，供给结构决定学生投递的上限空间。\n",
+                overview.jobs.published,
+                overview.job_categories.len()
+            )),
+            _ => body.push_str("- 技术与数据岗位的投递较集中，对低年级学生应优先关注课程基础、实践体验与方向探索，避免用尚未毕业的样本直接比较最终去向。\n"),
+        }
+    } else {
+        body.push_str("- 当前无口径内学生样本，建议先补全学生学籍档案（年级 / 班级 / 专业），再重新生成报告。\n");
+    }
+    body.push('\n');
+
+    // ---- 分组行动 ----
+    body.push_str("## 分组行动\n\n");
+    body.push_str("1. **未登记去向的学生**：逐一核对去向状态，两周内完成首次谈话与登记补录。\n");
+    if cohort.applications > 0 {
+        body.push_str(&format!(
+            "2. **活跃投递学生（共 {} 次投递）**：检查简历质量与目标岗位的匹配缺口，定向补投。\n",
+            cohort.applications
+        ));
+    } else {
+        body.push_str("2. **零投递学生**：推送匹配职位清单，先完成一次完整投递动线体验。\n");
+    }
+    if resume_pending > 0 {
+        body.push_str(&format!(
+            "3. **简历待审（{resume_pending} 份）**：设定三个工作日内出审核结论的时限，退回必须附具体修改意见。\n"
+        ));
+    } else {
+        body.push_str("3. **简历池维护**：组织一次集中互评，把已通过简历沉淀为可复用模板。\n");
+    }
+    body.push_str(&format!(
+        "4. **数据口径维护**：本月内复核 {scope_text} 的学籍信息与去向登记材料，保证下一期报告口径一致。\n"
+    ));
+
     let summary = format!(
-        "{}：账号 {} 个、在招职位 {} 个、简历 {} 份，数据取自业务表实时聚合。",
-        scope_text, overview.users.total, overview.jobs.published, resume_total
+        "{scope_text}：覆盖学生 {} 人，已登记去向 {}，投递 {} 次、Offer {} 个，数据取自业务表实时聚合。",
+        cohort.students, cohort.destinations, cohort.applications, cohort.offers
     );
     (summary, body)
 }
@@ -367,6 +400,13 @@ mod tests {
         assert_eq!(ratio(1, 4), "25.0%");
     }
 
+    fn cohort_json() -> serde_json::Value {
+        serde_json::json!({
+            "students": 9, "destinations": 3, "employment": 2,
+            "further_study": 1, "applications": 46, "offers": 6
+        })
+    }
+
     #[test]
     fn employment_report_contains_real_numbers() {
         let metrics = json!({
@@ -377,29 +417,33 @@ mod tests {
                 "applications": {"total": 0, "submitted": 0, "screening": 0, "interview": 0, "offer": 0},
                 "trend": [], "job_categories": [], "recent_documents": []
             },
-            "resumes": {"total": 4, "pending": 2, "approved": 1, "needs_revision": 1, "draft": 0}
+            "resumes": {"total": 4, "pending": 2, "approved": 1, "needs_revision": 1, "draft": 0},
+            "cohort": cohort_json()
         });
         let (summary, content) = render(&draft("employment"), &metrics);
-        assert!(content.contains("| 在招职位 | 8"));
-        assert!(content.contains("投递链路尚无数据"));
-        assert!(summary.contains("简历 4 份"));
+        assert!(content.contains("| 投递 | 46 |"));
+        assert!(content.contains("## 样本与统计口径"));
+        assert!(content.contains("## 分组行动"));
+        assert!(summary.contains("覆盖学生 9 人"));
+        assert!(summary.contains("Offer 6 个"));
     }
 
     #[test]
     fn ability_report_flags_pending_backlog() {
         let metrics = json!({
             "overview": {"job_categories": []},
-            "resumes": {"total": 4, "pending": 2, "approved": 1, "needs_revision": 1, "draft": 0}
+            "resumes": {"total": 4, "pending": 2, "approved": 1, "needs_revision": 1, "draft": 0},
+            "cohort": cohort_json()
         });
         let (_, content) = render(&draft("ability"), &metrics);
-        assert!(content.contains("待审积压 2 份"));
-        assert!(content.contains("50.0%"));
+        assert!(content.contains("简历侧待审 2 份"));
+        assert!(content.contains("33.3%"));
     }
 
     #[test]
     fn missing_metrics_do_not_panic() {
-        let metrics = json!({});
-        let (_, content) = render(&draft("market"), &metrics);
-        assert!(content.contains("当前无在招职位"));
+        let (_, content) = render(&draft("market"), &json!({}));
+        assert!(content.contains("暂无学生样本"));
+        assert!(content.contains("当前无口径内学生样本"));
     }
 }

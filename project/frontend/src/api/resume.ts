@@ -21,6 +21,12 @@ export interface Resume {
   student_no: string | null;
   major: string | null;
   grade: string | null;
+  /** 学生档案补充：班级 / GPA / 目标方向 / 技能标签 / 霍兰德代码 */
+  class_name: string | null;
+  gpa: number | null;
+  goal_direction: string | null;
+  skill_tags: string[];
+  holland_code: string | null;
   title: string;
   status: ResumeStatus;
   is_primary: boolean;

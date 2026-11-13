@@ -12,8 +12,11 @@ export interface ConsultationSession {
   id: string;
   student_id: string;
   student_name: string;
+  /** 学生 / 教师头像（null = 未设置，前端回落首字母） */
+  student_avatar: string | null;
   teacher_id: string;
   teacher_name: string;
+  teacher_avatar: string | null;
   subject: string;
   status: "open" | "closed";
   last_message_at: string;
@@ -35,6 +38,8 @@ export interface ConsultationMessage {
   consultation_id: string;
   sender_id: string;
   sender_name: string;
+  /** 发送者头像（null = 未设置） */
+  sender_avatar: string | null;
   body: string;
   created_at: string;
 }
@@ -51,6 +56,9 @@ export interface TeacherOption {
   id: string;
   name: string;
   college: string | null;
+  avatar_url: string | null;
+  /** 是否是我的指导老师（发起咨询时置顶分组） */
+  is_advisor: boolean;
 }
 
 /** 我的会话列表（学生看老师，教师看学生） */

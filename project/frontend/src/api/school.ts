@@ -13,6 +13,8 @@ import type { TagChip } from "@/api/tag.ts";
 export interface InstitutionSummary {
   id: string;
   name: string;
+  /** 校徽相对路径（/school-logos/*），null = 未设置 */
+  logo_url: string | null;
   province: string | null;
   city: string | null;
   level: string;
@@ -25,6 +27,10 @@ export interface InstitutionSummary {
   min_rank_year: number | null;
   /** 院校标签（考研 / 保研 / 留学…） */
   tags: TagChip[];
+  /** 招生专业数（管理端列表列） */
+  major_count: number;
+  /** 分数线组数（不同年份×升学类型组合） */
+  line_groups: number;
 }
 
 /** 院校分页列表 */
@@ -40,16 +46,24 @@ export interface MajorSummary {
   id: string;
   name: string;
   category: string | null;
+  /** 学位类型（学硕 / 专硕…） */
+  degree_type: string | null;
   intro: string | null;
   keywords: string[];
   latest_min_rank: number | null;
   latest_year: number | null;
+  /** 分数线条数 */
+  admission_count: number;
+  /** 更新日期（YYYY-MM-DD） */
+  updated_at: string | null;
 }
 
 /** 院校详情（含专业） */
 export interface InstitutionDetail {
   id: string;
   name: string;
+  /** 校徽相对路径 */
+  logo_url: string | null;
   province: string | null;
   city: string | null;
   level: string;
@@ -73,6 +87,32 @@ export interface AdmissionRecord {
   max_rank: number | null;
   plan_count: number | null;
   applied_count: number | null;
+  /** 录取人数（报录比 = 报名 / 录取 前端实时计算） */
+  admitted_count: number | null;
+  /** 备注（海外记 GPA / 语言要求） */
+  note: string | null;
+}
+
+/** 管理端页头统计（层次页签计数 + 地区下拉数据源） */
+export interface InstitutionAdminStats {
+  total: number;
+  l985: number;
+  l211: number;
+  double_first_class: number;
+  double_non: number;
+  overseas: number;
+  provinces: string[];
+}
+
+/** 分数线整组替换单行 */
+export interface AdmissionLinePayload {
+  year: number;
+  /** kaoyan / baoyan / liuxue */
+  exam_type: string;
+  min_score?: number | null;
+  applied_count?: number | null;
+  admitted_count?: number | null;
+  note?: string | null;
 }
 
 export interface InstitutionListParams {
@@ -90,6 +130,7 @@ export interface InstitutionListParams {
 /** 院校写入参数（管理员新增/编辑共用） */
 export interface InstitutionPayload {
   name: string;
+  logo_url?: string | null;
   province?: string | null;
   city?: string | null;
   level?: string;
@@ -137,6 +178,7 @@ export const institutionApi = {
     institution_id: string;
     name: string;
     category?: string;
+    degree_type?: string;
     keywords?: string[];
     intro?: string;
   }) =>
@@ -146,7 +188,27 @@ export const institutionApi = {
       data
     }),
 
+  /** 更新专业（不改所属院校） */
+  updateMajor: (
+    id: string,
+    data: {
+      name: string;
+      category?: string | null;
+      degree_type?: string | null;
+      keywords?: string[];
+      intro?: string | null;
+    }
+  ) => request<null>({ url: `/admin/majors/${id}`, method: "put", data }),
+
   /** 删除专业 */
   removeMajor: (id: string) =>
-    request<null>({ url: `/admin/majors/${id}`, method: "delete" })
+    request<null>({ url: `/admin/majors/${id}`, method: "delete" }),
+
+  /** 整组替换某专业历年分数线 */
+  replaceAdmissions: (majorId: string, lines: AdmissionLinePayload[]) =>
+    request<null>({ url: `/admin/majors/${majorId}/admissions`, method: "put", data: lines }),
+
+  /** 管理端页头统计 */
+  adminStats: () =>
+    request<InstitutionAdminStats>({ url: "/admin/institutions/stats", method: "get" })
 };

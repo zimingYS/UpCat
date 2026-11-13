@@ -49,6 +49,23 @@
       <section class="tr-detail tr-empty-pane" v-else>
         <p>选择左侧简历查看详情</p>
       </section>
+
+      <!-- 右：学生档案卡片（与管理端同一组件） -->
+      <StudentProfileCard
+        :name="current?.student_name"
+        :avatar-url="current?.student_avatar_url"
+        :student-no="current?.student_no"
+        :grade="current?.grade"
+        :class-name="current?.class_name"
+        :major="current?.major"
+        :gpa="current?.gpa"
+        :goal-direction="current?.goal_direction"
+        :skill-tags="current?.skill_tags"
+        :holland-code="current?.holland_code"
+        :version="current?.version"
+        :sections="sectionsOf(current)"
+        :review-round="current?.review_round"
+      />
     </div>
   </div>
 </template>
@@ -59,6 +76,7 @@ import { useI18n } from "vue-i18n";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { resumeApi, type Resume } from "@/api/resume.ts";
 import ResumePaper from "@/components/resume/ResumePaper.vue";
+import StudentProfileCard from "@/components/resume/StudentProfileCard.vue";
 import AdminHero from "@/components/admin/AdminHero.vue";
 import AdminStat from "@/components/admin/AdminStat.vue";
 import UserAvatar from "@/components/user/UserAvatar.vue";
@@ -85,6 +103,12 @@ const statusType = (s: string): "success" | "warning" | "danger" => {
   return "warning";
 };
 const fmtTime = (iso: string) => (iso ? iso.slice(5, 16).replace("T", " ") : "");
+
+/** content.sections 结构由后端生成，取不到时回退空数组 */
+const sectionsOf = (r: Resume | null): { title: string; items: string[] }[] => {
+  const raw = (r?.content as { sections?: { title: string; items: string[] }[] } | undefined)?.sections;
+  return Array.isArray(raw) ? raw : [];
+};
 
 const selectResume = async (id: string) => {
   selectedId.value = id;
@@ -135,7 +159,7 @@ onMounted(async () => {
 </script>
 
 <style lang="scss" scoped>
-.tr-layout { flex: 1; min-height: 0; display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 12px; }
+.tr-layout { flex: 1; min-height: 0; display: grid; grid-template-columns: 300px minmax(0, 1fr) 300px; gap: 12px; align-items: stretch; }
 .tr-list {
   display: flex; flex-direction: column; gap: 4px; padding: 10px; min-height: 0; overflow-y: auto;
   background: color-mix(in srgb, var(--el-bg-color) 76%, transparent);
@@ -160,5 +184,6 @@ onMounted(async () => {
 .tr-empty-pane { display: flex; align-items: center; justify-content: center; p { color: var(--el-text-color-secondary); } }
 .tr-review { padding: 12px 14px; border-radius: 14px; background: color-mix(in srgb, var(--el-color-warning) 8%, transparent); h3 { margin: 0 0 6px; font-size: 13px; font-weight: 600; color: var(--el-color-warning); } p { margin: 0; font-size: 13px; line-height: 1.6; } }
 .tr-actions { display: flex; gap: 10px; padding-top: 12px; }
+@media (max-width: 1280px) { .tr-layout { grid-template-columns: 280px minmax(0, 1fr) 280px; } }
 @media (max-width: 1100px) { .tr-layout { grid-template-columns: 1fr; } }
 </style>

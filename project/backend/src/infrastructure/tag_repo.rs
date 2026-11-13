@@ -33,6 +33,15 @@ fn map_db_error(err: sqlx::Error) -> RepoError {
 
 #[async_trait::async_trait]
 impl TagRepo for SqlxTagRepo {
+    /// 标签列表（含引用计数）。
+    ///
+    /// 引用统计口径：
+    /// - `institution_tag`：institution_tags 关联表
+    /// - `job_category`：job_tags 关联表
+    /// - `article_category`：article_tags 关联表
+    /// - `level`：institutions.level 存的是对应标签 slug
+    /// - `grade` / `class` / `major`：student_profiles 文本列按标签 name 匹配
+    /// - `skill`：student_profiles.skill_tags（slug 数组）包含标签 slug
     async fn list_tags(&self, include_disabled: bool, kind: Option<&str>) -> RepoResult<Vec<Tag>> {
         let pool = pool_or_unavailable(&self.pool)?;
         let rows = sqlx::query_as::<
@@ -57,6 +66,28 @@ impl TagRepo for SqlxTagRepo {
                      SELECT tag_id FROM institution_tags \
                      UNION ALL \
                      SELECT tag_id FROM job_tags \
+                     UNION ALL \
+                     SELECT tag_id FROM article_tags \
+                     UNION ALL \
+                     SELECT tg.id FROM tags tg \
+                     JOIN institutions i ON i.level = tg.slug \
+                     WHERE tg.kind = 'level' \
+                     UNION ALL \
+                     SELECT tg.id FROM tags tg \
+                     JOIN student_profiles sp ON btrim(sp.grade) = tg.name \
+                     WHERE tg.kind = 'grade' AND btrim(sp.grade) <> '' \
+                     UNION ALL \
+                     SELECT tg.id FROM tags tg \
+                     JOIN student_profiles sp ON btrim(sp.class_name) = tg.name \
+                     WHERE tg.kind = 'class' AND btrim(sp.class_name) <> '' \
+                     UNION ALL \
+                     SELECT tg.id FROM tags tg \
+                     JOIN student_profiles sp ON btrim(sp.major) = tg.name \
+                     WHERE tg.kind = 'major' AND btrim(sp.major) <> '' \
+                     UNION ALL \
+                     SELECT tg.id FROM tags tg \
+                     JOIN student_profiles sp ON tg.slug = ANY (sp.skill_tags) \
+                     WHERE tg.kind = 'skill' \
                  ) refs GROUP BY tag_id \
              ) cnt ON cnt.tag_id = t.id \
              WHERE ($1 = true OR t.enabled = true) \

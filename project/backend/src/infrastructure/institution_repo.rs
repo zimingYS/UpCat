@@ -6,9 +6,12 @@
 use sqlx::PgPool;
 use uuid::Uuid;
 
+use chrono::{DateTime, Utc};
+
 use crate::domain::institution::{
-    AdmissionRecord, InstitutionDetail, InstitutionFilter, InstitutionRepo, InstitutionSummary,
-    MajorSummary, SchoolHit, UpsertInstitution, UpsertMajor,
+    AdmissionRecord, InstitutionAdminStats, InstitutionDetail, InstitutionFilter,
+    InstitutionRepo, InstitutionSummary, MajorSummary, NewAdmission, SchoolHit, UpsertInstitution,
+    UpsertMajor,
 };
 use crate::domain::ports::{RepoError, RepoResult};
 use crate::domain::tag::TagChip;
@@ -94,21 +97,25 @@ impl InstitutionRepo for SqlxInstitutionRepo {
                 String,
                 Option<String>,
                 Option<String>,
+                Option<String>,
                 String,
                 Option<String>,
                 Option<String>,
                 bool,
                 Option<i32>,
                 Option<i32>,
+                i64,
+                i64,
             ),
         >(
-            "SELECT i.id, i.name, i.province, i.city, i.level, i.intro, i.website, \
+            "SELECT i.id, i.name, i.logo_url, i.province, i.city, i.level, i.intro, i.website, \
                     COALESCE(EXISTS( \
                         SELECT 1 FROM study_targets st \
                         WHERE st.institution_id = i.id AND st.kind = 'favorite' \
                           AND st.student_id = $4 \
                     ), false) AS favorited, \
-                    best.min_rank, best.year \
+                    best.min_rank, best.year, \
+                    COALESCE(mstats.major_count, 0), COALESCE(mstats.line_groups, 0) \
              FROM institutions i \
              LEFT JOIN LATERAL ( \
                  SELECT a.min_rank, a.year \
@@ -118,10 +125,17 @@ impl InstitutionRepo for SqlxInstitutionRepo {
                  ORDER BY a.year DESC, a.min_rank ASC \
                  LIMIT 1 \
              ) best ON TRUE \
+             LEFT JOIN LATERAL ( \
+                 SELECT COUNT(DISTINCT m.id)::bigint AS major_count, \
+                        COUNT(DISTINCT (a.year, a.exam_type))::bigint AS line_groups \
+                 FROM majors m \
+                 LEFT JOIN admission_records a ON a.major_id = m.id \
+                 WHERE m.institution_id = i.id \
+             ) mstats ON TRUE \
              WHERE ($1::text IS NULL OR i.name ILIKE '%' || $1 || '%' \
                     OR i.intro ILIKE '%' || $1 || '%') \
                AND ($2::text IS NULL OR i.province = $2) \
-               AND ($3::text IS NULL OR i.level = $3) \
+               AND ($3::text IS NULL OR i.level = ANY(string_to_array($3, ','))) \
                AND ($7 = false OR EXISTS ( \
                    SELECT 1 FROM study_targets st2 \
                    WHERE st2.institution_id = i.id AND st2.kind = 'favorite' \
@@ -157,7 +171,7 @@ impl InstitutionRepo for SqlxInstitutionRepo {
              WHERE ($1::text IS NULL OR i.name ILIKE '%' || $1 || '%' \
                     OR i.intro ILIKE '%' || $1 || '%') \
                AND ($2::text IS NULL OR i.province = $2) \
-               AND ($3::text IS NULL OR i.level = $3) \
+               AND ($3::text IS NULL OR i.level = ANY(string_to_array($3, ','))) \
                AND ($4 = false OR EXISTS ( \
                    SELECT 1 FROM study_targets st2 \
                    WHERE st2.institution_id = i.id AND st2.kind = 'favorite' \
@@ -190,6 +204,7 @@ impl InstitutionRepo for SqlxInstitutionRepo {
                 |(
                     id,
                     name,
+                    logo_url,
                     province,
                     city,
                     level,
@@ -198,10 +213,13 @@ impl InstitutionRepo for SqlxInstitutionRepo {
                     favorited,
                     min_rank,
                     min_rank_year,
+                    major_count,
+                    line_groups,
                 )| {
                     InstitutionSummary {
                         id,
                         name,
+                        logo_url,
                         province,
                         city,
                         level,
@@ -211,6 +229,8 @@ impl InstitutionRepo for SqlxInstitutionRepo {
                         min_rank,
                         min_rank_year,
                         tags: Vec::new(),
+                        major_count,
+                        line_groups,
                     }
                 },
             )
@@ -242,13 +262,14 @@ impl InstitutionRepo for SqlxInstitutionRepo {
                 String,
                 Option<String>,
                 Option<String>,
+                Option<String>,
                 String,
                 Option<String>,
                 Option<String>,
                 bool,
             ),
         >(
-            "SELECT i.id, i.name, i.province, i.city, i.level, i.website, i.intro, \
+            "SELECT i.id, i.name, i.logo_url, i.province, i.city, i.level, i.website, i.intro, \
                     COALESCE(EXISTS( \
                         SELECT 1 FROM study_targets st \
                         WHERE st.institution_id = i.id AND st.kind = 'favorite' \
@@ -262,7 +283,7 @@ impl InstitutionRepo for SqlxInstitutionRepo {
         .await
         .map_err(map_db_error)?;
 
-        let Some((id, name, province, city, level, website, intro, favorited)) = head else {
+        let Some((id, name, logo_url, province, city, level, website, intro, favorited)) = head else {
             return Ok(None);
         };
 
@@ -273,19 +294,27 @@ impl InstitutionRepo for SqlxInstitutionRepo {
                 String,
                 Option<String>,
                 Option<String>,
+                Option<String>,
                 Vec<String>,
                 Option<i32>,
                 Option<i32>,
+                i64,
+                Option<DateTime<Utc>>,
             ),
         >(
-            "SELECT m.id, m.name, m.category, m.intro, m.keywords, \
-                    best.min_rank, best.year \
+            "SELECT m.id, m.name, m.category, m.degree_type, m.intro, m.keywords, \
+                    best.min_rank, best.year, \
+                    COALESCE(acnt.cnt, 0), m.updated_at \
              FROM majors m \
              LEFT JOIN LATERAL ( \
                  SELECT a.min_rank, a.year FROM admission_records a \
                  WHERE a.major_id = m.id AND a.min_rank IS NOT NULL \
                  ORDER BY a.year DESC, a.min_rank ASC LIMIT 1 \
              ) best ON TRUE \
+             LEFT JOIN LATERAL ( \
+                 SELECT COUNT(*)::bigint AS cnt FROM admission_records a \
+                 WHERE a.major_id = m.id \
+             ) acnt ON TRUE \
              WHERE m.institution_id = $1 \
              ORDER BY m.name",
         )
@@ -297,15 +326,18 @@ impl InstitutionRepo for SqlxInstitutionRepo {
         let majors = major_rows
             .into_iter()
             .map(
-                |(mid, name, category, intro, keywords, latest_min_rank, latest_year)| {
+                |(mid, name, category, degree_type, intro, keywords, latest_min_rank, latest_year, admission_count, updated_at)| {
                     MajorSummary {
                         id: mid,
                         name,
                         category,
+                        degree_type,
                         intro,
                         keywords,
                         latest_min_rank,
                         latest_year,
+                        admission_count,
+                        updated_at,
                     }
                 },
             )
@@ -318,6 +350,7 @@ impl InstitutionRepo for SqlxInstitutionRepo {
                 .unwrap_or_default(),
             id,
             name,
+            logo_url,
             province,
             city,
             level,
@@ -343,10 +376,12 @@ impl InstitutionRepo for SqlxInstitutionRepo {
                 Option<i32>,
                 Option<i32>,
                 Option<i32>,
+                Option<i32>,
+                Option<String>,
             ),
         >(
             "SELECT id, major_id, year, exam_type, min_score, max_score, min_rank, max_rank, \
-                    plan_count, applied_count \
+                    plan_count, applied_count, admitted_count, note \
              FROM admission_records WHERE major_id = $1 \
              ORDER BY year DESC, exam_type",
         )
@@ -368,6 +403,8 @@ impl InstitutionRepo for SqlxInstitutionRepo {
                     max_rank,
                     plan_count,
                     applied_count,
+                    admitted_count,
+                    note,
                 )| {
                     AdmissionRecord {
                         id,
@@ -380,6 +417,8 @@ impl InstitutionRepo for SqlxInstitutionRepo {
                         max_rank,
                         plan_count,
                         applied_count,
+                        admitted_count,
+                        note,
                     }
                 },
             )
@@ -389,11 +428,12 @@ impl InstitutionRepo for SqlxInstitutionRepo {
     async fn create_institution(&self, cmd: &UpsertInstitution) -> RepoResult<Uuid> {
         let pool = pool_or_unavailable(&self.pool)?;
         let id: Option<Uuid> = sqlx::query_scalar(
-            "INSERT INTO institutions (name, province, city, level, website, intro) \
-             VALUES ($1, $2, $3, $4, $5, $6) \
+            "INSERT INTO institutions (name, logo_url, province, city, level, website, intro) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7) \
              ON CONFLICT (name) DO NOTHING RETURNING id",
         )
         .bind(&cmd.name)
+        .bind(cmd.logo_url.as_deref())
         .bind(cmd.province.as_deref())
         .bind(cmd.city.as_deref())
         .bind(&cmd.level)
@@ -408,12 +448,13 @@ impl InstitutionRepo for SqlxInstitutionRepo {
     async fn update_institution(&self, id: Uuid, cmd: &UpsertInstitution) -> RepoResult<()> {
         let pool = pool_or_unavailable(&self.pool)?;
         let result = sqlx::query(
-            "UPDATE institutions SET name = $2, province = $3, city = $4, level = $5, \
-                    website = $6, intro = $7, updated_at = now() \
+            "UPDATE institutions SET name = $2, logo_url = $3, province = $4, city = $5, level = $6, \
+                    website = $7, intro = $8, updated_at = now() \
              WHERE id = $1",
         )
         .bind(id)
         .bind(&cmd.name)
+        .bind(cmd.logo_url.as_deref())
         .bind(cmd.province.as_deref())
         .bind(cmd.city.as_deref())
         .bind(&cmd.level)
@@ -444,19 +485,102 @@ impl InstitutionRepo for SqlxInstitutionRepo {
     async fn create_major(&self, cmd: &UpsertMajor) -> RepoResult<Uuid> {
         let pool = pool_or_unavailable(&self.pool)?;
         let id: Option<Uuid> = sqlx::query_scalar(
-            "INSERT INTO majors (institution_id, name, category, keywords, intro) \
-             VALUES ($1, $2, $3, $4, $5) \
+            "INSERT INTO majors (institution_id, name, category, degree_type, keywords, intro) \
+             VALUES ($1, $2, $3, $4, $5, $6) \
              ON CONFLICT (institution_id, name) DO NOTHING RETURNING id",
         )
         .bind(cmd.institution_id)
         .bind(&cmd.name)
         .bind(cmd.category.as_deref())
+        .bind(cmd.degree_type.as_deref())
         .bind(&cmd.keywords)
         .bind(cmd.intro.as_deref())
         .fetch_optional(pool)
         .await
         .map_err(map_db_error)?;
         id.ok_or(RepoError::Conflict)
+    }
+
+    async fn update_major(&self, id: Uuid, cmd: &UpsertMajor) -> RepoResult<()> {
+        let pool = pool_or_unavailable(&self.pool)?;
+        let result = sqlx::query(
+            "UPDATE majors SET name = $2, category = $3, degree_type = $4, keywords = $5, \
+                    intro = $6, updated_at = now() \
+             WHERE id = $1",
+        )
+        .bind(id)
+        .bind(&cmd.name)
+        .bind(cmd.category.as_deref())
+        .bind(cmd.degree_type.as_deref())
+        .bind(&cmd.keywords)
+        .bind(cmd.intro.as_deref())
+        .execute(pool)
+        .await
+        .map_err(map_db_error)?;
+        if result.rows_affected() == 0 {
+            return Err(RepoError::NotFound);
+        }
+        Ok(())
+    }
+
+    async fn replace_admissions(&self, major_id: Uuid, rows: &[NewAdmission]) -> RepoResult<()> {
+        let pool = pool_or_unavailable(&self.pool)?;
+        let mut tx = pool.begin().await.map_err(map_db_error)?;
+        sqlx::query("DELETE FROM admission_records WHERE major_id = $1")
+            .bind(major_id)
+            .execute(&mut *tx)
+            .await
+            .map_err(map_db_error)?;
+        for r in rows {
+            sqlx::query(
+                "INSERT INTO admission_records \
+                     (major_id, year, exam_type, min_score, applied_count, admitted_count, note) \
+                 VALUES ($1, $2, $3, $4, $5, $6, $7)",
+            )
+            .bind(major_id)
+            .bind(r.year)
+            .bind(&r.exam_type)
+            .bind(r.min_score)
+            .bind(r.applied_count)
+            .bind(r.admitted_count)
+            .bind(r.note.as_deref().filter(|n| !n.trim().is_empty()))
+            .execute(&mut *tx)
+            .await
+            .map_err(map_db_error)?;
+        }
+        tx.commit().await.map_err(map_db_error)
+    }
+
+    async fn admin_stats(&self) -> RepoResult<InstitutionAdminStats> {
+        let pool = pool_or_unavailable(&self.pool)?;
+        let row = sqlx::query_as::<_, (i64, i64, i64, i64, i64, i64)>(
+            "SELECT COUNT(*)::bigint, \
+                    COUNT(*) FILTER (WHERE level = '985')::bigint, \
+                    COUNT(*) FILTER (WHERE level = '211')::bigint, \
+                    COUNT(*) FILTER (WHERE level = 'double_first_class')::bigint, \
+                    COUNT(*) FILTER (WHERE level IN ('undergraduate', 'vocational'))::bigint, \
+                    COUNT(*) FILTER (WHERE level = 'overseas')::bigint \
+             FROM institutions",
+        )
+        .fetch_one(pool)
+        .await
+        .map_err(map_db_error)?;
+        let provinces: Vec<String> = sqlx::query_scalar(
+            "SELECT DISTINCT province FROM institutions \
+             WHERE province IS NOT NULL AND province <> '' ORDER BY province",
+        )
+        .fetch_all(pool)
+        .await
+        .map_err(map_db_error)?;
+        Ok(InstitutionAdminStats {
+            total: row.0,
+            l985: row.1,
+            l211: row.2,
+            double_first_class: row.3,
+            double_non: row.4,
+            overseas: row.5,
+            provinces,
+        })
     }
 
     async fn delete_major(&self, id: Uuid) -> RepoResult<()> {
@@ -522,6 +646,7 @@ impl InstitutionRepo for SqlxInstitutionRepo {
                 String,
                 Option<String>,
                 Option<String>,
+                Option<String>,
                 String,
                 Option<String>,
                 Option<String>,
@@ -529,7 +654,7 @@ impl InstitutionRepo for SqlxInstitutionRepo {
                 Option<i32>,
             ),
         >(
-            "SELECT i.id, i.name, i.province, i.city, i.level, i.intro, i.website, \
+            "SELECT i.id, i.name, i.logo_url, i.province, i.city, i.level, i.intro, i.website, \
                     best.min_rank, best.year \
              FROM study_targets st \
              JOIN institutions i ON i.id = st.institution_id \
@@ -551,10 +676,11 @@ impl InstitutionRepo for SqlxInstitutionRepo {
         let mut items: Vec<InstitutionSummary> = rows
             .into_iter()
             .map(
-                |(id, name, province, city, level, intro, website, min_rank, min_rank_year)| {
+                |(id, name, logo_url, province, city, level, intro, website, min_rank, min_rank_year)| {
                     InstitutionSummary {
                         id,
                         name,
+                        logo_url,
                         province,
                         city,
                         level,
@@ -564,6 +690,9 @@ impl InstitutionRepo for SqlxInstitutionRepo {
                         min_rank,
                         min_rank_year,
                         tags: Vec::new(),
+                        // 收藏列表不展示专业数/组数，填 0 即可
+                        major_count: 0,
+                        line_groups: 0,
                     }
                 },
             )

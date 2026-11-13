@@ -7,10 +7,14 @@
 //!
 //! 本模块不涉及 HTTP 与 SQL，便于独立单测。
 
+use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
 use crate::domain::ports::RepoResult;
 use crate::domain::tag::TagChip;
+
+/// 录取数据合法的升学类型（对齐 `admission_records.exam_type` CHECK 约束）。
+pub const ADMISSION_EXAM_TYPES: &[&str] = &["kaoyan", "baoyan", "liuxue"];
 
 /// 院校层次（对齐 `institutions.level` CHECK 约束）。
 pub const INSTITUTION_LEVELS: &[&str] = &[
@@ -27,6 +31,8 @@ pub const INSTITUTION_LEVELS: &[&str] = &[
 pub struct InstitutionSummary {
     pub id: Uuid,
     pub name: String,
+    /// 校徽相对路径（前端静态资源 /school-logos/*），NULL = 未设置。
+    pub logo_url: Option<String>,
     pub province: Option<String>,
     pub city: Option<String>,
     pub level: String,
@@ -41,6 +47,10 @@ pub struct InstitutionSummary {
     pub min_rank_year: Option<i32>,
     /// 挂在该院校上的标签（考研 / 保研 / 留学…），由管理端维护。
     pub tags: Vec<TagChip>,
+    /// 招生专业数（列表聚合列）。
+    pub major_count: i64,
+    /// 分数线组数 = 不同（年份, 升学类型）组合数，跨全部专业聚合。
+    pub line_groups: i64,
 }
 
 /// AI 院校库检索命中（`/internal/tools/schools` 回调专用，字段面向提示词装配）。
@@ -106,12 +116,44 @@ pub struct AdmissionRecord {
     pub max_rank: Option<i32>,
     pub plan_count: Option<i32>,
     pub applied_count: Option<i32>,
+    /// 录取人数（报录比 = 报名 / 录取，由前端实时计算）。
+    pub admitted_count: Option<i32>,
+    /// 备注（海外院校记 GPA / 语言要求等）。
+    pub note: Option<String>,
+}
+
+/// 分数线整组替换的单行命令（管理端）。
+#[derive(Debug, Clone)]
+pub struct NewAdmission {
+    pub year: i32,
+    pub exam_type: String,
+    /// 复试线。
+    pub min_score: Option<i32>,
+    pub applied_count: Option<i32>,
+    pub admitted_count: Option<i32>,
+    pub note: Option<String>,
+}
+
+/// 管理端院校库页头统计：各层次院校数 + 可选省份列表。
+#[derive(Debug, Clone, Default)]
+pub struct InstitutionAdminStats {
+    pub total: i64,
+    pub l985: i64,
+    pub l211: i64,
+    pub double_first_class: i64,
+    /// 双非 = 本科 + 专科。
+    pub double_non: i64,
+    pub overseas: i64,
+    /// 去重后的省份列表（地区下拉数据源）。
+    pub provinces: Vec<String>,
 }
 
 /// 新建/更新院校命令。
 #[derive(Debug, Clone)]
 pub struct UpsertInstitution {
     pub name: String,
+    /// 校徽相对路径。
+    pub logo_url: Option<String>,
     pub province: Option<String>,
     pub city: Option<String>,
     pub level: String,
@@ -125,6 +167,8 @@ pub struct UpsertMajor {
     pub institution_id: Uuid,
     pub name: String,
     pub category: Option<String>,
+    /// 学位类型（学硕 / 专硕…）。
+    pub degree_type: Option<String>,
     pub keywords: Vec<String>,
     pub intro: Option<String>,
 }
@@ -161,8 +205,17 @@ pub trait InstitutionRepo: Send + Sync {
     /// 管理员：新建专业（同校同名冲突返回 Conflict）。
     async fn create_major(&self, cmd: &UpsertMajor) -> RepoResult<Uuid>;
 
+    /// 管理员：更新专业（不改所属院校）。
+    async fn update_major(&self, id: Uuid, cmd: &UpsertMajor) -> RepoResult<()>;
+
     /// 管理员：删除专业。
     async fn delete_major(&self, id: Uuid) -> RepoResult<()>;
+
+    /// 管理员：整组替换某专业的历年分数线（事务内先删后插）。
+    async fn replace_admissions(&self, major_id: Uuid, rows: &[NewAdmission]) -> RepoResult<()>;
+
+    /// 管理端页头统计：各层次院校数与省份列表。
+    async fn admin_stats(&self) -> RepoResult<InstitutionAdminStats>;
 
     /// 学生：收藏/取消收藏院校（toggle），返回操作后的收藏状态。
     async fn toggle_favorite(&self, student_id: Uuid, institution_id: Uuid) -> RepoResult<bool>;
@@ -180,6 +233,8 @@ pub trait InstitutionRepo: Send + Sync {
 pub struct InstitutionDetail {
     pub id: Uuid,
     pub name: String,
+    /// 校徽相对路径。
+    pub logo_url: Option<String>,
     pub province: Option<String>,
     pub city: Option<String>,
     pub level: String,
@@ -197,10 +252,15 @@ pub struct MajorSummary {
     pub id: Uuid,
     pub name: String,
     pub category: Option<String>,
+    /// 学位类型（学硕 / 专硕…）。
+    pub degree_type: Option<String>,
     pub intro: Option<String>,
     pub keywords: Vec<String>,
     /// 最近一年最好位次。
     pub latest_min_rank: Option<i32>,
     /// 位次年份。
     pub latest_year: Option<i32>,
+    /// 分数线条数（抽屉专业列表展示「N 条分数线」）。
+    pub admission_count: i64,
+    pub updated_at: Option<DateTime<Utc>>,
 }

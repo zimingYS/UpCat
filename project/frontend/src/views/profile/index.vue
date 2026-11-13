@@ -16,6 +16,18 @@
             <template v-if="profile.student_no">学号 {{ profile.student_no }}</template>
             <template v-if="heroEmail"> · {{ heroEmail }}</template>
           </p>
+          <!-- 归属关系一眼可见：班级 · 专业 · 我的老师 -->
+          <div v-if="profile.roles.includes('student')" class="hero-chips">
+            <span v-if="profile.class_name" class="chip">{{ profile.class_name }}</span>
+            <span v-if="profile.major" class="chip">{{ profile.major }}</span>
+            <span v-if="profile.grade" class="chip">{{ profile.grade }}</span>
+            <span class="chip teacher">
+              {{ profile.advisor_name ? `指导老师 ${profile.advisor_name}` : "尚未分配指导老师" }}
+            </span>
+            <button v-if="profile.advisor_name" type="button" class="chip link" @click="goConsult">
+              咨询老师
+            </button>
+          </div>
         </div>
       </div>
       <button type="button" class="primary-btn" :disabled="saving" @click="saveProfile">
@@ -196,15 +208,35 @@
               <el-input v-model="fileForm.student_no" maxlength="32" />
             </el-form-item>
             <el-form-item required :label="$t('views.portal.profile.gradeLabel')">
-              <el-select v-model="fileForm.grade" class="full" filterable allow-create>
+              <el-select v-model="fileForm.grade" class="full" filterable allow-create default-first-option>
                 <el-option v-for="g in gradeOptions" :key="g" :value="g" :label="g" />
               </el-select>
             </el-form-item>
             <el-form-item :label="$t('views.portal.profile.classLabel')">
-              <el-input v-model="fileForm.class_name" maxlength="32" :placeholder="$t('views.portal.profile.classPh')" />
+              <el-select
+                v-model="fileForm.class_name"
+                class="full"
+                filterable
+                allow-create
+                default-first-option
+                clearable
+                :placeholder="$t('views.portal.profile.classPh')"
+              >
+                <el-option v-for="c in classOptions" :key="c" :value="c" :label="c" />
+              </el-select>
             </el-form-item>
             <el-form-item required :label="$t('views.portal.profile.majorLabel')">
-              <el-input v-model="fileForm.major" maxlength="60" />
+              <el-select
+                v-model="fileForm.major"
+                class="full"
+                filterable
+                allow-create
+                default-first-option
+                clearable
+                :placeholder="$t('views.portal.profile.majorLabel')"
+              >
+                <el-option v-for="m in majorOptions" :key="m" :value="m" :label="m" />
+              </el-select>
             </el-form-item>
             <el-form-item :label="$t('views.portal.profile.gpaLabel')">
               <el-input-number
@@ -242,6 +274,7 @@
               <p class="skill-hint">{{ $t("views.portal.profile.skillSelected", { n: fileForm.skill_tags.length }) }}</p>
             </el-form-item>
           </div>
+          <p class="dict-hint">年级 / 班级 / 专业取自标签字典，可直接输入新值，保存后自动入库并同步给教师端与管理端。</p>
         </el-form>
 
         <div class="drawer-foot">
@@ -259,6 +292,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from "vue";
+import { useRouter } from "vue-router";
 import { useI18n } from "vue-i18n";
 import { Calendar, CircleCheck, Clock, Plus, Promotion } from "@element-plus/icons-vue";
 import type { FormInstance } from "element-plus";
@@ -280,6 +314,9 @@ import AvatarPicker from "@/components/user/AvatarPicker.vue";
 import useUserStore from "@/stores/modules/user.ts";
 
 const { t } = useI18n();
+const router = useRouter();
+/** 从档案直接去「咨询消息」给指导老师发消息 */
+const goConsult = () => void router.push("/consult");
 const userStore = useUserStore();
 
 const loading = ref(false);
@@ -359,8 +396,36 @@ const fileForm = reactive<{
   skill_tags: []
 });
 
-/** 年级下拉：2019 级起 10 届 */
-const gradeOptions = Array.from({ length: 10 }, (_, i) => `${2019 + i}级`);
+/** 年级下拉：标签字典优先，未配置时回落到 2019 级起 10 届 */
+const dictGrade = ref<string[]>([]);
+const dictClass = ref<string[]>([]);
+const dictMajor = ref<string[]>([]);
+
+const gradeOptions = computed(() => {
+  const fallback = Array.from({ length: 10 }, (_, i) => `${2019 + i}级`);
+  const merged = new Set([...dictGrade.value, ...fallback]);
+  return [...merged].sort((a, b) => b.localeCompare(a));
+});
+const classOptions = computed(() => dictClass.value);
+const majorOptions = computed(() => dictMajor.value);
+
+/** 拉取学籍标签字典（年级 / 班级 / 专业）——三端共用同一份数据 */
+const loadFileDictionaries = async () => {
+  try {
+    const [g, c, m] = await Promise.all([
+      tagApi.list(false, "grade"),
+      tagApi.list(false, "class"),
+      tagApi.list(false, "major")
+    ]);
+    dictGrade.value = g.map((t) => t.name);
+    dictClass.value = c.map((t) => t.name);
+    dictMajor.value = m.map((t) => t.name);
+  } catch {
+    dictGrade.value = [];
+    dictClass.value = [];
+    dictMajor.value = [];
+  }
+};
 
 const initial = computed(() => (profile.display_name || profile.username || "?").charAt(0).toUpperCase());
 const heroEmail = computed(() => profile.email || profile.username || "");
@@ -474,6 +539,7 @@ const openFileDrawer = () => {
   fileForm.goal_direction = profile.goal_direction ?? "undecided";
   fileForm.skill_tags = [...(profile.skill_tags ?? [])];
   if (!skillOptions.value.length) loadSkillOptions();
+  if (!dictGrade.value.length) loadFileDictionaries();
   fileDrawer.value = true;
 };
 
@@ -600,6 +666,17 @@ onMounted(async () => {
   color: var(--el-color-primary);
 }
 .hero-sub { margin: 8px 0 0; font-size: 13px; color: var(--el-text-color-secondary); font-variant-numeric: tabular-nums; }
+.hero-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.chip {
+  display: inline-flex; align-items: center; height: 24px; padding: 0 10px; border-radius: 999px;
+  font-size: 12px; color: var(--el-text-color-regular);
+  background: color-mix(in srgb, var(--el-fill-color-light) 70%, transparent);
+  border: 1px solid color-mix(in srgb, var(--el-border-color) 55%, transparent);
+  &.teacher { color: var(--el-color-primary); border-color: color-mix(in srgb, var(--el-color-primary) 40%, transparent);
+    background: color-mix(in srgb, var(--el-color-primary) 10%, transparent); }
+  &.link { cursor: pointer; font: inherit; font-size: 12px; color: var(--el-color-primary);
+    background: transparent; &:hover { border-color: var(--el-color-primary); } }
+}
 
 .primary-btn {
   display: inline-flex; align-items: center; gap: 6px;
@@ -705,6 +782,7 @@ onMounted(async () => {
 .dir-group { display: flex; flex-wrap: wrap; gap: 0;
   :deep(.el-radio-button__inner) { min-width: 72px; } }
 .skill-hint { margin: 8px 0 0; font-size: 12px; color: var(--el-text-color-secondary); }
+.dict-hint { margin: 4px 2px 0; font-size: 12px; line-height: 1.6; color: var(--el-text-color-secondary); }
 .drawer-foot {
   display: flex; justify-content: flex-end; gap: 12px;
   padding: 14px 0 4px; border-top: 1px solid var(--el-border-color-lighter);

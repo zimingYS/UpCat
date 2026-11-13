@@ -57,7 +57,7 @@ impl ConsultationService {
     /// 可咨询教师列表（学生发起会话时选择）。
     pub async fn teachers(&self, actor: &CurrentUser) -> Result<Vec<TeacherOption>, AppError> {
         require_participant_role(actor)?;
-        self.repo.teachers().await.map_err(map_repo_error)
+        self.repo.teachers(actor.user_id).await.map_err(map_repo_error)
     }
 
     /// 学生发起咨询；同一教师已有进行中会话时直接复用，返回 `(会话 id, 是否新建)`。

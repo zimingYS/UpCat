@@ -79,7 +79,7 @@
           <template #default="{ row }">
             <el-button size="small" link type="primary" @click="openEdit(row)">编辑</el-button>
             <el-popconfirm
-              :title="`删除「${row.name}」会解除 ${row.usage} 处引用（院校 / 职位），确认？`"
+              :title="`删除「${row.name}」会影响 ${row.usage} 处使用（院校 / 职位 / 文章 / 学生学籍），确认？`"
               width="280"
               @confirm="handleDelete(row)"
             >
@@ -141,7 +141,10 @@ const kinds = [
   { key: "level", label: "院校层级" },
   { key: "article_category", label: "文章分类" },
   { key: "job_category", label: "职位分类" },
-  { key: "skill", label: "技能标签" }
+  { key: "skill", label: "技能标签" },
+  { key: "grade", label: "学籍年级" },
+  { key: "class", label: "学籍班级" },
+  { key: "major", label: "学籍专业" }
 ];
 
 const kindLabel = (kind: string) => kinds.find((k) => k.key === kind)?.label ?? kind;

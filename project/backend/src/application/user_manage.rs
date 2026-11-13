@@ -172,8 +172,36 @@ impl UserManageService {
             })
     }
 
-    // ---- 教师端（只看本人名下学生）----
+    /// 按班级批量分配指导老师（班主任制，仅管理员）。
+    ///
+    /// 学生名单页「按班级分配」用：一个班的全部学生一次绑定同一位老师，
+    /// 这样教师端「我的学生」与班级一一对应，学生端也能看到自己的老师。
+    pub async fn assign_class_advisor(
+        &self,
+        actor: &CurrentUser,
+        grade: &str,
+        class_name: &str,
+        advisor_id: Option<Uuid>,
+    ) -> Result<u64, AppError> {
+        require_system_admin(actor)?;
+        let grade = grade.trim();
+        let class_name = class_name.trim();
+        if grade.is_empty() || class_name.is_empty() {
+            return Err(AppError::validation("年级与班级不能为空"));
+        }
+        if let Some(id) = advisor_id {
+            let teachers = self.repo.list_teachers().await.map_err(map_repo_error)?;
+            if !teachers.iter().any(|t| t.id == id) {
+                return Err(AppError::not_found("指定的老师不存在或不是教师账号"));
+            }
+        }
+        self.repo
+            .assign_advisor_by_class(grade, class_name, advisor_id)
+            .await
+            .map_err(map_repo_error)
+    }
 
+    // ---- 教师端（只看本人名下学生）----
     pub async fn teacher_students(
         &self,
         actor: &CurrentUser,

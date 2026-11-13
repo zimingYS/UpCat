@@ -105,6 +105,8 @@ export interface StudentSummary {
   dest_confirmed: number;
   /** 未登记去向人数 */
   dest_unregistered: number;
+  /** 当前口径下的班级数 */
+  classes: number;
 }
 
 export interface StudentListResponse {
@@ -201,7 +203,10 @@ export const studentApi = {
       url: `/admin/students/${userId}/advisor`,
       method: "put",
       data: { advisor_id: advisorId },
-    })
+    }),
+  /** 按「年级 + 班级」批量分配指导老师（班主任制），返回受影响学生数 */
+  assignClassAdvisor: (data: { grade: string; class_name: string; advisor_id: string | null }) =>
+    request<{ updated: number }>({ url: "/admin/classes/advisor", method: "put", data })
 };
 
 /** 教师端：只看本人名下学生，返回结构与管理端一致 */
@@ -209,5 +214,8 @@ export const teacherStudentApi = {
   list: (params: StudentListQuery) =>
     request<StudentListResponse>({ url: "/teacher/students", method: "get", params }),
   detail: (userId: string) =>
-    request<StudentDetail>({ url: `/teacher/students/${userId}`, method: "get" })
+    request<StudentDetail>({ url: `/teacher/students/${userId}`, method: "get" }),
+  /** 教师给本人名下学生发站内信（后端校验指导关系，越权 403） */
+  notify: (userId: string, data: { title: string; content: string }) =>
+    request<void>({ url: `/teacher/students/${userId}/notify`, method: "post", data })
 };

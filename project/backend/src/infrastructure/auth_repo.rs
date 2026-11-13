@@ -190,6 +190,23 @@ impl AccountRepo for SqlxAccountRepo {
         .execute(pool)
         .await
         .map_err(map_db_error)?;
+        // 年级 / 班级 / 专业同步进标签字典：学生填了新值也能立刻被其他端选到，
+        // 报告范围选择器与管理端「标签管理」共用这一份口径（已存在则跳过）。
+        sqlx::query(
+            "INSERT INTO tags (name, slug, kind, color, sort, enabled) \
+             SELECT v.name, v.name, v.kind, v.color, 100, true \
+             FROM (VALUES ($1::text, 'grade', '#409EFF'), \
+                          ($2::text, 'class', '#67C23A'), \
+                          ($3::text, 'major', '#E6A23C')) AS v(name, kind, color) \
+             WHERE v.name IS NOT NULL AND btrim(v.name) <> '' \
+             ON CONFLICT (kind, slug) DO NOTHING",
+        )
+        .bind(patch.grade.as_deref())
+        .bind(patch.class_name.as_deref())
+        .bind(patch.major.as_deref())
+        .execute(pool)
+        .await
+        .map_err(map_db_error)?;
         Ok(())
     }
 

@@ -101,11 +101,19 @@ fn normalize(cmd: UpsertTag) -> Result<UpsertTag, AppError> {
     if slug.is_empty() {
         return Err(AppError::validation("标签标识（slug）不能为空"));
     }
-    if !slug
+    // slug 规则：纯 ASCII 时只允许小写字母/数字/连字符/下划线；
+    // 年级、班级、专业这类中文字典项允许直接用中文（禁止空白与 URL 保留字符）。
+    let ascii_ok = slug
         .chars()
-        .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_')
-    {
+        .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_');
+    if !ascii_ok && slug.is_ascii() {
         return Err(AppError::validation("标签标识只允许小写字母、数字、连字符"));
+    }
+    if slug.chars().any(|c| c.is_whitespace() || c == '/' || c == '?' || c == '#' || c == '%') {
+        return Err(AppError::validation("标签标识不能包含空格或 / ? # % 等字符"));
+    }
+    if slug.chars().count() > 64 {
+        return Err(AppError::validation("标签标识不能超过 64 个字符"));
     }
     let kind = cmd.kind.trim().to_string();
     let kind = if kind.is_empty() {
@@ -115,10 +123,17 @@ fn normalize(cmd: UpsertTag) -> Result<UpsertTag, AppError> {
     };
     if !matches!(
         kind.as_str(),
-        "institution_tag" | "level" | "article_category" | "job_category" | "skill"
+        "institution_tag"
+            | "level"
+            | "article_category"
+            | "job_category"
+            | "skill"
+            | "grade"
+            | "class"
+            | "major"
     ) {
         return Err(AppError::validation(
-            "标签分类只允许 institution_tag / level / article_category / job_category / skill",
+            "标签分类只允许 institution_tag / level / article_category / job_category / skill / grade / class / major",
         ));
     }
     let color = cmd.color.trim().to_string();

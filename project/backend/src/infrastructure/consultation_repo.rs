@@ -43,7 +43,9 @@ const SUMMARY_SQL: &str = "\
 SELECT c.id, c.student_id, c.teacher_id, c.subject, c.status, \
        c.last_message_at, c.last_message_preview, c.created_at, \
        COALESCE(su.display_name, su.username) AS student_name, \
+       su.avatar_url AS student_avatar, \
        COALESCE(tu.display_name, tu.username) AS teacher_name, \
+       tu.avatar_url AS teacher_avatar, \
        sp.student_no, sp.grade, sp.major, sp.college, \
        (SELECT rr.comment FROM resume_reviews rr \
           JOIN resumes r ON r.id = rr.resume_id \
@@ -73,7 +75,9 @@ struct SummaryRow {
     last_message_preview: String,
     created_at: DateTime<Utc>,
     student_name: String,
+    student_avatar: Option<String>,
     teacher_name: String,
+    teacher_avatar: Option<String>,
     student_no: Option<String>,
     grade: Option<String>,
     major: Option<String>,
@@ -88,8 +92,10 @@ impl SummaryRow {
             id: self.id,
             student_id: self.student_id,
             student_name: self.student_name,
+            student_avatar: self.student_avatar,
             teacher_id: self.teacher_id,
             teacher_name: self.teacher_name,
+            teacher_avatar: self.teacher_avatar,
             subject: self.subject,
             status: self.status,
             last_message_at: self.last_message_at,
@@ -111,6 +117,7 @@ struct MessageRow {
     consultation_id: Uuid,
     sender_id: Uuid,
     sender_name: String,
+    sender_avatar: Option<String>,
     body: String,
     created_at: DateTime<Utc>,
 }
@@ -122,6 +129,7 @@ impl MessageRow {
             consultation_id: self.consultation_id,
             sender_id: self.sender_id,
             sender_name: self.sender_name,
+            sender_avatar: self.sender_avatar,
             body: self.body,
             created_at: self.created_at,
         }
@@ -190,7 +198,8 @@ impl ConsultationRepo for SqlxConsultationRepo {
         // 先取最近 N 条（倒序，走索引），再在内存里翻转成时间升序
         let rows = sqlx::query_as::<_, MessageRow>(
             "SELECT m.id, m.consultation_id, m.sender_id, \
-                    COALESCE(u.display_name, u.username) AS sender_name, m.body, m.created_at \
+                    COALESCE(u.display_name, u.username) AS sender_name, u.avatar_url AS sender_avatar, \
+                    m.body, m.created_at \
              FROM consultation_messages m \
              JOIN users u ON u.id = m.sender_id \
              WHERE m.consultation_id = $1 \
@@ -266,7 +275,8 @@ impl ConsultationRepo for SqlxConsultationRepo {
                  RETURNING c.id \
              ) \
              SELECT ins.id, ins.consultation_id, ins.sender_id, \
-                    COALESCE(u.display_name, u.username) AS sender_name, ins.body, ins.created_at \
+                    COALESCE(u.display_name, u.username) AS sender_name, u.avatar_url AS sender_avatar, \
+                    ins.body, ins.created_at \
              FROM ins JOIN users u ON u.id = ins.sender_id",
         )
         .bind(id)
@@ -313,22 +323,28 @@ impl ConsultationRepo for SqlxConsultationRepo {
         Ok(done.rows_affected() > 0)
     }
 
-    async fn teachers(&self) -> RepoResult<Vec<TeacherOption>> {
+    async fn teachers(&self, me: Uuid) -> RepoResult<Vec<TeacherOption>> {
         let pool = pool_or_unavailable(&self.pool)?;
-        let rows: Vec<(Uuid, String)> = sqlx::query_as(
-            "SELECT id, COALESCE(display_name, username) \
-             FROM users WHERE role = 'teacher' AND status = 'active' \
-             ORDER BY username",
+        // 指导老师排在最前（学生发起咨询时默认想到自己的老师），其余按姓名排序。
+        let rows: Vec<(Uuid, String, Option<String>, bool)> = sqlx::query_as(
+            "SELECT t.id, COALESCE(t.display_name, t.username), t.avatar_url, \
+                    (t.id = (SELECT s.advisor_id FROM users s WHERE s.id = $1)) AS is_advisor \
+             FROM users t \
+             WHERE t.role = 'teacher' AND t.status = 'active' \
+             ORDER BY is_advisor DESC, t.username",
         )
+        .bind(me)
         .fetch_all(pool)
         .await
         .map_err(map_db_error)?;
         Ok(rows
             .into_iter()
-            .map(|(id, name)| TeacherOption {
+            .map(|(id, name, avatar_url, is_advisor)| TeacherOption {
                 id,
                 name,
                 college: None,
+                avatar_url,
+                is_advisor,
             })
             .collect())
     }

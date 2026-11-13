@@ -19,8 +19,8 @@ use serde_json::Value;
 use uuid::Uuid;
 
 use crate::api::auth_middleware::AuthContext;
-use crate::domain::report::{ReportDraft, ReportFilter, ReportRecord};
-use crate::error::{ApiError, ApiResponse, RequestId};
+use crate::domain::report::{ReportDraft, ReportFilter, ReportRecord, ScopeOptions};
+use crate::error::{ApiError, ApiResponse, AppError, RequestId};
 use crate::infrastructure::cache::KEY_ADMIN_OVERVIEW;
 use crate::state::AppState;
 
@@ -42,6 +42,10 @@ pub struct ReportDto {
     /// 生成时的聚合指标快照
     pub metrics: Value,
     pub error: Option<String>,
+    /// 生成者 user_id
+    pub generated_by: Option<Uuid>,
+    /// 生成者显示名（详情徽章「XX 生成」）
+    pub generated_by_name: Option<String>,
     pub created_at: DateTime<Utc>,
     pub finished_at: Option<DateTime<Utc>>,
 }
@@ -95,12 +99,28 @@ fn to_dto(record: ReportRecord) -> ReportDto {
         content: record.content,
         metrics: record.metrics,
         error: record.error,
+        generated_by: record.generated_by,
+        generated_by_name: record.generated_by_name,
         created_at: record.created_at,
         finished_at: record.finished_at,
     }
 }
 
 // ---- handler ----
+
+/// 管理端专用守卫：admin 路由只放行管理员。
+/// 教师走 `/teacher/reports`（服务层会自动把可见范围与聚合口径收窄到本人指导的学生），
+/// 避免教师借 admin 端点读到全量报告。
+async fn require_admin_actor(
+    context: &AuthContext,
+    request_id: &RequestId,
+) -> Result<(), ApiError> {
+    if !context.user.is_admin() {
+        tracing::warn!(user_id = %context.user.user_id, "report admin endpoint denied");
+        return Err(AppError::forbidden("仅管理员可访问管理端报告接口").into_api(request_id.clone()));
+    }
+    Ok(())
+}
 
 pub async fn list_reports(
     State(state): State<AppState>,
@@ -114,6 +134,8 @@ pub async fn list_reports(
         keyword: query.keyword.filter(|k| !k.trim().is_empty()),
         status: query.status.filter(|s| !s.trim().is_empty()),
         kind: query.kind.filter(|k| !k.trim().is_empty()),
+        // 生成者过滤由服务层按角色注入（教师只看自己生成的报告）
+        generated_by: None,
         page,
         page_size,
     };
@@ -174,6 +196,20 @@ pub async fn get_report(
     )))
 }
 
+/// 生成报告时可选的统计范围（年级 / 班级 / 专业 + 各口径学生数）。
+pub async fn scope_options(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    context: AuthContext,
+) -> Result<Json<ApiResponse<ScopeOptions>>, ApiError> {
+    let options = state
+        .report
+        .scope_options(&context.user)
+        .await
+        .map_err(|e| e.into_api(request_id.clone()))?;
+    Ok(Json(ApiResponse::ok(options, &request_id, "请求成功")))
+}
+
 /// 生成报告。生成后**主动失效大盘缓存**：报告数字与大盘同源，避免两处显示不一致。
 pub async fn generate_report(
     State(state): State<AppState>,
@@ -215,4 +251,67 @@ pub async fn delete_report(
         .await
         .map_err(|e| e.into_api(request_id.clone()))?;
     Ok(Json(ApiResponse::ok((), &request_id, "删除成功")))
+}
+
+// ---- 管理端专用包装 handler ----
+//
+// admin 端点与教师端点共用下方同一套服务调用，但 `/admin/reports*` 必须先过管理员守卫，
+// 防止教师借管理端路由读到全量报告；教师路由的可见范围与聚合口径由服务层收窄。
+
+pub async fn admin_list_reports(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    context: AuthContext,
+    Query(query): Query<ReportListQuery>,
+) -> Result<Json<ApiResponse<ReportListDto>>, ApiError> {
+    require_admin_actor(&context, &request_id).await?;
+    list_reports(State(state), Extension(request_id), context, Query(query)).await
+}
+
+pub async fn admin_report_stats(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    context: AuthContext,
+) -> Result<Json<ApiResponse<ReportStatsDto>>, ApiError> {
+    require_admin_actor(&context, &request_id).await?;
+    report_stats(State(state), Extension(request_id), context).await
+}
+
+pub async fn admin_scope_options(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    context: AuthContext,
+) -> Result<Json<ApiResponse<ScopeOptions>>, ApiError> {
+    require_admin_actor(&context, &request_id).await?;
+    scope_options(State(state), Extension(request_id), context).await
+}
+
+pub async fn admin_get_report(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    context: AuthContext,
+    Path(id): Path<Uuid>,
+) -> Result<Json<ApiResponse<ReportDto>>, ApiError> {
+    require_admin_actor(&context, &request_id).await?;
+    get_report(State(state), Extension(request_id), context, Path(id)).await
+}
+
+pub async fn admin_generate_report(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    context: AuthContext,
+    Json(body): Json<GenerateBody>,
+) -> Result<(StatusCode, Json<ApiResponse<ReportDto>>), ApiError> {
+    require_admin_actor(&context, &request_id).await?;
+    generate_report(State(state), Extension(request_id), context, Json(body)).await
+}
+
+pub async fn admin_delete_report(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    context: AuthContext,
+    Path(id): Path<Uuid>,
+) -> Result<Json<ApiResponse<()>>, ApiError> {
+    require_admin_actor(&context, &request_id).await?;
+    delete_report(State(state), Extension(request_id), context, Path(id)).await
 }

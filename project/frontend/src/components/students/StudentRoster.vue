@@ -2,6 +2,9 @@
   <div class="admin-shell" :class="`roster-mode-${mode}`">
     <AdminHero :title="heroTitle" :subtitle="heroSubtitle">
       <template #actions>
+        <el-button v-if="isAdmin" @click="openClassAssign">
+          <el-icon><UserFilled /></el-icon>按班级分配
+        </el-button>
         <el-button :loading="loading" @click="reload">
           <el-icon><Refresh /></el-icon>刷新
         </el-button>
@@ -9,6 +12,7 @@
 
       <template #stats>
         <AdminStat :value="summary.total" label="学生" />
+        <AdminStat :value="summary.classes" label="班级" />
         <AdminStat :value="summary.dest_pending" label="待确认" tone="warn" />
         <AdminStat :value="summary.dest_confirmed" label="已确认" tone="ok" />
         <AdminStat :value="summary.dest_unregistered" label="未登记" tone="muted" />
@@ -135,7 +139,10 @@
                 {{ detail.grade || "—" }} · {{ detail.class_name || "—" }} · {{ detail.major || "—" }}
               </p>
             </div>
-            <el-button v-if="isAdmin" class="msg-btn" @click="sendMessage">发消息</el-button>
+            <el-button v-if="isAdmin" class="msg-btn" plain @click="openAssign">
+              {{ detail.advisor_id ? "改派老师" : "分配老师" }}
+            </el-button>
+            <el-button class="msg-btn" type="primary" @click="sendMessage">发消息</el-button>
           </div>
 
           <div class="profile-grid">
@@ -315,12 +322,53 @@
         <el-button type="primary" :loading="assigning" @click="submitAssign">保存</el-button>
       </template>
     </el-dialog>
+
+    <!-- 按班级分配（仅管理端）：一个班一个老师，学生端与教师端口径随之对齐 -->
+    <el-dialog v-model="classVisible" title="按班级分配指导老师" width="640px" append-to-body>
+      <p class="assign-tip">同一班级的学生统一归一位老师，教师端「我的学生」与班级一一对应。</p>
+      <div class="class-assign" v-loading="classLoading">
+        <div class="class-list">
+          <button
+            v-for="row in classRows"
+            :key="row.key"
+            type="button"
+            class="class-item"
+            :class="{ active: classForm.grade === row.grade && classForm.class_name === row.class_name }"
+            @click="pickClass(row)"
+          >
+            <span class="class-name">{{ row.class_name }}</span>
+            <span class="class-meta">{{ row.grade }} · {{ row.count }} 人 · {{ row.advisorName || "未分配" }}</span>
+          </button>
+          <div v-if="!classLoading && !classRows.length" class="class-empty">暂无班级数据</div>
+        </div>
+        <div class="class-form">
+          <p class="class-form-title">
+            {{ classForm.class_name ? `${classForm.grade} · ${classForm.class_name}` : "先选择左侧班级" }}
+          </p>
+          <el-select v-model="classForm.advisor_id" class="assign-select" placeholder="选择指导老师" clearable>
+            <el-option
+              v-for="t in teachers"
+              :key="t.id"
+              :value="t.id"
+              :label="`${t.display_name || t.username}（${t.student_count} 人）`"
+            />
+          </el-select>
+          <p class="assign-tip">清空后保存 = 解除该班全部学生的老师绑定。</p>
+        </div>
+      </div>
+      <template #footer>
+        <el-button @click="classVisible = false">取消</el-button>
+        <el-button type="primary" :loading="classSaving" :disabled="!classForm.class_name" @click="submitClassAssign">
+          保存
+        </el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from "vue";
-import { Refresh } from "@element-plus/icons-vue";
+import { Refresh, UserFilled } from "@element-plus/icons-vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import {
   studentApi,
@@ -349,7 +397,7 @@ const heroTitle = computed(() => (isAdmin.value ? "学生名单与去向" : "我
 const heroSubtitle = computed(() =>
   isAdmin.value
     ? "跟进每位学生的升学录取与就业去向，登记确认后计入去向统计；支持站内信直接触达学生。"
-    : "这里是分配给您的学生名单，可查看学籍与去向、审核学生提交的去向登记；名单由管理员统一分配。"
+    : "您带的班级会整体显示在这里：可查看学籍与去向、审核去向登记，也能直接给学生发站内信；班级归属由管理员按班分配。"
 );
 
 /** 名单/详情数据源：管理端全站，教师端仅本人名下 */
@@ -358,6 +406,8 @@ const rosterApi = {
     isAdmin.value ? studentApi.list(params) : teacherStudentApi.list(params),
   detail: (id: string) =>
     isAdmin.value ? studentApi.detail(id) : teacherStudentApi.detail(id),
+  notify: (id: string, data: { title: string; content: string }) =>
+    isAdmin.value ? studentApi.notify(id, data) : teacherStudentApi.notify(id, data),
 };
 
 const viewTabs = [
@@ -391,6 +441,7 @@ const summary = ref<StudentSummary>({
   dest_pending: 0,
   dest_confirmed: 0,
   dest_unregistered: 0,
+  classes: 0,
 });
 
 const search = ref("");
@@ -596,6 +647,7 @@ const reviewDestination = async (action: "confirm" | "reject"): Promise<void> =>
 const sendMessage = async (): Promise<void> => {
   if (!detail.value) return;
   const name = detail.value.display_name || detail.value.username;
+  const from = isAdmin.value ? "管理员" : "指导老师";
   try {
     const { value } = await ElMessageBox.prompt(`给 ${name} 发送站内信`, "发消息", {
       confirmButtonText: "发送",
@@ -604,13 +656,88 @@ const sendMessage = async (): Promise<void> => {
       inputPattern: /^[\s\S]{1,500}$/,
       inputErrorMessage: "内容不能为空且不超过 500 字",
     });
-    await studentApi.notify(detail.value.user_id, {
-      title: "管理员消息",
+    await rosterApi.notify(detail.value.user_id, {
+      title: `${from}消息`,
       content: value.trim(),
     });
     ElMessage.success("站内信已发送");
   } catch {
     // 用户取消
+  }
+};
+
+/* ---- 按班级分配指导老师（仅管理端）---- */
+const classVisible = ref(false);
+const classSaving = ref(false);
+const classForm = ref({ grade: "", class_name: "", advisor_id: "" });
+const classRows = ref<Array<{ key: string; grade: string; class_name: string; count: number; advisorName: string }>>([]);
+const classLoading = ref(false);
+
+/** 班级 → 当前班主任（用名单一次拉全量再聚合，学生规模小、口径直观） */
+const openClassAssign = async (): Promise<void> => {
+  classVisible.value = true;
+  classLoading.value = true;
+  try {
+    const res = await studentApi.list({ page: 1, page_size: 500 });
+    const map = new Map<string, { grade: string; class_name: string; count: number; advisorName: string }>();
+    for (const s of res.items) {
+      const grade = s.grade || "未填年级";
+      const className = s.class_name || "未分班";
+      const key = `${grade}|${className}`;
+      const hit = map.get(key);
+      if (hit) {
+        hit.count += 1;
+        if (!hit.advisorName && s.advisor_name) hit.advisorName = s.advisor_name;
+      } else {
+        map.set(key, { grade, class_name: className, count: 1, advisorName: s.advisor_name || "" });
+      }
+    }
+    classRows.value = [...map.entries()]
+      .map(([key, v]) => ({ key, ...v }))
+      .sort((a, b) => a.key.localeCompare(b.key, "zh-Hans-CN"));
+    classForm.value = { grade: "", class_name: "", advisor_id: "" };
+    if (!teachers.value.length) teachers.value = await studentApi.teachers();
+  } catch {
+    classRows.value = [];
+  } finally {
+    classLoading.value = false;
+  }
+};
+
+const pickClass = (row: { grade: string; class_name: string; advisorName: string }): void => {
+  const hit = teachers.value.find((t) => (t.display_name || t.username) === row.advisorName);
+  classForm.value = {
+    grade: row.grade,
+    class_name: row.class_name,
+    advisor_id: hit?.id ?? "",
+  };
+};
+
+const submitClassAssign = async (): Promise<void> => {
+  if (!classForm.value.grade || !classForm.value.class_name) {
+    ElMessage.warning("请先选择班级");
+    return;
+  }
+  classSaving.value = true;
+  try {
+    const res = await studentApi.assignClassAdvisor({
+      grade: classForm.value.grade,
+      class_name: classForm.value.class_name,
+      advisor_id: classForm.value.advisor_id || null,
+    });
+    ElMessage.success(
+      res.updated > 0
+        ? classForm.value.advisor_id
+          ? `已为该班 ${res.updated} 名学生分配老师`
+          : `已解除该班 ${res.updated} 名学生的老师`
+        : "该班级下暂无学生"
+    );
+    classVisible.value = false;
+    await reload();
+  } catch {
+    /* 拦截器已提示 */
+  } finally {
+    classSaving.value = false;
   }
 };
 
@@ -719,6 +846,24 @@ onMounted(reload);
 .assign-link { margin-left: 6px; font-size: 12px; }
 .assign-tip { margin: 0 0 12px; font-size: 13px; color: var(--el-text-color-secondary); }
 .assign-select { width: 100%; }
+.class-assign { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 14px; min-height: 260px; }
+.class-list {
+  display: flex; flex-direction: column; gap: 6px; max-height: 340px; overflow-y: auto; padding-right: 4px;
+  &::-webkit-scrollbar { width: 6px; }
+  &::-webkit-scrollbar-thumb { border-radius: 3px; background: var(--el-border-color); }
+}
+.class-item {
+  display: flex; flex-direction: column; gap: 2px; padding: 9px 12px; text-align: left;
+  border: 1px solid var(--el-border-color-lighter); border-radius: 10px; background: transparent;
+  color: inherit; font: inherit; cursor: pointer; transition: border-color 0.15s, background 0.15s;
+  &:hover { border-color: var(--el-color-primary); }
+  &.active { border-color: var(--el-color-primary); background: color-mix(in srgb, var(--el-color-primary) 10%, transparent); }
+  .class-name { font-size: 13.5px; font-weight: 600; }
+  .class-meta { font-size: 12px; color: var(--el-text-color-secondary); }
+}
+.class-empty { padding: 20px; text-align: center; font-size: 12px; color: var(--el-text-color-secondary); }
+.class-form { display: flex; flex-direction: column; gap: 8px; }
+.class-form-title { margin: 0 0 4px; font-size: 14px; font-weight: 600; }
 .outcome-actions { display: flex; align-items: center; gap: 8px; }
 .roster-item-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .roster-name { font-size: 13.5px; font-weight: 600; color: var(--el-text-color-primary); }

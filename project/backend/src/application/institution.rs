@@ -8,8 +8,9 @@ use std::sync::Arc;
 use uuid::Uuid;
 
 use crate::domain::institution::{
-    AdmissionRecord, InstitutionDetail, InstitutionFilter, InstitutionRepo, InstitutionSummary,
-    MajorSummary, SchoolHit, UpsertInstitution, UpsertMajor,
+    AdmissionRecord, ADMISSION_EXAM_TYPES, InstitutionAdminStats, InstitutionDetail,
+    InstitutionFilter, InstitutionRepo, InstitutionSummary, MajorSummary, NewAdmission, SchoolHit,
+    UpsertInstitution, UpsertMajor,
 };
 use crate::domain::user::CurrentUser;
 use crate::error::AppError;
@@ -120,13 +121,72 @@ impl InstitutionService {
         cmd: UpsertMajor,
     ) -> Result<Uuid, AppError> {
         require_admin(actor)?;
+        validate_major(&cmd)?;
         self.repo.create_major(&cmd).await.map_err(map_repo_error)
+    }
+
+    /// 管理员：更新专业（不改所属院校）。
+    pub async fn update_major(
+        &self,
+        actor: &CurrentUser,
+        id: Uuid,
+        cmd: UpsertMajor,
+    ) -> Result<(), AppError> {
+        require_admin(actor)?;
+        validate_major(&cmd)?;
+        self.repo
+            .update_major(id, &cmd)
+            .await
+            .map_err(map_repo_error)
     }
 
     /// 管理员：删除专业。
     pub async fn delete_major(&self, actor: &CurrentUser, id: Uuid) -> Result<(), AppError> {
         require_admin(actor)?;
         self.repo.delete_major(id).await.map_err(map_repo_error)
+    }
+
+    /// 管理员：整组替换某专业的历年分数线。
+    ///
+    /// 校验：行数上限、年份范围、升学类型枚举、同年同类型不允许重复。
+    pub async fn replace_admissions(
+        &self,
+        actor: &CurrentUser,
+        major_id: Uuid,
+        rows: Vec<NewAdmission>,
+    ) -> Result<(), AppError> {
+        require_admin(actor)?;
+        if rows.len() > 200 {
+            return Err(AppError::validation("单次最多保存 200 条分数线记录"));
+        }
+        let mut seen = std::collections::HashSet::new();
+        for r in &rows {
+            if !(1990..=2100).contains(&r.year) {
+                return Err(AppError::validation(format!("年份 {} 超出合理范围", r.year)));
+            }
+            if !ADMISSION_EXAM_TYPES.contains(&r.exam_type.as_str()) {
+                return Err(AppError::validation(format!(
+                    "升学类型 {} 不合法，仅支持 kaoyan / baoyan / liuxue",
+                    r.exam_type
+                )));
+            }
+            if !seen.insert((r.year, r.exam_type.clone())) {
+                return Err(AppError::validation(format!(
+                    "{} 年的同一升学类型存在重复记录",
+                    r.year
+                )));
+            }
+        }
+        self.repo
+            .replace_admissions(major_id, &rows)
+            .await
+            .map_err(map_repo_error)
+    }
+
+    /// 管理端页头统计（层次计数 + 省份列表）。
+    pub async fn admin_stats(&self, actor: &CurrentUser) -> Result<InstitutionAdminStats, AppError> {
+        require_admin(actor)?;
+        self.repo.admin_stats().await.map_err(map_repo_error)
     }
 
     /// 收藏/取消收藏（toggle），返回操作后的收藏状态。
@@ -171,6 +231,23 @@ fn require_admin(actor: &CurrentUser) -> Result<(), AppError> {
         tracing::warn!(user_id = %actor.user_id, "institution admin operation denied");
         Err(AppError::forbidden("仅管理员可执行该操作"))
     }
+}
+
+/// 专业写入共用校验：名称必填、长度上限。
+fn validate_major(cmd: &UpsertMajor) -> Result<(), AppError> {
+    let name = cmd.name.trim();
+    if name.is_empty() {
+        return Err(AppError::validation("请填写专业名称"));
+    }
+    if name.chars().count() > 50 {
+        return Err(AppError::validation("专业名称不能超过 50 字"));
+    }
+    if let Some(intro) = cmd.intro.as_deref() {
+        if intro.chars().count() > 200 {
+            return Err(AppError::validation("专业方向简介不能超过 200 字"));
+        }
+    }
+    Ok(())
 }
 
 /// 学生专属动作（收藏）的准入校验。

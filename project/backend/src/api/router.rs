@@ -85,6 +85,11 @@ pub fn build_router(state: AppState) -> Router {
             "/teacher/students/{user_id}",
             get(user_manage::teacher_student_detail),
         )
+        // 教师给本人名下学生发站内信（鉴权同上，越权 403）
+        .route(
+            "/teacher/students/{user_id}/notify",
+            post(user_manage::notify_student),
+        )
         .route("/auth/logout", post(auth::logout))
         // WebSocket 连接票据：Bearer 换一次性 ticket，避免令牌进 URL
         .route("/ws/ticket", post(realtime::issue_ws_ticket))
@@ -321,12 +326,22 @@ fn ai_routes(state: AppState) -> Router<AppState> {
 #[allow(clippy::needless_pass_by_value)]
 fn report_routes(state: AppState) -> Router<AppState> {
     Router::new()
-        .route("/admin/reports", get(report::list_reports))
-        .route("/admin/reports/stats", get(report::report_stats))
+        .route("/admin/reports", get(report::admin_list_reports))
+        .route("/admin/reports/stats", get(report::admin_report_stats))
+        .route("/admin/reports/scope-options", get(report::admin_scope_options))
         // 静态段先注册，语义更直观（axum 本身也按静态优先匹配）
-        .route("/admin/reports/generate", post(report::generate_report))
+        .route("/admin/reports/generate", post(report::admin_generate_report))
         .route(
             "/admin/reports/{id}",
+            get(report::admin_get_report).delete(report::admin_delete_report),
+        )
+        // AI 分析报告教师端：同一组服务调用，服务层把可见范围与聚合口径收窄到本人指导的学生
+        .route("/teacher/reports", get(report::list_reports))
+        .route("/teacher/reports/stats", get(report::report_stats))
+        .route("/teacher/reports/scope-options", get(report::scope_options))
+        .route("/teacher/reports/generate", post(report::generate_report))
+        .route(
+            "/teacher/reports/{id}",
             get(report::get_report).delete(report::delete_report),
         )
         .route_layer(axum::middleware::from_fn_with_state(
@@ -556,6 +571,11 @@ fn institution_routes(state: AppState) -> Router<AppState> {
             get(institution::list_major_admissions),
         )
         .route("/me/study-targets", get(institution::list_favorites))
+        // 静态段先注册，避免被 {id} 吞掉
+        .route(
+            "/admin/institutions/stats",
+            get(institution::institution_admin_stats),
+        )
         .route("/admin/institutions", post(institution::create_institution))
         .route(
             "/admin/institutions/{id}",
@@ -566,7 +586,15 @@ fn institution_routes(state: AppState) -> Router<AppState> {
             "/admin/institutions/{id}/majors",
             post(institution::create_major),
         )
-        .route("/admin/majors/{id}", delete(institution::delete_major))
+        .route(
+            "/admin/majors/{id}",
+            axum::routing::put(institution::update_major)
+                .delete(institution::delete_major),
+        )
+        .route(
+            "/admin/majors/{id}/admissions",
+            axum::routing::put(institution::replace_major_admissions),
+        )
         .route_layer(axum::middleware::from_fn_with_state(
             state.clone(),
             auth_guard,
@@ -599,6 +627,10 @@ fn user_manage_routes(state: AppState) -> Router<AppState> {
         .route(
             "/admin/students/{user_id}/advisor",
             axum::routing::put(user_manage::assign_advisor),
+        )
+        .route(
+            "/admin/classes/advisor",
+            axum::routing::put(user_manage::assign_class_advisor),
         )
         .route(
             "/admin/students/{user_id}/notify",

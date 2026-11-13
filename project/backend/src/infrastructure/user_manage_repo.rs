@@ -445,11 +445,12 @@ impl UserManageRepo for SqlxUserManageRepo {
 
     async fn student_summary(&self, advisor_id: Option<Uuid>) -> RepoResult<StudentSummary> {
         let pool = pool_or_unavailable(&self.pool)?;
-        let (total, active, with_gpa, avg_gpa, dest_pending, dest_confirmed, dest_unregistered): (
+        let (total, active, with_gpa, avg_gpa, dest_pending, dest_confirmed, dest_unregistered, classes): (
             i64,
             i64,
             i64,
             f64,
+            i64,
             i64,
             i64,
             i64,
@@ -460,7 +461,8 @@ impl UserManageRepo for SqlxUserManageRepo {
                     COALESCE(AVG(sp.gpa)::float8, 0),
                     COUNT(*) FILTER (WHERE co.status = 'pending'),
                     COUNT(*) FILTER (WHERE co.status = 'confirmed'),
-                    COUNT(*) FILTER (WHERE co.id IS NULL)
+                    COUNT(*) FILTER (WHERE co.id IS NULL),
+                    COUNT(DISTINCT NULLIF(btrim(sp.class_name), ''))
              FROM users u
              LEFT JOIN student_profiles sp ON sp.user_id = u.id
              LEFT JOIN career_outcomes co ON co.student_id = u.id
@@ -480,6 +482,7 @@ impl UserManageRepo for SqlxUserManageRepo {
             dest_pending,
             dest_confirmed,
             dest_unregistered,
+            classes,
         })
     }
 
@@ -666,6 +669,34 @@ impl UserManageRepo for SqlxUserManageRepo {
             return Err(RepoError::NotFound);
         }
         Ok(())
+    }
+
+    async fn assign_advisor_by_class(
+        &self,
+        grade: &str,
+        class_name: &str,
+        advisor_id: Option<Uuid>,
+    ) -> RepoResult<u64> {
+        let pool = pool_or_unavailable(&self.pool)?;
+        // 班主任制：同年级同班级的学生统一归一位老师，便于「我的学生/我的班级」对齐。
+        let result = sqlx::query(
+            "UPDATE users u
+             SET advisor_id = $3, updated_at = now()
+             FROM student_profiles sp
+             WHERE sp.user_id = u.id
+               AND u.role = 'student'
+               AND sp.grade = $1
+               AND sp.class_name = $2
+               AND ($3::uuid IS NULL
+                    OR EXISTS (SELECT 1 FROM users t WHERE t.id = $3 AND t.role = 'teacher'))",
+        )
+        .bind(grade)
+        .bind(class_name)
+        .bind(advisor_id)
+        .execute(pool)
+        .await
+        .map_err(map_db_error)?;
+        Ok(result.rows_affected())
     }
 }
 

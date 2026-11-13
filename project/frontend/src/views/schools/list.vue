@@ -92,7 +92,7 @@
           @click="goDetail(r.id)"
         >
           <div class="recommend-card-head">
-            <el-avatar :size="36" shape="square">{{ r.name.slice(0, 1) }}</el-avatar>
+            <el-avatar :size="36" shape="square" :src="r.logo_url || undefined">{{ r.name.slice(0, 1) }}</el-avatar>
             <div class="recommend-card-meta">
               <div class="recommend-name-row">
                 <span class="recommend-name">{{ r.name }}</span>
@@ -124,7 +124,7 @@
     <section v-else class="school-grid">
       <article v-for="s in schools" :key="s.id" class="school-card" @click="goDetail(s.id)">
         <div class="school-card-head">
-          <el-avatar :size="44" shape="square">{{ s.name.slice(0, 1) }}</el-avatar>
+          <el-avatar :size="44" shape="square" :src="s.logo_url || undefined" class="school-logo">{{ s.name.slice(0, 1) }}</el-avatar>
           <div class="school-card-meta">
             <h3>{{ s.name }}</h3>
             <div class="school-card-tags">

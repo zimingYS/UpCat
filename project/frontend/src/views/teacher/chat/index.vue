@@ -30,7 +30,7 @@
           :class="{ active: activeId === c.id }"
           @click="selectSession(c.id)"
         >
-          <el-avatar :size="36">{{ c.student_name.charAt(0) }}</el-avatar>
+          <UserAvatar :name="c.student_name" :avatar-url="c.student_avatar || ''" :size="36" />
           <div class="tc-item-body">
             <div class="tc-item-head">
               <span class="tc-name">{{ c.student_name }}</span>
@@ -48,7 +48,8 @@
       <section class="tc-chat" v-loading="messageLoading">
         <template v-if="activeSession">
           <header class="tc-chat-head">
-            <div>
+            <UserAvatar :name="activeSession.student_name" :avatar-url="activeSession.student_avatar || ''" :size="34" />
+            <div class="tc-head-main">
               <h3>{{ activeSession.student_name }}</h3>
               <p>{{ activeSession.subject }} · {{ statusText(activeSession.status) }}</p>
             </div>
@@ -72,8 +73,11 @@
               class="tc-bubble-wrap"
               :class="{ mine: isMine(msg) }"
             >
-              <div class="tc-bubble">{{ msg.body }}</div>
-              <span class="tc-bubble-time">{{ formatChatTime(msg.created_at) }}</span>
+              <UserAvatar :name="msg.sender_name" :avatar-url="msg.sender_avatar || ''" :size="30" />
+              <div class="tc-bubble-body">
+                <div class="tc-bubble">{{ msg.body }}</div>
+                <span class="tc-bubble-time">{{ formatChatTime(msg.created_at) }}</span>
+              </div>
             </div>
           </div>
           <footer v-if="activeSession.status === 'open'" class="tc-chat-input">
@@ -119,6 +123,7 @@ import { ElMessage, ElMessageBox } from "element-plus";
 import { formatChatTime, useConsultChat } from "@/composables/useConsultChat.ts";
 import AdminHero from "@/components/admin/AdminHero.vue";
 import AdminStat from "@/components/admin/AdminStat.vue";
+import UserAvatar from "@/components/user/UserAvatar.vue";
 
 const { t } = useI18n();
 
@@ -214,10 +219,10 @@ onMounted(async () => {
   box-shadow: 0 1px 2px rgba(16, 24, 40, 0.03), 0 18px 40px -28px rgba(16, 24, 40, 0.24);
   backdrop-filter: saturate(180%) blur(18px);
 }
-.tc-chat-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--el-border-color-lighter); h3 { margin: 0; font-size: 15px; font-weight: 600; } p { margin: 2px 0 0; font-size: 12px; color: var(--el-text-color-secondary); } }
+.tc-chat-head { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--el-border-color-lighter); .tc-head-main { flex: 1; min-width: 0; } h3 { margin: 0; font-size: 15px; font-weight: 600; } p { margin: 2px 0 0; font-size: 12px; color: var(--el-text-color-secondary); } }
 .tc-chat-body { flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
 .tc-empty-inline { margin: auto; font-size: 13px; color: var(--el-text-color-secondary); }
-.tc-bubble-wrap { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; .tc-bubble { max-width: 70%; padding: 8px 12px; border-radius: 12px 12px 12px 4px; background: var(--el-fill-color-light); font-size: 13px; line-height: 1.5; white-space: pre-wrap; word-break: break-word; } .tc-bubble-time { font-size: 11px; color: var(--el-text-color-secondary); } &.mine { align-items: flex-end; .tc-bubble { border-radius: 12px 12px 4px 12px; background: var(--el-color-primary); color: #fff; } } }
+.tc-bubble-wrap { display: flex; align-items: flex-start; gap: 8px; .tc-bubble-body { display: flex; flex-direction: column; gap: 2px; max-width: 70%; } .tc-bubble { padding: 8px 12px; border-radius: 12px 12px 12px 4px; background: var(--el-fill-color-light); font-size: 13px; line-height: 1.5; white-space: pre-wrap; word-break: break-word; } .tc-bubble-time { font-size: 11px; color: var(--el-text-color-secondary); } &.mine { flex-direction: row-reverse; .tc-bubble-body { align-items: flex-end; } .tc-bubble { border-radius: 12px 12px 4px 12px; background: var(--el-color-primary); color: #fff; } } }
 .tc-chat-input { display: flex; gap: 8px; padding: 10px; border-top: 1px solid var(--el-border-color-lighter); align-items: flex-end; .el-button { flex-shrink: 0; } }
 .tc-closed { padding: 12px; text-align: center; font-size: 12px; color: var(--el-text-color-secondary); border-top: 1px solid var(--el-border-color-lighter); background: var(--el-fill-color-lighter); }
 .tc-empty { flex: 1; display: flex; align-items: center; justify-content: center; font-size: 14px; color: var(--el-text-color-secondary); }

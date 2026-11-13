@@ -21,6 +21,8 @@ pub struct ConsultationMessage {
     pub consultation_id: Uuid,
     pub sender_id: Uuid,
     pub sender_name: String,
+    /// 发送者头像相对路径（NULL = 未设置，前端回落到首字母）
+    pub sender_avatar: Option<String>,
     pub body: String,
     pub created_at: DateTime<Utc>,
 }
@@ -34,8 +36,11 @@ pub struct ConsultationSummary {
     pub id: Uuid,
     pub student_id: Uuid,
     pub student_name: String,
+    /// 学生 / 教师头像（NULL = 未设置）
+    pub student_avatar: Option<String>,
     pub teacher_id: Uuid,
     pub teacher_name: String,
+    pub teacher_avatar: Option<String>,
     pub subject: String,
     pub status: String,
     pub last_message_at: DateTime<Utc>,
@@ -68,6 +73,9 @@ pub struct TeacherOption {
     pub name: String,
     /// 最近发布职位所属公司，仅作辨识用的辅助信息。
     pub college: Option<String>,
+    pub avatar_url: Option<String>,
+    /// 是否是当前学生的指导老师（前端置顶分组用）
+    pub is_advisor: bool,
 }
 
 /// 咨询仓储端口。
@@ -97,7 +105,7 @@ pub trait ConsultationRepo: Send + Sync {
     /// 关闭会话；返回是否真的由 open 变为 closed。
     async fn close(&self, id: Uuid, me: Uuid) -> RepoResult<bool>;
     /// 可咨询教师列表（`users.role='teacher'` 且启用）。
-    async fn teachers(&self) -> RepoResult<Vec<TeacherOption>>;
+    async fn teachers(&self, me: Uuid) -> RepoResult<Vec<TeacherOption>>;
 }
 
 /// 消息正文长度上限（与迁移里的 CHECK 保持一致）。

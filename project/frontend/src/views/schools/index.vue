@@ -3,7 +3,7 @@
     <!-- 顶部院校信息头 -->
     <header class="school-head">
       <div class="head-main">
-        <el-avatar :size="56" shape="square" :src="logo" class="logo">{{ short }}</el-avatar>
+        <el-avatar :size="56" shape="square" :src="detail?.logo_url || undefined" class="logo">{{ short }}</el-avatar>
         <div class="head-info">
           <div class="head-title">
             <h1>{{ detail?.name ?? "加载中…" }}</h1>
@@ -65,7 +65,10 @@
           >
             <div class="major-head">
               <b>{{ m.name }}</b>
-              <el-tag v-if="m.category" size="small" round effect="plain">{{ m.category }}</el-tag>
+              <span class="major-tags">
+                <el-tag v-if="m.degree_type" size="small" round effect="plain" type="success">{{ m.degree_type }}</el-tag>
+                <el-tag v-if="m.category" size="small" round effect="plain">{{ m.category }}</el-tag>
+              </span>
             </div>
             <p>{{ m.intro || "暂无专业介绍" }}</p>
             <small class="major-meta">
@@ -85,12 +88,28 @@
           <div class="chart">
             <ChartCard :option="lineOption" height="160px" />
           </div>
-          <el-table :data="rows" stripe class="score-table">
-            <el-table-column :label="$t('views.schools.year')" prop="year" width="72" />
-            <el-table-column :label="$t('views.schools.line')" prop="rank" min-width="100" />
-            <el-table-column :label="$t('views.schools.admit')" prop="plan" width="72" />
-            <el-table-column :label="$t('views.schools.apply')" prop="apply" width="72" />
-            <el-table-column :label="$t('views.schools.ratio')" prop="ratio" width="96" />
+          <el-table :data="rowsForTable" stripe class="score-table">
+            <el-table-column :label="$t('views.schools.year')" prop="year" width="60" />
+            <el-table-column :label="$t('views.schools.type')" width="62">
+              <template #default="{ row }">
+                <el-tag size="small" round effect="plain" :type="row.tagType">{{ row.type }}</el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column
+              :label="allOverseas ? $t('views.schools.avgScore') : $t('views.schools.line')"
+              prop="score"
+              min-width="82"
+            />
+            <el-table-column :label="$t('views.schools.rank')" prop="rank" min-width="82" />
+            <el-table-column :label="$t('views.schools.admit')" prop="admit" width="62" />
+            <el-table-column :label="$t('views.schools.apply')" prop="apply" width="62" />
+            <el-table-column :label="$t('views.schools.ratio')" prop="ratio" width="76" />
+            <el-table-column
+              :label="$t('views.schools.remark')"
+              prop="remark"
+              min-width="110"
+              show-overflow-tooltip
+            />
           </el-table>
         </article>
       </section>
@@ -112,7 +131,6 @@ import { useRouter, useRoute } from "vue-router";
 import { useI18n } from "vue-i18n";
 import { ArrowLeft, ChatDotRound, Link, Location, Promotion, Star } from "@element-plus/icons-vue";
 import { ElMessage } from "element-plus";
-import logo from "@/assets/images/logo/UpCat.jpg";
 import * as echarts from "echarts";
 import ChartCard from "@/components/ChartCard.vue";
 import { institutionApi, type AdmissionRecord, type InstitutionDetail } from "@/api/school.ts";
@@ -206,32 +224,65 @@ const scoreRange = computed(() => {
   return `${Math.min(...years)}-${Math.max(...years)}`;
 });
 
+/** 升学类型标签：考研 / 保研 / 留学 */
+const EXAM_TYPE_LABELS: Record<string, { label: string; tag: "primary" | "success" | "warning" }> = {
+  kaoyan: { label: "考研", tag: "primary" },
+  baoyan: { label: "保研", tag: "success" },
+  liuxue: { label: "留学", tag: "warning" }
+};
+const examType = (t: string) => EXAM_TYPE_LABELS[t] ?? { label: t, tag: "info" as const };
+
 const rowsForTable = computed(() =>
-  rows.value.map((r) => ({
-    year: r.year,
-    rank: r.min_rank != null ? `${r.min_rank} ~ ${r.max_rank ?? "—"}` : "—",
-    plan: r.plan_count ?? "—",
-    apply: r.applied_count ?? "—",
-    ratio:
-      r.plan_count && r.applied_count && r.plan_count > 0
-        ? `${(r.applied_count / r.plan_count).toFixed(1)} : 1`
-        : "—"
-  }))
+  rows.value.map((r) => {
+    const admitted = r.admitted_count ?? r.plan_count ?? null;
+    return {
+      year: r.year,
+      type: examType(r.exam_type).label,
+      tagType: examType(r.exam_type).tag,
+      score:
+        r.min_score != null ? `${r.min_score} ~ ${r.max_score ?? "—"}` : "—",
+      rank:
+        r.min_rank != null ? `${r.min_rank} ~ ${r.max_rank ?? "—"}` : "—",
+      admit: admitted ?? "—",
+      apply: r.applied_count ?? "—",
+      ratio:
+        admitted && r.applied_count && admitted > 0
+          ? `${(r.applied_count / admitted).toFixed(1)} : 1`
+          : "—",
+      remark: r.note || "—"
+    };
+  })
 );
 
-const lineOption = computed<echarts.EChartsOption>(() => ({
-  tooltip: { trigger: "axis" },
-  grid: { left: 64, right: 16, top: 16, bottom: 28 },
-  xAxis: { type: "category", boundaryGap: false, data: rowsForTable.value.map((r) => String(r.year)) },
-  yAxis: { type: "value", scale: true },
-  series: [{
-    type: "line",
-    smooth: true,
-    symbolSize: 6,
-    data: rows.value.map((r) => r.min_rank ?? 0),
-    label: { show: true, position: "top", formatter: "{c}" }
-  }]
-}));
+/** 全部记录都是留学申请制时，分数列改称「录取均分」、位次列必然为空 */
+const allOverseas = computed(
+  () => rows.value.length > 0 && rows.value.every((r) => r.exam_type === "liuxue")
+);
+
+const lineOption = computed<echarts.EChartsOption>(() => {
+  // 图表优先画复试线（与管理端口径一致）；记录都没有分数时退回画位次
+  const hasScore = rows.value.some((r) => r.min_score != null);
+  const data = rows.value.map((v) =>
+    hasScore ? (v.min_score ?? v.min_rank ?? 0) : (v.min_rank ?? 0)
+  );
+  return {
+    tooltip: { trigger: "axis" },
+    grid: { left: 56, right: 16, top: 16, bottom: 28 },
+    yAxis: {
+      type: "value",
+      scale: true,
+      name: hasScore ? (allOverseas.value ? "录取均分" : "复试线") : "最低位次"
+    },
+    xAxis: { type: "category", boundaryGap: false, data: rowsForTable.value.map((r) => String(r.year)) },
+    series: [{
+      type: "line",
+      smooth: true,
+      symbolSize: 6,
+      data,
+      label: { show: true, position: "top", formatter: "{c}" }
+    }]
+  };
+});
 
 const toggleFav = async () => {
   if (!detail.value) return;
@@ -317,6 +368,7 @@ const contact = () => {
 .major.on { border-color: var(--el-color-primary); background: color-mix(in srgb, var(--el-color-primary) 8%, var(--el-bg-color)); }
 .major-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .major-head b { font-size: 15px; font-weight: 600; }
+.major-tags { display: inline-flex; align-items: center; gap: 6px; flex: none; }
 .major p { margin: 6px 0 0; font-size: 13px; line-height: 1.6; color: var(--el-text-color-regular); }
 .major-meta { display: block; margin-top: 8px; font-size: 12px; color: var(--el-text-color-secondary); }
 .score-table { margin-top: 10px; border-radius: 10px; }

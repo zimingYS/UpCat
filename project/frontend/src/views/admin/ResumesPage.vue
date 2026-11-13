@@ -146,50 +146,25 @@
         </div>
       </section>
 
-      <!-- 右：学生档案 -->
-      <aside class="profile-panel">
-        <div class="panel-head"><b>学生档案</b></div>
-        <template v-if="current">
-          <div class="profile-list">
-            <div class="profile-row"><small>学号</small><b>{{ current.student_no || "—" }}</b></div>
-            <div class="profile-row">
-              <small>年级班级</small>
-              <b>{{ current.grade || "—" }} · {{ current.class_name || "—" }}</b>
-            </div>
-            <div class="profile-row"><small>专业</small><b>{{ current.major || "—" }}</b></div>
-            <div class="profile-row"><small>GPA</small><b>{{ current.gpa ?? "—" }}</b></div>
-            <div class="profile-row">
-              <small>目标方向</small>
-              <b>
-                <i v-if="current.goal_direction" class="mini-tag job">{{ current.goal_direction }}</i>
-                <template v-else>—</template>
-              </b>
-            </div>
-            <div class="profile-row">
-              <small>测评类型</small>
-              <b>{{ current.holland_code || "未测评" }}</b>
-            </div>
-          </div>
-          <div class="skill-block">
-            <small>技能标签</small>
-            <div class="skill-tags">
-              <template v-if="current.skill_tags.length">
-                <span v-for="tag in current.skill_tags.slice(0, 8)" :key="tag" class="skill-tag">{{ tag }}</span>
-                <span v-if="current.skill_tags.length > 8" class="skill-more">+{{ current.skill_tags.length - 8 }}</span>
-              </template>
-              <span v-else class="skill-none">未填写</span>
-            </div>
-          </div>
-          <div v-if="current.review_comment" class="review-history">
-            <small>最近审核意见（第 {{ current.review_round }} 轮）</small>
-            <p>{{ current.review_comment }}</p>
-            <p class="review-meta">
-              {{ current.reviewer_name || "管理员" }} · {{ formatTime(current.reviewed_at || "") }}
-            </p>
-          </div>
-        </template>
-        <div v-else class="profile-empty">暂无选中简历</div>
-      </aside>
+      <!-- 右：学生档案卡片（与教师端共用组件） -->
+      <StudentProfileCard
+        :name="current?.student_name"
+        :avatar-url="current?.student_avatar_url"
+        :student-no="current?.student_no"
+        :grade="current?.grade"
+        :class-name="current?.class_name"
+        :major="current?.major"
+        :gpa="current?.gpa"
+        :goal-direction="current?.goal_direction"
+        :skill-tags="current?.skill_tags"
+        :holland-code="current?.holland_code"
+        :version="current?.version"
+        :sections="current?.content?.sections"
+        :review-round="current?.review_round"
+        :review-comment="current?.review_comment"
+        :reviewer-name="current?.reviewer_name"
+        :reviewed-at="current?.reviewed_at"
+      />
     </div>
   </div>
 </template>
@@ -204,6 +179,7 @@ import {
   type ResumeStats,
 } from "@/api/admin/resumes.ts";
 import ResumePaper from "@/components/resume/ResumePaper.vue";
+import StudentProfileCard from "@/components/resume/StudentProfileCard.vue";
 import AdminHero from "@/components/admin/AdminHero.vue";
 import AdminStat from "@/components/admin/AdminStat.vue";
 import UserAvatar from "@/components/user/UserAvatar.vue";
@@ -387,10 +363,10 @@ onMounted(reload);
 /* 三栏等高，撑满页头之外的全部剩余高度 */
 .review-grid {
   flex: 1; min-height: 0;
-  display: grid; grid-template-columns: 300px minmax(0, 1fr) 248px; gap: 12px; align-items: stretch;
+  display: grid; grid-template-columns: 300px minmax(0, 1fr) 300px; gap: 12px; align-items: stretch;
 }
 
-.queue-panel, .profile-panel {
+.queue-panel {
   display: flex; flex-direction: column; min-height: 0;
   background: color-mix(in srgb, var(--el-bg-color) 76%, transparent);
   border: 1px solid color-mix(in srgb, var(--el-border-color) 45%, transparent);
@@ -398,7 +374,6 @@ onMounted(reload);
   box-shadow: 0 1px 2px rgba(16, 24, 40, 0.03), 0 18px 40px -28px rgba(16, 24, 40, 0.22);
   backdrop-filter: saturate(180%) blur(18px);
 }
-.profile-panel { overflow-y: auto; }
 .queue-head-right { display: flex; align-items: center; gap: 8px; }
 .queue-size {
   padding: 2px 6px; border-radius: 7px; font-size: 11.5px; outline: none; cursor: pointer;
@@ -485,24 +460,6 @@ onMounted(reload);
   &::-webkit-scrollbar { width: 6px; }
   &::-webkit-scrollbar-thumb { border-radius: 3px; background: var(--el-border-color); }
 }
-
-.profile-list { display: flex; flex-direction: column; gap: 8px; }
-.profile-row { display: flex; flex-direction: column; gap: 2px;
-  small { font-size: 11px; color: var(--el-text-color-secondary); }
-  b { font-size: 13px; color: var(--el-text-color-primary); } }
-.mini-tag { padding: 1px 7px; border-radius: 6px; font-size: 10.5px; font-weight: 700; font-style: normal;
-  &.job { color: var(--el-color-primary); background: var(--el-color-primary-light-9); } }
-.skill-block { margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--el-border-color);
-  small { font-size: 11px; color: var(--el-text-color-secondary); } }
-.skill-tags { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
-.skill-tag { padding: 1px 8px; border-radius: 6px; font-size: 11px; background: var(--el-color-primary-light-9); color: var(--el-color-primary); }
-.skill-more { font-size: 11px; color: var(--el-text-color-secondary); }
-.skill-none { font-size: 12px; color: var(--el-text-color-placeholder); }
-.review-history { margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--el-border-color);
-  small { font-size: 11px; color: var(--el-text-color-secondary); }
-  p { margin-top: 6px; font-size: 12.5px; color: var(--el-text-color-regular); line-height: 1.6; }
-  .review-meta { font-size: 11px; color: var(--el-text-color-placeholder); } }
-.profile-empty { padding: 40px 0; text-align: center; font-size: 12.5px; color: var(--el-text-color-placeholder); }
 
 @media (max-width: 1200px) {
   .review-grid { grid-template-columns: 1fr; }

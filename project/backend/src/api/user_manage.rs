@@ -114,6 +114,8 @@ pub struct StudentSummaryDto {
     pub dest_confirmed: i64,
     /// 未登记去向人数。
     pub dest_unregistered: i64,
+    /// 当前口径下的班级数。
+    pub classes: i64,
 }
 
 #[derive(Serialize)]
@@ -380,6 +382,7 @@ pub async fn list_students(
                 dest_pending: summary.dest_pending,
                 dest_confirmed: summary.dest_confirmed,
                 dest_unregistered: summary.dest_unregistered,
+                classes: summary.classes,
             },
         },
         &request_id,
@@ -503,6 +506,7 @@ pub struct NotifyStudentBody {
 }
 
 /// `POST /api/v1/admin/students/{user_id}/notify` —— 管理员给学生发站内信。
+/// `POST /api/v1/teacher/students/{user_id}/notify` —— 教师给**本人名下**学生发站内信（越权 403）。
 pub async fn notify_student(
     State(state): State<AppState>,
     Extension(request_id): Extension<RequestId>,
@@ -511,7 +515,15 @@ pub async fn notify_student(
     Json(body): Json<NotifyStudentBody>,
 ) -> Result<Json<ApiResponse<()>>, ApiError> {
     if !context.user.is_admin() {
-        return Err(AppError::forbidden("仅管理员可发送站内信").into_api(request_id));
+        if !context.user.is_teacher() {
+            return Err(AppError::forbidden("仅管理员或教师可发送站内信").into_api(request_id));
+        }
+        // 复用「我的学生」鉴权：不在名下直接 403，避免教师向任意学生群发。
+        state
+            .user_manage
+            .teacher_student_detail(&context.user, user_id)
+            .await
+            .map_err(|e| e.into_api(request_id.clone()))?;
     }
     let title = body.title.trim();
     let content = body.content.trim();
@@ -602,6 +614,51 @@ pub async fn assign_advisor(
     Ok(Json(ApiResponse::ok((), &request_id, message)))
 }
 
+#[derive(Deserialize)]
+pub struct AssignClassAdvisorBody {
+    pub grade: String,
+    pub class_name: String,
+    /// 目标指导老师；null = 解除该班全部学生的绑定。
+    pub advisor_id: Option<Uuid>,
+}
+
+#[derive(Serialize)]
+pub struct AssignClassAdvisorDto {
+    /// 受影响的学生数
+    pub updated: u64,
+}
+
+/// `PUT /api/v1/admin/classes/advisor` —— 按「年级 + 班级」批量分配指导老师（班主任制）。
+pub async fn assign_class_advisor(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    context: AuthContext,
+    Json(body): Json<AssignClassAdvisorBody>,
+) -> Result<Json<ApiResponse<AssignClassAdvisorDto>>, ApiError> {
+    let updated = state
+        .user_manage
+        .assign_class_advisor(
+            &context.user,
+            &body.grade,
+            &body.class_name,
+            body.advisor_id,
+        )
+        .await
+        .map_err(|e| e.into_api(request_id.clone()))?;
+    let message = if updated == 0 {
+        "该班级下暂无学生"
+    } else if body.advisor_id.is_some() {
+        "已按班级分配指导老师"
+    } else {
+        "已解除该班指导老师"
+    };
+    Ok(Json(ApiResponse::ok(
+        AssignClassAdvisorDto { updated },
+        &request_id,
+        message,
+    )))
+}
+
 /// 把查询参数转成学生过滤条件（管理端 / 教师端共用）。
 fn student_filter_from_query(
     q: &ListStudentQuery,
@@ -677,6 +734,7 @@ pub async fn teacher_students(
                 dest_pending: summary.dest_pending,
                 dest_confirmed: summary.dest_confirmed,
                 dest_unregistered: summary.dest_unregistered,
+                classes: summary.classes,
             },
         },
         &request_id,

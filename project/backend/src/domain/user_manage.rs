@@ -118,6 +118,8 @@ pub struct StudentSummary {
     pub dest_confirmed: i64,
     /// 未登记去向的人数（无 career_outcomes 行）。
     pub dest_unregistered: i64,
+    /// 当前口径下涉及的不同班级数（教师端「我带 N 个班」）。
+    pub classes: i64,
 }
 
 /// 升学目标条目（管理端学生详情用）。
@@ -213,6 +215,14 @@ pub trait UserManageRepo: Send + Sync {
     async fn list_teachers(&self) -> RepoResult<Vec<TeacherRecord>>;
     /// 设置/清除学生的指导老师；学生或老师不存在时返回 NotFound。
     async fn set_advisor(&self, student_id: Uuid, advisor_id: Option<Uuid>) -> RepoResult<()>;
+    /// 按年级 + 班级批量设置指导老师（班主任制：一个班一个老师），返回受影响学生数。
+    /// `advisor_id = None` 表示解除该班全部学生的指导老师。
+    async fn assign_advisor_by_class(
+        &self,
+        grade: &str,
+        class_name: &str,
+        advisor_id: Option<Uuid>,
+    ) -> RepoResult<u64>;
 }
 
 /// 将 RepoError 映射为用户可读的消息（供 application 层复用）。

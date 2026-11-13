@@ -32,7 +32,7 @@
           :class="{ active: activeId === c.id }"
           @click="selectSession(c.id)"
         >
-          <el-avatar :size="40">{{ c.teacher_name.charAt(0) }}</el-avatar>
+          <UserAvatar :name="c.teacher_name" :avatar-url="c.teacher_avatar || ''" :size="40" />
           <div class="cs-item-body">
             <div class="cs-item-head">
               <span class="cs-name">{{ c.teacher_name }}</span>
@@ -50,7 +50,8 @@
       <section class="cs-chat" v-loading="messageLoading">
         <template v-if="activeSession">
           <header class="cs-chat-head">
-            <div>
+            <UserAvatar :name="activeSession.teacher_name" :avatar-url="activeSession.teacher_avatar || ''" :size="34" />
+            <div class="cs-head-main">
               <h3>{{ activeSession.teacher_name }}</h3>
               <p>{{ activeSession.subject }} · {{ statusText(activeSession.status) }}</p>
             </div>
@@ -74,8 +75,11 @@
               class="cs-bubble-wrap"
               :class="{ mine: isMine(msg) }"
             >
-              <div class="cs-bubble">{{ msg.body }}</div>
-              <span class="cs-bubble-time">{{ formatChatTime(msg.created_at) }}</span>
+              <UserAvatar :name="msg.sender_name" :avatar-url="msg.sender_avatar || ''" :size="30" />
+              <div class="cs-bubble-body">
+                <div class="cs-bubble">{{ msg.body }}</div>
+                <span class="cs-bubble-time">{{ formatChatTime(msg.created_at) }}</span>
+              </div>
             </div>
           </div>
           <footer v-if="activeSession.status === 'open'" class="cs-chat-input">
@@ -101,9 +105,18 @@
     <el-dialog v-model="createVisible" :title="$t('views.portal.consult.newChat')" width="420px">
       <el-form label-position="top">
         <el-form-item :label="$t('views.portal.consult.selectTeacher')">
-          <el-select v-model="teacherId" style="width: 100%" :placeholder="$t('views.portal.consult.selectTeacher')">
-            <el-option v-for="item in teachers" :key="item.id" :label="item.name" :value="item.id" />
+          <el-select v-model="teacherId" style="width: 100%" :placeholder="$t('views.portal.consult.selectTeacher')" filterable>
+            <el-option-group v-if="advisorTeacher" label="我的指导老师">
+              <el-option :label="advisorTeacher.name" :value="advisorTeacher.id">
+                <span class="opt-name">{{ advisorTeacher.name }}</span>
+                <span class="opt-tag">指导老师</span>
+              </el-option>
+            </el-option-group>
+            <el-option-group :label="advisorTeacher ? '其他教师' : '可选教师'">
+              <el-option v-for="item in otherTeachers" :key="item.id" :label="item.name" :value="item.id" />
+            </el-option-group>
           </el-select>
+          <p class="pick-hint">可以向任意教师发起咨询；指导老师会同步看到你的学籍与去向记录。</p>
         </el-form-item>
         <el-form-item :label="$t('views.portal.consult.subject')">
           <el-input
@@ -132,6 +145,7 @@ import { ElMessage, ElMessageBox } from "element-plus";
 import AdminHero from "@/components/admin/AdminHero.vue";
 import AdminStat from "@/components/admin/AdminStat.vue";
 import { formatChatTime, useConsultChat } from "@/composables/useConsultChat.ts";
+import UserAvatar from "@/components/user/UserAvatar.vue";
 
 const { t } = useI18n();
 
@@ -162,6 +176,10 @@ const teacherId = ref("");
 const subjectInput = ref("");
 
 const openCount = computed(() => sessions.value.filter((item) => item.status === "open").length);
+
+/** 指导老师置顶，其他教师平铺（是否可咨询非导师：允许，但会标注来源） */
+const advisorTeacher = computed(() => teachers.value.find((t) => t.is_advisor) ?? null);
+const otherTeachers = computed(() => teachers.value.filter((t) => !t.is_advisor));
 
 
 const filteredSessions = computed(() => {
@@ -262,10 +280,13 @@ onMounted(async () => {
   box-shadow: 0 1px 2px rgba(16, 24, 40, 0.03), 0 18px 40px -28px rgba(16, 24, 40, 0.22);
   backdrop-filter: saturate(180%) blur(18px);
 }
-.cs-chat-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 16px; border-bottom: 1px solid var(--el-border-color-lighter); h3 { margin: 0; font-size: 15px; font-weight: 600; } p { margin: 2px 0 0; font-size: 12px; color: var(--el-text-color-secondary); } }
+.cs-chat-head { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--el-border-color-lighter); .cs-head-main { flex: 1; min-width: 0; } h3 { margin: 0; font-size: 15px; font-weight: 600; } p { margin: 2px 0 0; font-size: 12px; color: var(--el-text-color-secondary); } }
+.opt-name { margin-right: 8px; }
+.opt-tag { font-size: 11px; color: var(--el-color-primary); }
+.pick-hint { margin: 6px 0 0; font-size: 12px; line-height: 1.5; color: var(--el-text-color-secondary); }
 .cs-chat-body { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
 .cs-empty-inline { margin: auto; font-size: 13px; color: var(--el-text-color-secondary); }
-.cs-bubble-wrap { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; .cs-bubble { max-width: 70%; padding: 8px 12px; border-radius: 12px 12px 12px 4px; background: var(--el-fill-color-light); font-size: 14px; line-height: 1.5; color: var(--el-text-color-primary); white-space: pre-wrap; word-break: break-word; } .cs-bubble-time { font-size: 11px; color: var(--el-text-color-secondary); } &.mine { align-items: flex-end; .cs-bubble { border-radius: 12px 12px 4px 12px; background: var(--el-color-primary); color: #fff; } } }
+.cs-bubble-wrap { display: flex; align-items: flex-start; gap: 8px; .cs-bubble-body { display: flex; flex-direction: column; gap: 4px; max-width: 70%; } .cs-bubble { padding: 8px 12px; border-radius: 12px 12px 12px 4px; background: var(--el-fill-color-light); font-size: 14px; line-height: 1.5; color: var(--el-text-color-primary); white-space: pre-wrap; word-break: break-word; } .cs-bubble-time { font-size: 11px; color: var(--el-text-color-secondary); } &.mine { flex-direction: row-reverse; .cs-bubble-body { align-items: flex-end; } .cs-bubble { border-radius: 12px 12px 4px 12px; background: var(--el-color-primary); color: #fff; } } }
 .cs-chat-input { display: flex; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--el-border-color-lighter); align-items: flex-end; .el-button { flex-shrink: 0; } }
 .cs-closed { padding: 12px; text-align: center; font-size: 12px; color: var(--el-text-color-secondary); border-top: 1px solid var(--el-border-color-lighter); background: var(--el-fill-color-lighter); }
 .cs-empty { flex: 1; display: flex; align-items: center; justify-content: center; color: var(--el-text-color-secondary); font-size: 14px; }
