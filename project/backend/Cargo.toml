@@ -68,7 +68,7 @@ argon2 = "0.6"
 # 图形验证码：PNG 绘制（image/imageproc）、进程内 TTL 缓存（moka）、
 # data URI 编码（base64）、字符位置与噪点随机化（rand）
 image = "0.25"
-imageproc = "0.25"
+imageproc = "0.27"
 moka = { version = "0.12", features = ["future"] }
 base64 = "0.23"
 rand = "0.9"

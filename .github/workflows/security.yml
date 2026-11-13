@@ -33,11 +33,13 @@ jobs:
         with:
           tool: cargo-audit
 
-      - name: npm 生产依赖审计
+      - name: npm 全量依赖审计（含 dev）
         id: npm
         continue-on-error: true
         working-directory: project/frontend
-        run: npm audit --package-lock-only --omit=dev --audit-level=high
+        # 不加 --omit=dev：2026-11-13 的 11 个 Dependabot 警报全部来自 dev 工具链，
+        # 只审计生产依赖会静默漏报构建期漏洞。
+        run: npm audit --package-lock-only --audit-level=high
 
       - name: Python 依赖审计
         id: python
@@ -60,7 +62,7 @@ jobs:
             echo ""
             echo "| 生态 | 范围 | 结果 |"
             echo "|---|---|---|"
-            echo "| npm | 生产依赖（--omit=dev） | ${{ steps.npm.outcome }} |"
+            echo "| npm | 全量依赖（含 dev） | ${{ steps.npm.outcome }} |"
             echo "| pip | project/ai-service/requirements.txt | ${{ steps.python.outcome }} |"
             echo "| Cargo | project/backend/Cargo.lock | ${{ steps.cargo.outcome }} |"
             echo ""
