@@ -1,0 +1,239 @@
+# 升学猫 UpCat · CI/CD 与依赖治理
+
+> 建立日期：2026-11-13　|　代码基线：`3906200`　|　仓库：`git@github.com:zimingYS/AAA.git`
+> 本文是 `.github/` 与 `project/deploy/compose.ghcr.yaml` 的权威说明；修改流水线时请同步更新本文。
+
+## 0. 结论先行
+
+仓库原先**没有任何 `.github/` 配置**：既无流水线、也无 Dependabot，质量保障完全依赖本地手工执行。本轮新增 3 条 workflow、1 份 Dependabot 配置、PR/Issue 模板，以及 GHCR 发版所需的编排覆盖层与部署脚本，形成一条完整链路：
+
+```text
+PR / push(main|develop) → CI 质量门禁（5 项 + 1 个汇总 required check）
+push tag v* / 手动触发 → CD 构建三镜像 → 推送 GHCR → （可选）SSH 部署
+每周一 10:00            → 依赖安全审计（报告型）
+每周一 09:00            → Dependabot 提 5 个生态的更新 PR → 由 CI 把关
+```
+
+本轮只新增/修改配置与文档，**未执行 git commit / push**。
+
+## 1. 交付清单
+
+| 文件 | 作用 | 阻断性 |
+|---|---|---|
+| `.github/workflows/ci.yml` | 前端 / 后端 / AI / 契约 / Compose 五项校验 + `CI 通过` 汇总 | 阻断（契约项为信息型） |
+| `.github/workflows/cd.yml` | tag 或手动触发，矩阵构建三镜像推 GHCR，可选 SSH 部署 | 仅发版时运行 |
+| `.github/workflows/security.yml` | npm / pip / Cargo 依赖漏洞审计，每周一 + 手动 | 报告型，不阻断 |
+| `.github/dependabot.yml` | 5 个生态的依赖更新与分组策略 | PR 由 CI 把关 |
+| `.github/pull_request_template.md` | PR 检查清单（契约、migration、验证命令） | — |
+| `.github/ISSUE_TEMPLATE/config.yml` | Issue 入口指向部署 / CI / 契约文档 | — |
+| `project/deploy/compose.ghcr.yaml` | 生产层把镜像来源从本地 `campuslife-*:0.1.0` 改为 GHCR 发布标签 | — |
+| `project/deploy/scripts/deploy-ghcr.sh` | 服务器侧 pull + up 的幂等部署脚本（经 SSH stdin 执行） | — |
+| `readme/CONTRIBUTING.md` / `readme/README.md` | 挂 CI/CD 入口，补充本地复现命令 | — |
+
+## 2. CI：`ci.yml`
+
+### 2.1 触发与权限
+
+| 项 | 值 | 原因 |
+|---|---|---|
+| `on` | push / PR 到 `main`、`develop`；`workflow_dispatch` | 与 `CONTRIBUTING.md` 的分支策略一致；`develop` 目前远端尚不存在，属预置 |
+| `permissions` | `contents: read` | CI 不需要写权限；`packages: write` 只在 CD 声明 |
+| `concurrency` | `ci-${{ github.ref }}`，`cancel-in-progress: true` | 同一分支连续推送时只跑最新一次 |
+| 工具链 | Node 24 / Python 3.11 / Rust 1.98.0 | 分别对齐 `package.json engines`、`Dockerfile.ai`、`Dockerfile.backend` |
+
+### 2.2 Job 矩阵
+
+| Job | 命令 | 关键点 |
+|---|---|---|
+| `frontend` | `npm ci` → `npx eslint . --max-warnings=0` → `npx oxlint .` → `npm run type-check` → `npm run build-only` | **不用 `npm run lint`**：该脚本含 `--fix`，CI 里会自动改写文件并返回 0，等于没检查 |
+| `backend` | `cargo fmt --all -- --check` → migration 编号唯一性 → `cargo clippy --all-targets --locked -- -D warnings` → `cargo test --locked` | 后端**不需要数据库**：项目禁用 `sqlx::query!` 编译期宏，`migrate!` 只读 `migrations/` 目录 |
+| `ai` | `pip install -r requirements.txt` → `compileall` → `python -m unittest discover -s tests -v` | 用项目自述的 unittest（标准库），无需额外装 pytest |
+| `contract` | `python check_routes.py`（CWD=`project/docs/contract`） | 输出路由/契约差集写入 Step Summary；**信息型，见 §7** |
+| `compose` | 三层 `docker compose ... config --quiet` | 必须在 `project/deploy` 下执行，`include` 与 `build` 的相对路径按 CWD 解析 |
+| `ci-ok` | `needs.*.result` 汇总 | 分支保护只需勾这一个 check，后续加 job 不必改保护规则 |
+
+### 2.3 本地复现命令
+
+```bash
+# 前端（注意：lint 用只读命令，不要跑 npm run lint）
+cd project/frontend
+npm ci --no-audit --no-fund
+npx eslint . --max-warnings=0
+npx oxlint .
+npm run type-check
+npm run build-only
+
+# 后端（无需启动 PostgreSQL / Redis）
+cd project/backend
+cargo fmt --all -- --check
+cargo clippy --all-targets --locked -- -D warnings
+cargo test --locked
+
+# AI 服务
+cd project/ai-service
+python -m pip install -r requirements.txt
+python -m unittest discover -s tests -v
+
+# 契约与编排
+cd project/docs/contract && python check_routes.py
+cd project/deploy && docker compose -f compose.yaml -f compose.prod.yaml -f compose.ghcr.yaml config --quiet
+```
+
+> Windows 本地提示：若 C 盘空间不足导致链接器 `LNK1108` / `ENOSPC`，把临时目录与构建目录重定向到 E 盘：
+> `TMP='E:\tmp\aaa-build' TEMP='E:\tmp\aaa-build' TMPDIR='E:\tmp\aaa-build' CARGO_TARGET_DIR='E:\tmp\aaa-build\cargo-target' cargo test --locked`
+
+## 3. CD：`cd.yml`
+
+### 3.1 触发策略
+
+| 触发 | 镜像标签 | `latest` |
+|---|---|---|
+| `git push origin v1.4.0` | `v1.4.0` | 刷新 |
+| `workflow_dispatch` + 填 `image_tag` | 输入值（限 `[A-Za-z0-9][A-Za-z0-9._-]{0,127}`） | 不动 |
+| `workflow_dispatch` + 留空 | `sha-<短提交号>` | 不动 |
+
+不对 `main` 的每次 push 构建：Rust release 编译成本高，质量校验由 CI 承担，发版走显式 tag。若确实需要 push main 即发版，在 `cd.yml` 的 `on:` 增加 `push.branches: [main]`，并相应调整 `prepare` 里的 `push_latest` 逻辑。
+
+### 3.2 镜像命名
+
+```text
+ghcr.io/<owner 小写>/upcat-backend:<tag>
+ghcr.io/<owner 小写>/upcat-frontend:<tag>
+ghcr.io/<owner 小写>/upcat-ai:<tag>
+```
+
+`owner` 由 `GITHUB_REPOSITORY_OWNER` 转小写得到（GHCR 不接受大写）。三个镜像用 matrix 并行构建，各自使用 `type=gha` 层缓存；`GITHUB_TOKEN` 直接用于 GHCR 登录，无需另配 PAT。
+
+### 3.3 发版 SOP
+
+```bash
+# 1. 确认 CI 全绿
+# 2. 打标签并推送
+git tag v1.4.0
+git push origin v1.4.0
+# 3. 在 Actions → CD 查看三个 build job，确认 GHCR 里出现对应 tag
+# 4. 部署（二选一）
+#    a) Actions → CD → Run workflow，填 image_tag=v1.4.0，勾选 deploy
+#    b) 服务器上手工执行（见下）
+```
+
+服务器手工部署：
+
+```bash
+cd /srv/upcat/project/deploy        # 路径与 DEPLOY_DIR Secret 一致
+export UPCAT_IMAGE_TAG=v1.4.0
+export GHCR_OWNER=zimingys          # 必须小写，GHCR 不接受大写仓库名
+bash scripts/deploy-ghcr.sh
+```
+
+回滚：把 `UPCAT_IMAGE_TAG` 改成上一个可用标签，重跑同一脚本即可（镜像不可变，`up -d` 会按新标签重建容器；数据库卷不删除，**回滚镜像不等于回滚迁移**，涉及 migration 的回退须另行评估）。
+
+### 3.4 Secrets 与服务器 `.env`
+
+| 位置 | 名称 | 说明 |
+|---|---|---|
+| 仓库 Secrets | `DEPLOY_HOST` | 生产服务器域名 / IP |
+| 仓库 Secrets | `DEPLOY_USER` | SSH 用户（需有 docker 组权限） |
+| 仓库 Secrets | `DEPLOY_SSH_KEY` | ed25519 私钥全文；公钥已在服务器 `authorized_keys` |
+| 仓库 Secrets | `DEPLOY_DIR` | 服务器上 `project/deploy` 的绝对路径 |
+| 服务器 `.env` | `GHCR_USER` / `GHCR_TOKEN` | 拉取私有 GHCR 包的 PAT（`read:packages`） |
+| 服务器 `.env` | `INTERNAL_TOKEN` | Rust ↔ Python 内网互信令牌，**不得使用开发默认值 `upcat-internal-dev`** |
+| 服务器 `.env` | `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_DB` | 与基础层一致 |
+
+脚本强制校验 `.env` 中的 `INTERNAL_TOKEN` 与 GHCR 凭据存在，缺失即失败，避免"部署成功但内网端点裸奔"。令牌不经 SSH 命令行传输；`ssh-keyscan` + `StrictHostKeyChecking=yes` 保留主机校验。
+
+### 3.5 编排三层顺序
+
+```text
+compose.yaml        基础层：服务定义、开发默认值、include 数据库
+  └ compose.prod.yaml   生产约束：非 root、只读根、资源上限、去掉 build
+      └ compose.ghcr.yaml  镜像来源：ghcr.io/<owner>/upcat-*:<tag>
+```
+
+`cd.yml` 的 `compose` 校验、`deploy-ghcr.sh`、服务器手工命令都固定使用这个顺序。
+
+## 4. Dependabot
+
+| 生态 | 目录 | 分组 | PR 上限 |
+|---|---|---|---|
+| `github-actions` | `/` | `actions-all`（全部合并） | 5 |
+| `npm` | `/project/frontend` | `npm-minor-patch` | 10 |
+| `cargo` | `/project/backend` | `cargo-minor-patch` | 10 |
+| `pip` | `/project/ai-service` | `pip-minor-patch` | 10 |
+| `docker` | `/project/deploy` | `docker-all`（扫描 3 个 Dockerfile 的 FROM） | 5 |
+
+统一：每周一 09:00（Asia/Shanghai）、Conventional Commits 前缀 `chore(deps)` / `chore(ci)`、按端打 label。minor/patch 合并为 1 个 PR，major 单独提，便于人工评估破坏性变更。
+
+合并纪律：
+
+1. 先看 `CI 通过`；`docker` 基础镜像升级要同时确认 `Dockerfile.backend` 的 Rust MSRV（sqlx 0.9 要求 ≥1.94）与 `Dockerfile.frontend` 的 Node engines。
+2. `npm` 的 major PR 常连带 ESLint / Vite / TypeScript 破坏性变更，先本地跑只读 lint + type-check + build 再合。
+3. `github-actions` 的 action 升级建议 pin 到主版本 tag；如组织要求供应链加固，可进一步 pin 到 commit SHA。
+4. 依赖 PR 不要和 feature PR 混在一起，避免 lock 文件冲突（见 `CONTRIBUTING.md` §6）。
+
+> 分支说明：仓库目前远端只有 `main` 与两个 feature 分支，`develop` 尚不存在，因此 Dependabot **未指定** `target-branch`（跟随默认分支 `main`）。启用 `develop` 后，给每个 update 增加 `target-branch: develop`。
+
+## 5. 依赖安全审计：`security.yml`
+
+每周一 10:00（UTC 02:00）+ 手动触发，一个 job 内依次跑：
+
+| 生态 | 命令 | 范围 |
+|---|---|---|
+| npm | `npm audit --package-lock-only --omit=dev --audit-level=high` | 仅生产依赖；dev 工具链告警不在此处计入 |
+| pip | `pip-audit -r project/ai-service/requirements.txt` | AI 服务运行依赖 |
+| Cargo | `cargo audit`（经 `taiki-e/install-action` 安装） | `project/backend/Cargo.lock` |
+
+三个 step 各自 `continue-on-error: true`，结果写入 Step Summary。**这是报告型门禁**：已知 dev 工具链存在历史告警，先观察基线；确认三行全为 `success` 后，去掉 `continue-on-error` 即可升级为阻断。
+
+## 6. 仓库设置建议（需在 GitHub 网页端操作，本轮未改）
+
+1. **Branch protection（main）**：Require a pull request before merging；Required status checks 勾 `CI 通过`；Require branches to be up to date；禁止 force push。
+2. **Actions → General → Workflow permissions**：确认允许 `Read and write permissions`（`cd.yml` 已显式声明 `packages: write`，但组织级上限若设为只读仍需放开）。
+3. **Environments**：新建 `production`，建议开启 Required reviewers；把部署 Secrets 挂在 environment 上而不是仓库级，进一步收窄权限。
+4. **GHCR 包可见性**：首次推送后把 `upcat-*` 三个包 link 到本仓库；若保持 private，服务器 `.env` 里的 `GHCR_TOKEN` 必须有 `read:packages`。
+5. **Badge**（可贴到 `readme/README.md`）：
+   `![CI](https://github.com/zimingYS/AAA/actions/workflows/ci.yml/badge.svg)`
+   `![CD](https://github.com/zimingYS/AAA/actions/workflows/cd.yml/badge.svg)`
+
+## 7. 已知限制与未闭环项
+
+| 编号 | 事项 | 影响 / 升级条件 |
+|---|---|---|
+| L1 | **契约门禁是信息型**：`project/docs/contract/check_routes.py` 当前依赖 CWD、只 print 不返回非零码；`openapi.yaml` 与 `router.rs` 存在历史差集 | CI 不会因契约漂移而红。升级条件：脚本改为路径无关 + 差异非空 `sys.exit(1)`，契约补齐差集后，把 `ci.yml` 的 `contract` job 纳入阻断并移除信息型注释 |
+| L2 | **工作区基线被 reset**：`git reflog` 显示 `reset: moving to 3906200`，上一轮 P0 修复对既有文件的改动已不在工作区，只剩 6 个未跟踪文件（`project/backend/src/{api,application,domain}/assessment.rs`、`infrastructure/assessment_repo.rs`、`project/frontend/src/api/mine/portal.ts`、`project/docs/功能完整度审计与P0修复.md`） | 本轮 CI/CD 严格按 `3906200` 的真实代码编写；这些孤立文件不会被编译（模块未在 `mod.rs` 注册），是否恢复或清理由项目负责人决定 |
+| L3 | `develop` 分支尚不存在于远端 | CI 已预置该分支；启用后无需改 workflow，但需给 Dependabot 加 `target-branch` |
+| L4 | CD 不在 `main` push 时触发 | 发版需打 tag 或手动运行；见 §3.1 的改法 |
+| L5 | `security.yml` 三个审计均为非阻断 | 基线确认干净后再改阻断 |
+| L6 | 本地 `npm run lint` 仍带 `--fix` | 本轮未改 `package.json`；本地提交前请改用 §2.3 的只读命令，避免"自动修完但不知改了什么" |
+| L7 | 生产编排 `compose.prod.yaml` 目前只覆盖 `APP_ENV`，基础层的 `SEED_DEMO_ON_START: "true"` 与 `INTERNAL_TOKEN` 开发默认值会被继承 | 部署脚本用 `.env` 强校验 `INTERNAL_TOKEN` 做了兜底；彻底修复需在生产层显式关掉演示数据并把令牌改成必填（属功能审计 P0-5 范畴，本轮未动业务编排） |
+
+## 8. 验证记录（2026-11-13 本地实测）
+
+> 全部命令在 `E:\code\AAA` Windows 环境执行；**未在 GitHub Actions 上实跑**（本轮未 commit / push，故无远端流水线运行记录）。
+
+| 项 | 命令 | 结果 |
+|---|---|---|
+| YAML 语法 | PyYAML `safe_load` 解析 6 个新 yaml | 6/6 通过；workflow 的 `on` 被 PyYAML 1.1 解析为布尔 `True`，属解析器行为，GitHub Actions 按 YAML 1.2 处理，不受影响 |
+| 工作流结构 | 检查每个 job 的 `runs-on` / step 的 `uses\|run`、`${{ }}` 配对、Dependabot 5 个生态目录 | 全部通过；27 个内嵌 shell 块逐个 `bash -n` 通过 |
+| 前端 lint | `npx eslint . --max-warnings=0` / `npx oxlint .` | 0 错误；oxlint `0 warnings / 0 errors`（130 文件 / 127 规则） |
+| 前端类型 | `npm run type-check` | 通过 |
+| 前端构建 | `VITE_WEB_TITLE=... VITE_WEB_BASE_API=/api/v1 npm run build-only` | 通过（3m29s）；Vite 提示若干 chunk > 500 kB，属既有体积问题，非阻断 |
+| 后端格式 | `cargo fmt --all -- --check` | 通过 |
+| 后端 clippy | `cargo clippy --all-targets --locked -- -D warnings` | 通过（5m47s，0 警告） |
+| 后端测试 | `cargo test --locked` | **通过**（首次在同一 target 目录紧接 clippy 触发 Windows `os error 5` 文件锁，重试即通过；与代码无关）。部分需真实 PostgreSQL 的集成测试标记为 ignored，符合仓库既有约定 |
+| AI 服务 | `python -m compileall -q app`、`python -m unittest discover -s tests -v` | 通过；`Ran 78 tests ... OK (skipped=1)` |
+| 契约基线 | `cd project/docs/contract && python check_routes.py` | `router ops: 186 / spec ops: 124`，65 个操作缺契约 + `('GET','/schools')` 无实现 → 印证 L1 的信息型定位 |
+| Compose | `docker compose version` = v5.6.1；单层 / 双层 / 三层 `config --quiet` | 三层全部通过；`config --images` 解析出 `ghcr.io/zimingys/upcat-{backend,ai,frontend}:v1.4.0` |
+| 部署脚本 | `bash -n` + 三类前置校验（大写 owner / 非法 tag / 缺 `.env` 凭据） | 语法通过；三类输入均按预期以 exit 1 拒绝，且未执行任何 docker 操作 |
+
+### 本轮实测发现并修正的问题
+
+- **GHCR owner 大小写**：初版 `compose.ghcr.yaml` 默认值与文档示例用了 `zimingYS`，Docker 镜像仓库名必须全小写，否则 `pull` 报 `invalid reference format`。已把默认值、文档示例、脚本注释统一改为 `zimingys`，并在 `deploy-ghcr.sh` 增加 `^[a-z0-9][a-z0-9._-]*$` 校验；CD 的 `prepare` job 本就用 `${GITHUB_REPOSITORY_OWNER,,}` 输出小写，两端一致。
+- **CI 契约步骤静默失败**：`python check_routes.py | tee ...` 未开 `pipefail`，脚本自身报错时 job 仍会绿。已加 `set -o pipefail`。
+
+### 未验证 / 需远端确认
+
+1. 三条 workflow 在 GitHub Actions 上的真实运行（需先 commit + push；`CI 通过` 是否会因 GHA Linux 与本地 Windows 差异出现 lint 差异，以首次运行为准）。
+2. `cd.yml` 的 GHCR 推送、三个 Dockerfile 在 BuildKit/GHA cache 下的构建，以及 `security.yml` 的 `pip-audit` / `cargo-audit` 联网结果。
+3. SSH 部署链路（`DEPLOY_*` Secrets 与服务器 `.env` 均未配置，本轮未执行任何部署）。
+4. 分支保护、`production` environment、GHCR 包可见性需按 §6 在网页端设置。

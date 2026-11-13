@@ -1,0 +1,24 @@
+# 升学猫 UpCat —— 生产镜像来源覆盖层（从 GHCR 拉取 CD 推送的镜像）
+#
+# 用途：compose.prod.yaml 里的镜像是本地构建的固定标签 campuslife-*:0.1.0；
+#       服务器上没有构建上下文，用本层把 image 改指向 GHCR 的发布标签。
+#
+# 用法（必须在 project/deploy 目录执行，include 的相对路径按 CWD 解析）：
+#   cd project/deploy
+#   UPCAT_IMAGE_TAG=v1.4.0 GHCR_OWNER=zimingys \
+#     docker compose -f compose.yaml -f compose.prod.yaml -f compose.ghcr.yaml pull
+#   UPCAT_IMAGE_TAG=v1.4.0 GHCR_OWNER=zimingys \
+#     docker compose -f compose.yaml -f compose.prod.yaml -f compose.ghcr.yaml up -d --no-build
+#
+# 层级顺序固定为：compose.yaml（基础）→ compose.prod.yaml（生产约束）→ compose.ghcr.yaml（镜像来源）。
+# GHCR_OWNER 必须小写；与 .github/workflows/cd.yml 的 prepare job 输出一致。
+
+services:
+  backend:
+    image: ghcr.io/${GHCR_OWNER:-zimingys}/upcat-backend:${UPCAT_IMAGE_TAG:-latest}
+
+  ai:
+    image: ghcr.io/${GHCR_OWNER:-zimingys}/upcat-ai:${UPCAT_IMAGE_TAG:-latest}
+
+  frontend:
+    image: ghcr.io/${GHCR_OWNER:-zimingys}/upcat-frontend:${UPCAT_IMAGE_TAG:-latest}
