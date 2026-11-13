@@ -39,8 +39,8 @@ jobs:
       run:
         working-directory: project/frontend
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
@@ -57,7 +57,7 @@ jobs:
         run: npm run build-only
       - name: 上传构建产物
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: frontend-dist
           path: project/frontend/dist
@@ -72,7 +72,7 @@ jobs:
       run:
         working-directory: project/backend
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: 安装 Rust ${{ env.RUST_VERSION }}
         run: |
           rustup toolchain install "${RUST_VERSION}" --profile minimal --component rustfmt --component clippy
@@ -103,8 +103,8 @@ jobs:
       run:
         working-directory: project/ai-service
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
@@ -125,8 +125,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: ${{ env.PYTHON_VERSION }}
       - name: 输出路由 / 契约差异
@@ -149,7 +149,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: docker compose version
       # include / build 的相对路径按 CWD 解析，必须在 project/deploy 下执行
       - name: 校验开发层 / 生产层 / GHCR 层
