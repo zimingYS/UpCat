@@ -14,7 +14,7 @@ push tag v* / 手动触发 → CD 构建三镜像 → 推送 GHCR → （可选�
 每周一 09:00            → Dependabot 提 5 个生态的更新 PR → 由 CI 把关
 ```
 
-本轮只新增/修改配置与文档，**未执行 git commit / push**。
+第一轮只新增配置与文档；配置随后已提交并在 GitHub Actions 实跑通过。第二轮的 Dependabot 警报与 PR 治理见 §9。
 
 ## 1. 交付清单
 
@@ -209,7 +209,7 @@ compose.yaml        基础层：服务定义、开发默认值、include 数据�
 
 ## 8. 验证记录（2026-11-13 本地实测）
 
-> 全部命令在 `E:\code\AAA` Windows 环境执行；**未在 GitHub Actions 上实跑**（本轮未 commit / push，故无远端流水线运行记录）。
+> 以下为**第一轮建立配置时**的本地实测（当时尚未 commit / push）。配置推送后 GHA 已实际运行，`main` 的 CI 全绿，见 §9。
 
 | 项 | 命令 | 结果 |
 |---|---|---|
