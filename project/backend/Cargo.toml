@@ -45,7 +45,7 @@ reqwest = { version = "0.13", features = ["json", "rustls", "stream"] }
 tokio-stream = "0.1"
 async-trait = "0.1"
 # 上传文件 SHA-256（去重 / file_hash）
-sha2 = "0.10"
+sha2 = "0.11"
 
 # 时间与 ID
 uuid = { version = "1", features = ["v4", "serde"] }
