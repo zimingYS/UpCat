@@ -17,7 +17,7 @@ tower-http = { version = "0.7.1", features = [
 futures-util = "0.3"
 
 # 热点缓存：未配置 REDIS_URL 时自动降级为直连数据库
-redis = { version = "0.32", features = ["tokio-comp", "connection-manager"] }
+redis = { version = "1.8", features = ["tokio-comp", "connection-manager"] }
 
 
 # 序列化
@@ -68,9 +68,9 @@ argon2 = "0.6"
 # 图形验证码：PNG 绘制（image/imageproc）、进程内 TTL 缓存（moka）、
 # data URI 编码（base64）、字符位置与噪点随机化（rand）
 image = "0.25"
-imageproc = "0.25"
+imageproc = "0.27"
 moka = { version = "0.12", features = ["future"] }
-base64 = "0.22"
+base64 = "0.23"
 rand = "0.9"
 # imageproc 的 draw_text_mut 要求 ab_glyph::Font，但 imageproc 未重导出该 crate；
 # 为按规格使用内嵌字体绘制字符，必须直接依赖 ab_glyph（版本与 imageproc 传递依赖一致）。

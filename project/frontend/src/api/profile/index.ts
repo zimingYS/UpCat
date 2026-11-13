@@ -1,12 +1,8 @@
 /**
- * 个人中心 API —— 资料、课程、工单
- * 资料对接 GET /me；工单对接 GET /repairs；课程对接 GET /schedule/week（均为后端已实现端点）
- * 对话历史 / 反馈记录后端未实现，保留原端点待后续对接
+ * 个人中心 API —— 资料、密码、对话历史与反馈记录
+ * 对接 Rust 后端 GET/PATCH /me、POST /me/password、GET /ai/sessions、GET /me/feedbacks
  */
 import { request } from "@/utils/request.ts";
-import { repairApi, type RepairTicket } from "@/api/repair/index.ts";
-import { REPAIR_STATUS_DICT } from "@/dict/repair-status.ts";
-import { WEEKDAY_LABELS } from "@/dict/common.ts";
 
 /** 用户基本信息（对齐后端 GET /me 的 MeData） */
 export interface UserProfile {
@@ -51,26 +47,7 @@ export interface StudentFilePatch {
   skill_tags?: string[];
 }
 
-/** 我的课程（对齐后端 CourseItemDto；学分字段后端无，展示为 —） */
-export interface MyCourse {
-  id: string;
-  name: string;
-  teacher: string;
-  credit: string;
-  classroom: string;
-  schedule: string;
-}
-
-/** 我的工单（由 RepairTicket 映射） */
-export interface MyTicket {
-  id: string;
-  title: string;
-  type: string;
-  status: string;
-  created_at: string;
-}
-
-/** 对话会话（后端未实现，保留契约字段） */
+/** 对话会话（GET /ai/sessions） */
 export interface ChatSession {
   id: string;
   title: string;
@@ -78,7 +55,7 @@ export interface ChatSession {
   last_time: string;
 }
 
-/** 反馈记录（后端未实现，保留契约字段） */
+/** 反馈记录（GET /me/feedbacks，粒度到消息） */
 export interface FeedbackItem {
   id: string;
   question: string;
@@ -118,54 +95,6 @@ export const updateProfileApi = (
 export const changePasswordApi = (oldPassword: string, newPassword: string): Promise<void> => {
   return request({ url: "/me/password", method: "post", data: { old_password: oldPassword, new_password: newPassword } });
 };
-
-
-
-/** 获取我的课程（GET /schedule/week，取本周课表） */
-export const getMyCoursesApi = async (): Promise<MyCourse[]> => {
-  const res = await request<{
-    courses: Array<{
-      id: string;
-      course_name: string;
-      weekday: number;
-      start_section: number;
-      end_section: number;
-      classroom: string | null;
-      teacher: string | null;
-    }>;
-  }>({ url: "/schedule/week", method: "get" });
-  return (res.courses ?? []).map((c) => ({
-    id: c.id,
-    name: c.course_name,
-    teacher: c.teacher || "—",
-    credit: "—",
-    classroom: c.classroom || "—",
-    schedule: `周${WEEKDAY_LABELS[c.weekday] ?? c.weekday} 第${c.start_section}-${c.end_section}节`
-  }));
-};
-
-/** 获取我的报修工单（GET /repairs，分类名经 /repair-categories 解析） */
-export const getMyTicketsApi = async (): Promise<MyTicket[]> => {
-  const [list, categories] = await Promise.all([
-    request<{ items: RepairTicket[] }>({ url: "/repairs", method: "get" }),
-    repairApi.categories()
-  ]);
-  const categoryMap = new Map((categories.items ?? []).map((c) => [c.id, c.name]));
-  return (list.items ?? []).map((t) => ({
-    id: t.ticket_no,
-    title: `${t.building} ${t.room}`,
-    type: categoryMap.get(t.category_id) ?? "报修",
-    status: REPAIR_STATUS_DICT[t.status as keyof typeof REPAIR_STATUS_DICT]?.label ?? t.status,
-    created_at: t.created_at
-  }));
-};
-
-/** 我的收藏（GET /me/study-targets，kind='favorite' 的院校） */
-export interface MyFavorite {
-  id: string;
-  name: string;
-  favorited_at: string;
-}
 
 /** 获取 AI 对话历史会话列表（GET /ai/sessions） */
 export const getChatHistoryApi = async (): Promise<ChatSession[]> => {

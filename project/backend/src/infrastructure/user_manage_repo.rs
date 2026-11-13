@@ -445,16 +445,16 @@ impl UserManageRepo for SqlxUserManageRepo {
 
     async fn student_summary(&self, advisor_id: Option<Uuid>) -> RepoResult<StudentSummary> {
         let pool = pool_or_unavailable(&self.pool)?;
-        let (total, active, with_gpa, avg_gpa, dest_pending, dest_confirmed, dest_unregistered, classes): (
-            i64,
-            i64,
-            i64,
-            f64,
-            i64,
-            i64,
-            i64,
-            i64,
-        ) = sqlx::query_as(
+        let (
+            total,
+            active,
+            with_gpa,
+            avg_gpa,
+            dest_pending,
+            dest_confirmed,
+            dest_unregistered,
+            classes,
+        ): (i64, i64, i64, f64, i64, i64, i64, i64) = sqlx::query_as(
             "SELECT COUNT(*),
                     COUNT(*) FILTER (WHERE u.status = 'active'),
                     COUNT(*) FILTER (WHERE sp.gpa IS NOT NULL),
@@ -539,27 +539,34 @@ impl UserManageRepo for SqlxUserManageRepo {
         .map_err(map_db_error)?;
 
         // 3) 升学目标（含目标院校名）
-        let target_rows: Vec<(String, String, Option<String>, Option<String>, DateTime<Utc>)> =
-            sqlx::query_as(
-                "SELECT st.kind, st.status, st.note, i.name, st.created_at
+        let target_rows: Vec<(
+            String,
+            String,
+            Option<String>,
+            Option<String>,
+            DateTime<Utc>,
+        )> = sqlx::query_as(
+            "SELECT st.kind, st.status, st.note, i.name, st.created_at
                  FROM study_targets st
                  LEFT JOIN institutions i ON i.id = st.institution_id
                  WHERE st.student_id = $1
                  ORDER BY st.created_at DESC",
-            )
-            .bind(user_id)
-            .fetch_all(pool)
-            .await
-            .map_err(map_db_error)?;
+        )
+        .bind(user_id)
+        .fetch_all(pool)
+        .await
+        .map_err(map_db_error)?;
         let targets = target_rows
             .into_iter()
-            .map(|(kind, status, note, institution_name, created_at)| StudyTargetRecord {
-                kind,
-                status,
-                note,
-                institution_name,
-                created_at,
-            })
+            .map(
+                |(kind, status, note, institution_name, created_at)| StudyTargetRecord {
+                    kind,
+                    status,
+                    note,
+                    institution_name,
+                    created_at,
+                },
+            )
             .collect();
 
         // 4) 去向登记（一学生最多一条）
@@ -584,7 +591,16 @@ impl UserManageRepo for SqlxUserManageRepo {
         .await
         .map_err(map_db_error)?;
         let destination = outcome.map(
-            |(kind, status, company, institution_name, position, reject_reason, confirmed_at, updated_at)| {
+            |(
+                kind,
+                status,
+                company,
+                institution_name,
+                position,
+                reject_reason,
+                confirmed_at,
+                updated_at,
+            )| {
                 DestinationInfoRecord {
                     kind,
                     status,

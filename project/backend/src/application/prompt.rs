@@ -57,7 +57,12 @@ impl PromptService {
         let mut slug = normalize_slug(&raw_slug);
         if slug.is_empty() {
             // 纯中文标题归一化后为空：自动补一个可用标识，否则用户永远存不进去
-            let suffix: String = Uuid::new_v4().simple().to_string().chars().take(8).collect();
+            let suffix: String = Uuid::new_v4()
+                .simple()
+                .to_string()
+                .chars()
+                .take(8)
+                .collect();
             slug = match category.as_str() {
                 "intent" => format!("intent_{suffix}"),
                 "base" => format!("base_{suffix}"),
@@ -71,7 +76,7 @@ impl PromptService {
         }
         if category == "intent" && !slug.starts_with("intent_") {
             return Err(AppError::validation(
-                "领域提示的标识需以 intent_ 开头（如 intent_campus）",
+                "领域提示的标识需以 intent_ 开头（如 intent_study）",
             ));
         }
 

@@ -340,9 +340,5 @@ pub async fn record_article_view(
         .record_view(id)
         .await
         .map_err(|e| e.into_api(request_id.clone()))?;
-    Ok(Json(ApiResponse::ok(
-        views,
-        &request_id,
-        "阅读记录成功",
-    )))
+    Ok(Json(ApiResponse::ok(views, &request_id, "阅读记录成功")))
 }

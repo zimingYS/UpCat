@@ -12,9 +12,9 @@ const getSafeBrowserLang = (): string => {
     if (typeof window === 'undefined' || typeof navigator === 'undefined') {
       return 'en';
     }
-    const browserLang = navigator.language || (navigator as any).browserLanguage;
+    const browserLang = navigator.language || (navigator as Navigator & { browserLanguage?: string }).browserLanguage;
     if (!browserLang) return 'en';
-    const lang = browserLang.toLowerCase().split('-')[0];
+    const lang = browserLang.toLowerCase().split('-')[0] ?? "";
     if (["zh", "cn"].includes(lang)) return "zh";
     if (lang === "ja") return "ja";
     return "en";

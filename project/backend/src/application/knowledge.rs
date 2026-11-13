@@ -10,12 +10,11 @@ use chrono::{Datelike, NaiveDate, Utc};
 use uuid::Uuid;
 
 use crate::domain::knowledge::{
-    ChunkConfig, DocumentFields, DocumentFilter, DocumentRecord, DocumentStats,
-    DocumentStatus, FileCheckError, JobRecord, JobStatus, KnowledgeRuleError,
-    PROCESSING_DIMENSIONS, ProcessingStatus, PublishStatus, RetrievalHit, RetrievalMode,
-    RetrievalOutcome, RetrievalQuery, can_archive, can_publish,
-    can_reprocess, detect_article_no, display_status, inspect_file, is_knowledge_admin,
-    normalize_category, validate_document_fields,
+    ChunkConfig, DocumentFields, DocumentFilter, DocumentRecord, DocumentStats, DocumentStatus,
+    FileCheckError, JobRecord, JobStatus, KnowledgeRuleError, PROCESSING_DIMENSIONS,
+    ProcessingStatus, PublishStatus, RetrievalHit, RetrievalMode, RetrievalOutcome, RetrievalQuery,
+    can_archive, can_publish, can_reprocess, detect_article_no, display_status, inspect_file,
+    is_knowledge_admin, normalize_category, validate_document_fields,
 };
 use crate::domain::ports::{
     AuditEntry, AuditRepo, CreatedDocument, DocumentHasher, DocumentMetadataUpdate,
@@ -108,6 +107,7 @@ pub struct KnowledgeService {
 }
 
 impl KnowledgeService {
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         documents: Arc<dyn KnowledgeRepo>,
         storage: Arc<dyn DocumentStorage>,
@@ -215,10 +215,9 @@ impl KnowledgeService {
             Err(err) => {
                 let _ = self.storage.delete(&storage_key).await;
                 return Err(match err {
-                    RepoError::Conflict => AppError::coded(
-                        ErrorCode::DocumentDuplicate,
-                        "相同文件内容与版本已存在",
-                    ),
+                    RepoError::Conflict => {
+                        AppError::coded(ErrorCode::DocumentDuplicate, "相同文件内容与版本已存在")
+                    }
                     other => map_repo_error(other),
                 });
             }
@@ -473,6 +472,7 @@ impl KnowledgeService {
     }
 
     /// 更新文档描述字段（文件本体与片段不变；改标题/分类不需重新入库）。
+    #[allow(clippy::too_many_arguments)]
     pub async fn update_metadata(
         &self,
         document_id: Uuid,

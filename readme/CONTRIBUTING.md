@@ -71,6 +71,20 @@ npm run build
 
 如果当前任务不涉及相应端，不必重复执行全部命令；但 PR 描述必须报告实际执行过的检查。
 
+### 4.1 GitHub Actions 质量门禁（2026-11-13 起）
+
+推送到 `main` / `develop` 或向这两个分支提 PR，都会触发 `.github/workflows/ci.yml`。分支保护只需勾选一个 required check：**`CI 通过`**（各 job 的汇总）。完整说明见 [`../project/docs/CI-CD与依赖治理.md`](../project/docs/CI-CD与依赖治理.md)。
+
+| Job | 检查内容 |
+|---|---|
+| 前端 | 只读 ESLint / oxlint、`type-check`、生产构建 |
+| 后端 | `rustfmt`、migration 编号唯一性、`clippy -D warnings`、`cargo test --locked` |
+| AI 服务 | `compileall` + `unittest` |
+| 契约 | 路由 / 契约差集报告（**信息型，暂不阻断**） |
+| Compose | 开发层 + 生产层 + GHCR 层配置可解析 |
+
+CI **不跑** `npm run lint`（该脚本带 `--fix`，会自动改写文件并返回成功），本地提交前请改用只读命令；全部本地复现命令见 CI/CD 文档 §2.3。依赖更新由 Dependabot 每周一提 PR，同样必须过 `CI 通过`；发版由 tag `v*` 触发 CD 构建 GHCR 镜像。
+
 ## 5. Pull Request 规则
 
 PR 描述至少包含：
@@ -79,6 +93,7 @@ PR 描述至少包含：
 - 修改范围及主要文件。
 - API、数据库或配置变更。
 - 测试命令与实际结果。
+- CI 门禁状态（`CI 通过` 是否为绿）与跳过理由。
 - 截图或演示步骤（适用时）。
 - 已知限制和未解决问题。
 

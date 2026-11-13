@@ -40,12 +40,12 @@ use crate::domain::job_flow::JobFlowRepo;
 use crate::domain::knowledge::ChunkConfig;
 use crate::domain::notification::NotificationRepo;
 use crate::domain::plan::PlanRepo;
-use crate::domain::prompt::PromptRepo;
 use crate::domain::ports::{
     AccountRepo, AuditRepo, BoardRepo, CaptchaIssuer, DocumentHasher, DocumentParser,
     DocumentStorage, EmbeddingProvider, IdentityRepo, IngestionJobRepo, KnowledgeRepo,
     PasswordHasher, SessionRepo, TokenService,
 };
+use crate::domain::prompt::PromptRepo;
 use crate::domain::report::ReportRepo;
 use crate::domain::resume::ResumeRepo;
 use crate::domain::stats::StatsRepo;
@@ -55,10 +55,10 @@ use crate::infrastructure::agent_run_repo::SqlxAgentRunRepo;
 use crate::infrastructure::ai_client::OpenAiCompatibleClient;
 use crate::infrastructure::ai_service::AiServiceClient;
 use crate::infrastructure::api_key_repo::SqlxApiKeyRepo;
-use crate::infrastructure::balance_probe::ProviderBalanceProbe;
 use crate::infrastructure::article_repo::SqlxArticleRepo;
 use crate::infrastructure::audit_repo::SqlxAuditRepo;
 use crate::infrastructure::auth_repo::{SqlxAccountRepo, SqlxIdentityRepo, SqlxSessionRepo};
+use crate::infrastructure::balance_probe::ProviderBalanceProbe;
 use crate::infrastructure::cache::RedisCache;
 use crate::infrastructure::captcha::PngCaptchaIssuer;
 use crate::infrastructure::chat_repo::SqlxChatRepo;
@@ -68,8 +68,8 @@ use crate::infrastructure::database;
 use crate::infrastructure::destination_repo::SqlxDestinationRepo;
 use crate::infrastructure::ingestion_repo::SqlxJobRepo as SqlxIngestionJobRepo;
 use crate::infrastructure::institution_repo::SqlxInstitutionRepo;
-use crate::infrastructure::job_repo::SqlxJobRepo;
 use crate::infrastructure::job_flow_repo::SqlxJobFlowRepo;
+use crate::infrastructure::job_repo::SqlxJobRepo;
 use crate::infrastructure::knowledge_repo::SqlxKnowledgeRepo;
 use crate::infrastructure::notification_repo::SqlxNotificationRepo;
 use crate::infrastructure::parser::TextDocumentParser;
@@ -185,9 +185,10 @@ impl AppState {
             Arc::new(LocalDocumentStorage::new(config.storage_root.clone()));
         // API Key 仓储先建：向量化客户端要靠它按需回查管理端密钥（管理端为准）
         let api_key_repo: Arc<dyn ApiKeyRepo> = Arc::new(SqlxApiKeyRepo::new(db.clone()));
-        let embedding: Arc<dyn EmbeddingProvider> = Arc::new(
-            OpenAiCompatibleClient::from_config(&config, Some(api_key_repo.clone())),
-        );
+        let embedding: Arc<dyn EmbeddingProvider> = Arc::new(OpenAiCompatibleClient::from_config(
+            &config,
+            Some(api_key_repo.clone()),
+        ));
         let parser: Arc<dyn DocumentParser> = Arc::new(TextDocumentParser);
         let hasher: Arc<dyn DocumentHasher> = Arc::new(Sha256Hasher);
         let knowledge_repo: Arc<dyn KnowledgeRepo> = Arc::new(SqlxKnowledgeRepo::new(db.clone()));

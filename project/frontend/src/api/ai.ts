@@ -1,5 +1,5 @@
 /**
- * AI 办事顾问相关 API —— 对接 Rust 后端
+ * 升学猫 AI 对话相关 API —— 对接 Rust 后端
  * 前端 /api/v1/ai/* 经同源代理转发到后端 /api/v1/ai/*
  */
 import { request } from "@/utils/request.ts";

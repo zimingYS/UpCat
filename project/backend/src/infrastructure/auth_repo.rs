@@ -210,7 +210,8 @@ impl AccountRepo for SqlxAccountRepo {
         Ok(())
     }
 
-    async fn set_password(&self, user_id: Uuid, password_hash: &str) -> RepoResult<()> {        let pool = pool_or_unavailable(&self.pool)?;
+    async fn set_password(&self, user_id: Uuid, password_hash: &str) -> RepoResult<()> {
+        let pool = pool_or_unavailable(&self.pool)?;
         sqlx::query("UPDATE users SET password_hash = $2, updated_at = now() WHERE id = $1")
             .bind(user_id)
             .bind(password_hash)
@@ -357,7 +358,7 @@ impl IdentityRepo for SqlxIdentityRepo {
             .map_err(map_db_error)?
             .flatten();
         Ok(role
-            .and_then(|role| Role::from_str(&role))
+            .and_then(|role| Role::from_label(&role))
             .map(|role| RoleAssignment {
                 role,
                 scope: Scope {
@@ -399,7 +400,18 @@ impl IdentityRepo for SqlxIdentityRepo {
         .await
         .map_err(map_db_error)?;
         Ok(row.map(
-            |(student_no, college, major, grade, display_name, class_name, gpa, goal_direction, skill_tags, advisor_name)| Profile {
+            |(
+                student_no,
+                college,
+                major,
+                grade,
+                display_name,
+                class_name,
+                gpa,
+                goal_direction,
+                skill_tags,
+                advisor_name,
+            )| Profile {
                 student_no,
                 display_name,
                 college,

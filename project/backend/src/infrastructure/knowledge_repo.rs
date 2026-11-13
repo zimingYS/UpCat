@@ -14,9 +14,8 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::domain::knowledge::{
-    CategoryCount, ChunkRecord, DocumentFilter, DocumentRecord, DocumentStats,
-    JobRecord, JobStage, JobStatus, PendingEmbedding, ProcessingStatus, PublishStatus,
-    RetrievalHit,
+    CategoryCount, ChunkRecord, DocumentFilter, DocumentRecord, DocumentStats, JobRecord, JobStage,
+    JobStatus, PendingEmbedding, ProcessingStatus, PublishStatus, RetrievalHit,
 };
 use crate::domain::ports::{
     CreatedDocument, DocumentMetadataUpdate, DocumentWithStats, KnowledgeRepo, NewDocument, Page,
@@ -174,7 +173,11 @@ impl KnowledgeRepo for SqlxKnowledgeRepo {
         .bind(document.article_id)
         .bind(&document.title)
         .bind(&document.category)
-        .bind(if document.article_id.is_some() { "article" } else { "upload" })
+        .bind(if document.article_id.is_some() {
+            "article"
+        } else {
+            "upload"
+        })
         .bind(document.document_no.as_deref())
         .bind(&document.issuing_authority)
         .bind(document.version_label.as_deref())

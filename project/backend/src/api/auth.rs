@@ -317,7 +317,9 @@ pub async fn me(
         college: profile.as_ref().and_then(|profile| profile.college.clone()),
         major: profile.as_ref().and_then(|profile| profile.major.clone()),
         grade: profile.as_ref().and_then(|profile| profile.grade.clone()),
-        class_name: profile.as_ref().and_then(|profile| profile.class_name.clone()),
+        class_name: profile
+            .as_ref()
+            .and_then(|profile| profile.class_name.clone()),
         gpa: profile.as_ref().and_then(|profile| profile.gpa.clone()),
         goal_direction: profile
             .as_ref()

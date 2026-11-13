@@ -9,9 +9,8 @@ use uuid::Uuid;
 use chrono::{DateTime, Utc};
 
 use crate::domain::institution::{
-    AdmissionRecord, InstitutionAdminStats, InstitutionDetail, InstitutionFilter,
-    InstitutionRepo, InstitutionSummary, MajorSummary, NewAdmission, SchoolHit, UpsertInstitution,
-    UpsertMajor,
+    AdmissionRecord, InstitutionAdminStats, InstitutionDetail, InstitutionFilter, InstitutionRepo,
+    InstitutionSummary, MajorSummary, NewAdmission, SchoolHit, UpsertInstitution, UpsertMajor,
 };
 use crate::domain::ports::{RepoError, RepoResult};
 use crate::domain::tag::TagChip;
@@ -283,7 +282,8 @@ impl InstitutionRepo for SqlxInstitutionRepo {
         .await
         .map_err(map_db_error)?;
 
-        let Some((id, name, logo_url, province, city, level, website, intro, favorited)) = head else {
+        let Some((id, name, logo_url, province, city, level, website, intro, favorited)) = head
+        else {
             return Ok(None);
         };
 
@@ -326,7 +326,18 @@ impl InstitutionRepo for SqlxInstitutionRepo {
         let majors = major_rows
             .into_iter()
             .map(
-                |(mid, name, category, degree_type, intro, keywords, latest_min_rank, latest_year, admission_count, updated_at)| {
+                |(
+                    mid,
+                    name,
+                    category,
+                    degree_type,
+                    intro,
+                    keywords,
+                    latest_min_rank,
+                    latest_year,
+                    admission_count,
+                    updated_at,
+                )| {
                     MajorSummary {
                         id: mid,
                         name,
@@ -676,7 +687,18 @@ impl InstitutionRepo for SqlxInstitutionRepo {
         let mut items: Vec<InstitutionSummary> = rows
             .into_iter()
             .map(
-                |(id, name, logo_url, province, city, level, intro, website, min_rank, min_rank_year)| {
+                |(
+                    id,
+                    name,
+                    logo_url,
+                    province,
+                    city,
+                    level,
+                    intro,
+                    website,
+                    min_rank,
+                    min_rank_year,
+                )| {
                     InstitutionSummary {
                         id,
                         name,
@@ -764,7 +786,20 @@ impl InstitutionRepo for SqlxInstitutionRepo {
         Ok(rows
             .into_iter()
             .map(
-                |(institution_id, name, level, province, city, score, min_rank, min_rank_year, latest_major, latest_exam_type, latest_year, latest_min_score)| {
+                |(
+                    institution_id,
+                    name,
+                    level,
+                    province,
+                    city,
+                    score,
+                    min_rank,
+                    min_rank_year,
+                    latest_major,
+                    latest_exam_type,
+                    latest_year,
+                    latest_min_score,
+                )| {
                     SchoolHit {
                         institution_id,
                         name,

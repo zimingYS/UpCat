@@ -232,7 +232,19 @@ impl JobFlowRepo for SqlxJobFlowRepo {
         Ok(rows
             .into_iter()
             .map(
-                |(id, application_id, job_title, company, student_name, position, salary, status, expires_at, responded_at, created_at)| {
+                |(
+                    id,
+                    application_id,
+                    job_title,
+                    company,
+                    student_name,
+                    position,
+                    salary,
+                    status,
+                    expires_at,
+                    responded_at,
+                    created_at,
+                )| {
                     OfferRecord {
                         id,
                         application_id,
@@ -281,8 +293,8 @@ impl JobFlowRepo for SqlxJobFlowRepo {
         .map_err(map_db_error)?;
         Ok(rows
             .into_iter()
-            .map(|(id, application_id, job_title, company, student_name, round, scheduled_at, mode, location, meeting_url, status)| {
-                InterviewRecord {
+            .map(
+                |(
                     id,
                     application_id,
                     job_title,
@@ -294,8 +306,22 @@ impl JobFlowRepo for SqlxJobFlowRepo {
                     location,
                     meeting_url,
                     status,
-                }
-            })
+                )| {
+                    InterviewRecord {
+                        id,
+                        application_id,
+                        job_title,
+                        company,
+                        student_name,
+                        round,
+                        scheduled_at,
+                        mode,
+                        location,
+                        meeting_url,
+                        status,
+                    }
+                },
+            )
             .collect())
     }
 
@@ -365,7 +391,8 @@ impl JobFlowRepo for SqlxJobFlowRepo {
         .await
         .map_err(|err| {
             // 活跃唯一索引（status <> 'withdrawn'）命中 → 重复投递
-            if matches!(err, sqlx::Error::Database(ref db) if db.code().as_deref() == Some("23505")) {
+            if matches!(err, sqlx::Error::Database(ref db) if db.code().as_deref() == Some("23505"))
+            {
                 RepoError::Conflict
             } else {
                 map_db_error(err)

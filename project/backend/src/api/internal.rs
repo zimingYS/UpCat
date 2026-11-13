@@ -43,7 +43,11 @@ fn token_matches(provided: &str, expected: &str) -> bool {
 }
 
 /// 内网接口鉴权：未配置令牌 → 503（默认关闭，不裸奔）；不匹配 → 401。
-fn authorize(state: &AppState, headers: &HeaderMap, request_id: &RequestId) -> Result<(), ApiError> {
+fn authorize(
+    state: &AppState,
+    headers: &HeaderMap,
+    request_id: &RequestId,
+) -> Result<(), ApiError> {
     let expected = state.config.internal_token.trim();
     if expected.is_empty() {
         return Err(
@@ -249,7 +253,8 @@ pub async fn prompts(
 }
 
 #[cfg(test)]
-mod tests {    use super::token_matches;
+mod tests {
+    use super::token_matches;
 
     #[test]
     fn token_compare_requires_exact_match() {

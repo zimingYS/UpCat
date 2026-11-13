@@ -43,7 +43,11 @@ impl ReportService {
     }
 
     /// 报告可见范围：admin 全量；teacher 只看自己生成的报告；学生禁止。
-    fn scope_filter(&self, actor: &CurrentUser, mut filter: ReportFilter) -> Result<ReportFilter, AppError> {
+    fn scope_filter(
+        &self,
+        actor: &CurrentUser,
+        mut filter: ReportFilter,
+    ) -> Result<ReportFilter, AppError> {
         require_actor(actor)?;
         if !actor.is_admin() {
             filter.generated_by = Some(actor.user_id);

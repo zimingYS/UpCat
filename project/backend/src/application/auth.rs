@@ -44,6 +44,7 @@ pub struct AuthService {
 }
 
 impl AuthService {
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         token_ttl_seconds: u64,
         hasher: Arc<dyn PasswordHasher>,
@@ -73,37 +74,37 @@ impl AuthService {
         user_id: Uuid,
         patch: ProfilePatch,
     ) -> Result<ProfileExtras, AppError> {
-        if let Some(name) = patch.display_name.as_deref() {
-            if name.chars().count() > 60 {
-                return Err(AppError::validation("显示名称不能超过 60 字"));
-            }
+        if let Some(name) = patch.display_name.as_deref()
+            && name.chars().count() > 60
+        {
+            return Err(AppError::validation("显示名称不能超过 60 字"));
         }
-        if let Some(email) = patch.email.as_deref() {
-            if !email.is_empty() && (email.len() > 120 || !email.contains('@')) {
-                return Err(AppError::validation("邮箱格式不合法"));
-            }
+        if let Some(email) = patch.email.as_deref()
+            && !email.is_empty()
+            && (email.len() > 120 || !email.contains('@'))
+        {
+            return Err(AppError::validation("邮箱格式不合法"));
         }
-        if let Some(phone) = patch.phone.as_deref() {
-            if !phone.is_empty()
-                && (phone.len() > 20 || !phone.chars().all(|c| c.is_ascii_digit() || c == '+'))
-            {
-                return Err(AppError::validation("手机号格式不合法"));
-            }
+        if let Some(phone) = patch.phone.as_deref()
+            && !phone.is_empty()
+            && (phone.len() > 20 || !phone.chars().all(|c| c.is_ascii_digit() || c == '+'))
+        {
+            return Err(AppError::validation("手机号格式不合法"));
         }
-        if let Some(gender) = patch.gender.as_deref() {
-            if !matches!(gender, "" | "male" | "female" | "secret") {
-                return Err(AppError::validation("性别取值不合法"));
-            }
+        if let Some(gender) = patch.gender.as_deref()
+            && !matches!(gender, "" | "male" | "female" | "secret")
+        {
+            return Err(AppError::validation("性别取值不合法"));
         }
-        if let Some(age) = patch.age {
-            if !(10..=80).contains(&age) {
-                return Err(AppError::validation("年龄取值不合法"));
-            }
+        if let Some(age) = patch.age
+            && !(10..=80).contains(&age)
+        {
+            return Err(AppError::validation("年龄取值不合法"));
         }
-        if let Some(bio) = patch.bio.as_deref() {
-            if bio.chars().count() > 500 {
-                return Err(AppError::validation("个人简介不能超过 500 字"));
-            }
+        if let Some(bio) = patch.bio.as_deref()
+            && bio.chars().count() > 500
+        {
+            return Err(AppError::validation("个人简介不能超过 500 字"));
         }
         self.accounts
             .update_profile(user_id, &patch)
@@ -146,15 +147,16 @@ impl AuthService {
                 return Err(AppError::validation("学号长度不能超过 32 字"));
             }
         }
-        if let Some(g) = patch.grade.as_deref() {
-            if !g.is_empty() && (g.chars().count() > 16) {
-                return Err(AppError::validation("年级格式不合法"));
-            }
+        if let Some(g) = patch.grade.as_deref()
+            && !g.is_empty()
+            && (g.chars().count() > 16)
+        {
+            return Err(AppError::validation("年级格式不合法"));
         }
-        if let Some(c) = patch.class_name.as_deref() {
-            if c.chars().count() > 32 {
-                return Err(AppError::validation("班级长度不能超过 32 字"));
-            }
+        if let Some(c) = patch.class_name.as_deref()
+            && c.chars().count() > 32
+        {
+            return Err(AppError::validation("班级长度不能超过 32 字"));
         }
         if let Some(m) = patch.major.as_deref() {
             if m.is_empty() {
@@ -164,20 +166,23 @@ impl AuthService {
                 return Err(AppError::validation("专业长度不能超过 60 字"));
             }
         }
-        if let Some(gpa) = patch.gpa.as_deref() {
-            if !gpa.is_empty() {
-                let value: f32 = gpa.parse().map_err(|_| {
-                    AppError::validation("GPA 格式不合法，需为 0-5 之间的数字")
-                })?;
-                if !(0.0..=5.0).contains(&value) {
-                    return Err(AppError::validation("GPA 取值范围为 0-5（4 分制）"));
-                }
+        if let Some(gpa) = patch.gpa.as_deref()
+            && !gpa.is_empty()
+        {
+            let value: f32 = gpa
+                .parse()
+                .map_err(|_| AppError::validation("GPA 格式不合法，需为 0-5 之间的数字"))?;
+            if !(0.0..=5.0).contains(&value) {
+                return Err(AppError::validation("GPA 取值范围为 0-5（4 分制）"));
             }
         }
-        if let Some(d) = patch.goal_direction.as_deref() {
-            if !matches!(d, "" | "employ" | "kaoyan" | "baoyan" | "abroad" | "undecided") {
-                return Err(AppError::validation("目标方向取值不合法"));
-            }
+        if let Some(d) = patch.goal_direction.as_deref()
+            && !matches!(
+                d,
+                "" | "employ" | "kaoyan" | "baoyan" | "abroad" | "undecided"
+            )
+        {
+            return Err(AppError::validation("目标方向取值不合法"));
         }
         if let Some(tags) = &patch.skill_tags {
             if tags.len() > 30 {
@@ -187,9 +192,9 @@ impl AuthService {
                 let slug = slug.trim();
                 if slug.is_empty()
                     || slug.len() > 40
-                    || !slug
-                        .chars()
-                        .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_')
+                    || !slug.chars().all(|c| {
+                        c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_'
+                    })
                 {
                     return Err(AppError::validation("技能标签标识不合法"));
                 }

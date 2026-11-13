@@ -279,9 +279,7 @@ pub async fn get_institution(
                     latest_min_rank: m.latest_min_rank,
                     latest_year: m.latest_year,
                     admission_count: m.admission_count,
-                    updated_at: m
-                        .updated_at
-                        .map(|t| t.format("%Y-%m-%d").to_string()),
+                    updated_at: m.updated_at.map(|t| t.format("%Y-%m-%d").to_string()),
                 })
                 .collect(),
         },
@@ -302,7 +300,7 @@ pub async fn list_major_admissions(
         .await
         .map_err(|e| e.into_api(request_id.clone()))?;
     Ok(Json(ApiResponse::ok(
-            records
+        records
             .into_iter()
             .map(|r| AdmissionDto {
                 id: r.id,

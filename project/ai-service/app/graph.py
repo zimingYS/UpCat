@@ -26,10 +26,9 @@ from .websearch import search_web
 
 # 关键词路由：零额外 token 开销，可预测、可测试。
 # 命中多个领域时按下列顺序取第一个，`general` 兜底。
-# 顺序即优先级：campus（范围外）> chitchat（闲聊直答）> school（院校数据）> study > career。
+# 顺序即优先级：chitchat（闲聊直答）> school（院校数据）> study > career。
+# 平台只做升学与就业；校内行政事务不设独立意图，由 BASE_RULES 的边界条款统一收口。
 INTENT_RULES: list[tuple[str, tuple[str, ...]]] = [
-    ("campus", ("请假", "宿舍", "奖学金", "助学金", "报销", "校园卡", "图书馆", "在读证明",
-                "规章制度", "处分", "档案", "户口", "医保", "报到证", "退宿", "办证")),
     ("chitchat", ("你好", "您好", "嗨", "hi", "hello", "在吗", "谢谢", "感谢", "再见", "拜拜",
                   "你是谁", "你叫什么", "你能做什么", "你会什么", "早上好", "中午好", "下午好",
                   "晚上好", "晚安")),
@@ -43,12 +42,11 @@ INTENT_RULES: list[tuple[str, tuple[str, ...]]] = [
 ]
 
 # 直答意图：跳过检索与联网，路由节点直接产出 system prompt，全链路只有 2 个节点。
-# （campus 是范围外声明、chitchat 是身份/问候——都不需要任何资料来源。）
-DIRECT_INTENTS = frozenset({"campus", "chitchat"})
+# （问候/身份类问题不依赖任何资料来源。）
+DIRECT_INTENTS = frozenset({"chitchat"})
 
 # 意图 → Agent 显示名：执行过程卡的标题与 meta 帧都用它。
 AGENT_LABELS: dict[str, str] = {
-    "campus": "通用咨询 Agent",
     "chitchat": "通用咨询 Agent",
     "school": "院校库 Agent",
     "study": "升学规划 Agent",
@@ -174,7 +172,7 @@ def build_graph(
     结束事件仍由节点返回的 `node_stats` 携带（含耗时与 detail）。
 
     子图路由（这就是节点数随问题类型浮动的原因）：
-    - 直答意图（campus / chitchat）：router → END，链路只有「意图识别 + 生成回答」2 个节点，
+    - 直答意图（chitchat）：router → END，链路只有「意图识别 + 生成回答」2 个节点，
       system prompt 由路由节点就地产出（compose 零 IO，直接内联）；
     - 普通意图（study / career / general）：router → 检索 →（联网）→ 装配 → END；
     - 院校意图（school）：在普通链路的检索之后多走一个「院校库检索」节点，
@@ -417,7 +415,7 @@ def build_graph(
     graph.add_node("compose_prompt", wrap("compose_prompt", "装配提示词", compose_node))
     graph.set_entry_point("router")
 
-    # 直答意图：router → END（2 节点链路，system prompt 已在路由节点产出）
+    # 直答意图（问候/身份）：router → END（2 节点链路，system prompt 已在路由节点产出）
     graph.add_conditional_edges(
         "router",
         lambda state: END if state.get("intent") in DIRECT_INTENTS else "retrieve_knowledge",

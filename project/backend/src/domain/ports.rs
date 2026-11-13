@@ -6,8 +6,8 @@ use uuid::Uuid;
 
 use crate::domain::auth::{Account, NewAccount, NewSession, Session};
 use crate::domain::knowledge::{
-    ChunkRecord, DetectedFileType, DocumentFilter, DocumentRecord, DocumentStats,
-    JobRecord, JobStage, ParsedDocument, PendingEmbedding, RetrievalHit,
+    ChunkRecord, DetectedFileType, DocumentFilter, DocumentRecord, DocumentStats, JobRecord,
+    JobStage, ParsedDocument, PendingEmbedding, RetrievalHit,
 };
 use crate::domain::user::{Profile, RoleAssignment};
 
@@ -161,7 +161,10 @@ pub trait IdentityRepo: Send + Sync {
 #[async_trait]
 pub trait BoardRepo: Send + Sync {
     /// 一次查询聚合该学生的看板数据（见 [`crate::domain::dashboard::StudentBoard`]）。
-    async fn student_board(&self, student_id: Uuid) -> RepoResult<crate::domain::dashboard::StudentBoard>;
+    async fn student_board(
+        &self,
+        student_id: Uuid,
+    ) -> RepoResult<crate::domain::dashboard::StudentBoard>;
 }
 
 // ---------------------------------------------------------------------------

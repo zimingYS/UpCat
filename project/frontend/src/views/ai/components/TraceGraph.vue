@@ -33,7 +33,7 @@ const props = withDefaults(
     nodes: TraceNode[];
     running?: boolean;
     active?: string;
-    /** 命中的意图（决定哪个分支点亮）：career / study / campus / general */
+    /** 命中的意图（决定哪个分支点亮）：career / study / general */
     intent?: string;
     interactive?: boolean;
     height?: number;
@@ -64,7 +64,6 @@ const NODE_LABELS: Record<string, string> = {
 const BRANCHES = [
   { id: "study", label: "升学规划" },
   { id: "career", label: "求职就业" },
-  { id: "campus", label: "校园服务" },
   { id: "general", label: "通用咨询" }
 ] as const;
 
@@ -102,11 +101,6 @@ function statusOf(id: string): Status {
     }
   }
   return "pending";
-}
-
-/** 节点展示名：事件 label 优先，其次内置映射，最后用原始 id */
-function labelOf(node: TraceNode): string {
-  return node.label || NODE_LABELS[node.node] || node.node;
 }
 
 /** 某节点最近一次事件的耗时文本（1.24s / 320ms） */

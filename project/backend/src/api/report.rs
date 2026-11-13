@@ -117,7 +117,9 @@ async fn require_admin_actor(
 ) -> Result<(), ApiError> {
     if !context.user.is_admin() {
         tracing::warn!(user_id = %context.user.user_id, "report admin endpoint denied");
-        return Err(AppError::forbidden("仅管理员可访问管理端报告接口").into_api(request_id.clone()));
+        return Err(
+            AppError::forbidden("仅管理员可访问管理端报告接口").into_api(request_id.clone())
+        );
     }
     Ok(())
 }

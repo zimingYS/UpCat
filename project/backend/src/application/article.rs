@@ -126,10 +126,10 @@ impl ArticleService {
         }
         self.repo.update(id, &input).await.map_err(map_repo_error)?;
         // 已发布文章内容变化 → 同步刷新知识库语料（归档 + 重入库，入库完成自动重新发布）
-        if record.status == "published" {
-            if let Some(updated) = self.repo.find(id).await.map_err(map_repo_error)? {
-                self.kb_sync_publish(&updated, actor).await;
-            }
+        if record.status == "published"
+            && let Some(updated) = self.repo.find(id).await.map_err(map_repo_error)?
+        {
+            self.kb_sync_publish(&updated, actor).await;
         }
         Ok(())
     }
@@ -257,7 +257,10 @@ impl ArticleService {
         bytes: &[u8],
     ) -> Result<(), RepoError> {
         let storage_key = format!("articles/{}.md", record.id);
-        self.storage.put(&storage_key, bytes).await.map_err(kb_storage_error)?;
+        self.storage
+            .put(&storage_key, bytes)
+            .await
+            .map_err(kb_storage_error)?;
 
         let command = NewDocument {
             article_id: Some(record.id),
@@ -279,7 +282,10 @@ impl ArticleService {
             effective_to: None,
             uploaded_by: actor.user_id,
         };
-        self.documents.create_with_job(&command, 3).await.map(|_| ())
+        self.documents
+            .create_with_job(&command, 3)
+            .await
+            .map(|_| ())
     }
 
     /// 已有语料：覆盖文件 + 归档 + 重入库（入库成功后自动重新发布）。
@@ -296,7 +302,9 @@ impl ArticleService {
 
         // 已发布语料须先归档才能重入库；首次还在待审核则直接重排任务
         if doc.publish_status.as_str() == "published" {
-            self.documents.apply_archive(doc.id, record.author_id).await?;
+            self.documents
+                .apply_archive(doc.id, record.author_id)
+                .await?;
         }
         match self.documents.create_reprocess_job(doc.id, 3).await {
             Ok(_) => Ok(()),

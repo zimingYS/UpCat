@@ -136,8 +136,11 @@ pub struct UpdateApiKeyBody {
 }
 
 fn to_dto(record: ApiKeyRecord, config: &AppConfig) -> ApiKeyDto {
-    let usages =
-        crate::application::api_key::usage_labels(&record.provider, record.remark.as_deref(), config);
+    let usages = crate::application::api_key::usage_labels(
+        &record.provider,
+        record.remark.as_deref(),
+        config,
+    );
     ApiKeyDto {
         id: record.id,
         provider: record.provider,
@@ -203,7 +206,7 @@ fn to_slot_dto(slot: crate::application::api_key::KeySlot) -> KeySlotDto {
 pub async fn list_key_slots(
     State(state): State<AppState>,
     Extension(request_id): Extension<RequestId>,
-    context: AuthContext,
+    _context: AuthContext,
 ) -> Result<Json<ApiResponse<Vec<KeySlotDto>>>, ApiError> {
     let slots = state
         .api_key
@@ -286,7 +289,11 @@ pub async fn delete_api_key(
     if let Err(err) = state.ai_service.invalidate_keys().await {
         tracing::warn!(error = %err, "invalidate ai-service key cache failed");
     }
-    Ok(Json(ApiResponse::ok((), &request_id, "API Key 已删除，立即生效")))
+    Ok(Json(ApiResponse::ok(
+        (),
+        &request_id,
+        "API Key 已删除，立即生效",
+    )))
 }
 
 /// `GET /admin/api-keys/{id}/secret`：管理员查看单条密钥明文（写审计）。

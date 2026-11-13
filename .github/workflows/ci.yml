@@ -1,0 +1,179 @@
+# 升学猫 UpCat —— 持续集成质量门禁
+# 设计说明与本地复现命令见 project/docs/CI-CD与依赖治理.md
+#
+# 约定：
+# - CI 只读代码（permissions: contents: read），写权限只给 CD workflow。
+# - 前端 lint 不使用 `npm run lint`（该脚本带 --fix，会静默改文件），改为只读调用。
+# - 后端不需要数据库：项目禁用 sqlx::query! 编译期宏，migrate! 只读 migrations/ 目录。
+# - AI 服务用标准库 unittest，不需要额外安装 pytest。
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: "24"
+  PYTHON_VERSION: "3.11"
+  RUST_VERSION: "1.98.0"
+  # 与 project/deploy/compose.yaml 的 frontend build.args 保持一致
+  VITE_WEB_TITLE: "升学猫 UpCat · 智慧校园升学就业系统"
+  VITE_WEB_BASE_API: "/api/v1"
+
+jobs:
+  frontend:
+    name: 前端 · lint / type-check / build
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: project/frontend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: project/frontend/package-lock.json
+      - name: 安装依赖（锁文件可复现）
+        run: npm ci --no-audit --no-fund
+      - name: ESLint（只读，不 --fix）
+        run: npx eslint . --max-warnings=0
+      - name: oxlint（只读）
+        run: npx oxlint .
+      - name: 类型检查
+        run: npm run type-check
+      - name: 生产构建
+        run: npm run build-only
+      - name: 上传构建产物
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: frontend-dist
+          path: project/frontend/dist
+          if-no-files-found: ignore
+          retention-days: 7
+
+  backend:
+    name: 后端 · fmt / clippy / test
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    defaults:
+      run:
+        working-directory: project/backend
+    steps:
+      - uses: actions/checkout@v7
+      - name: 安装 Rust ${{ env.RUST_VERSION }}
+        run: |
+          rustup toolchain install "${RUST_VERSION}" --profile minimal --component rustfmt --component clippy
+          rustup default "${RUST_VERSION}"
+          rustc --version
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: project/backend
+      - name: rustfmt 校验
+        run: cargo fmt --all -- --check
+      - name: migration 编号唯一性
+        run: |
+          dup=$(ls migrations/*.sql | sed -E 's#.*/([0-9]+)_.*#\1#' | sort | uniq -d)
+          if [ -n "$dup" ]; then
+            echo "::error::重复的 migration 编号: $dup"
+            exit 1
+          fi
+      - name: clippy（警告即失败）
+        run: cargo clippy --all-targets --locked -- -D warnings
+      - name: 单元测试
+        run: cargo test --locked
+
+  ai:
+    name: AI 服务 · unittest
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: project/ai-service
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: project/ai-service/requirements.txt
+      - name: 安装依赖
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+      - name: 语法编译检查
+        run: python -m compileall -q app
+      - name: 单元测试
+        run: python -m unittest discover -s tests -v
+
+  contract:
+    # 当前 openapi.yaml 与 router.rs 仍有历史差集（见审计文档），因此这一项只报告不阻断。
+    # 待 project/docs/contract/openapi.yaml 补齐后，移除本注释并让脚本以非零码阻断。
+    name: API 契约漂移（信息型）
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: 输出路由 / 契约差异
+        working-directory: project/docs/contract
+        run: |
+          set -o pipefail
+          python check_routes.py 2>&1 | tee /tmp/contract-report.txt
+          {
+            echo "## API 契约漂移（信息型，不阻断）"
+            echo ""
+            echo '```text'
+            cat /tmp/contract-report.txt
+            echo '```'
+            echo ""
+            echo "> 基线仍有未补齐的 operation；升级为阻断门禁的条件见 \`project/docs/CI-CD与依赖治理.md\`。"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  compose:
+    name: Compose 配置校验
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker compose version
+      # include / build 的相对路径按 CWD 解析，必须在 project/deploy 下执行
+      - name: 校验开发层 / 生产层 / GHCR 层
+        working-directory: project/deploy
+        run: |
+          docker compose -f compose.yaml config --quiet
+          docker compose -f compose.yaml -f compose.prod.yaml config --quiet
+          docker compose -f compose.yaml -f compose.prod.yaml -f compose.ghcr.yaml config --quiet
+          echo "Compose 三层配置均可解析"
+
+  ci-ok:
+    # 分支保护只需勾这一个 required check，后续新增 job 不必改保护规则
+    name: CI 通过
+    if: always()
+    needs: [frontend, backend, ai, contract, compose]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: 汇总
+        run: |
+          echo "frontend=${{ needs.frontend.result }} backend=${{ needs.backend.result }} ai=${{ needs.ai.result }} contract=${{ needs.contract.result }} compose=${{ needs.compose.result }}"
+      - name: 存在失败或取消时阻断
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: |
+          echo "::error::存在失败的 CI job"
+          exit 1
+      - run: echo "全部质量门禁通过"

@@ -11,7 +11,7 @@ pub enum Role {
 }
 
 impl Role {
-    pub fn from_str(value: &str) -> Option<Self> {
+    pub fn from_label(value: &str) -> Option<Self> {
         match value {
             "student" => Some(Role::Student),
             "teacher" => Some(Role::Teacher),
@@ -132,8 +132,8 @@ mod tests {
 
     #[test]
     fn unknown_role_is_ignored() {
-        assert!(Role::from_str("superuser").is_none());
-        assert_eq!(Role::from_str("student"), Some(Role::Student));
+        assert!(Role::from_label("superuser").is_none());
+        assert_eq!(Role::from_label("student"), Some(Role::Student));
     }
 
     #[test]

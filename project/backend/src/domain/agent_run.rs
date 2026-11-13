@@ -205,7 +205,10 @@ mod tests {
         // 键顺序由 serde_json 决定，这里只断言两端信息都在
         let detail = events[0].detail.as_deref().unwrap_or_default();
         assert!(detail.contains("route: career"), "detail = {detail}");
-        assert!(detail.contains("reason: 命中领域关键词：岗位"), "detail = {detail}");
+        assert!(
+            detail.contains("reason: 命中领域关键词：岗位"),
+            "detail = {detail}"
+        );
         assert_eq!(
             events[1].detail.as_deref(),
             Some("hits: 4 · provider: doubao")

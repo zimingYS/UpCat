@@ -25,6 +25,7 @@
 | `readme/码道应用总结.md` | 码道在项目开发中的应用总结（比赛要求项） | 文档负责人 |
 | `project/docs/项目介绍.md` | 产品定位、功能亮点、技术栈与落地状态核对 | 项目负责人 |
 | [`project/docs/架构与功能图.md`](../project/docs/架构与功能图.md) | 图集索引：系统架构图 + 三端功能结构图 + 项目目录图（三张 SVG 成品与 Mermaid 可编辑源） | 项目负责人 |
+| [`project/docs/CI-CD与依赖治理.md`](../project/docs/CI-CD与依赖治理.md) | GitHub Actions 门禁、GHCR 发版、Dependabot 与部署 Secrets | 项目负责人 |
 | `project/docs/contract/` | **权威接口契约**（总索引 / 通用约定 / 事件 / 状态机 / 枚举 / openapi.yaml / 路由核对脚本） | 项目负责人 |
 | `project/docs/rebuild/` | 重构设计与路线（开发流程 / 数据库设计 / 前端页面 / 功能实现方案 / 知识库与 RAG / 完善路线） | 各端负责人 |
 | `project/docs/log/` | 过程记录（数据流说明） | 各端负责人 |

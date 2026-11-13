@@ -73,90 +73,16 @@ export default {
         }
       }
     },
-    home: {
-      auth: "ワークベンチ",
-      title: "ワークベンチ",
-      welcome: "進学猫へようこそ"
-    },
-    hall: {
-      title: "サービスホール",
-      searchPlaceholder: "サービス、規定、お知らせを検索…",
-      categoryAll: "すべて",
-      hotTitle: "人気のサービス",
-      startApply: "申請開始"
-    },
-    mine: {
-      title: "マイ申請",
-      tabs: { all: "すべて", processing: "審査中", approved: "承認済み", rejected: "却下" },
-      empty: "申請記録はありません",
-      viewDetail: "詳細を見る"
-    },
     ai: {
-      title: "AIサービスアドバイザー",
-      placeholder: "サービスに関する質問を入力…",
+      title: "AI進学・就職アドバイザー",
+      placeholder: "進学・就職について質問を入力…",
       newConversation: "新規会話",
       clearHistory: "履歴クリア",
       confirmAction: "実行確認",
       cancelAction: "キャンセル",
       feedbackLike: "役立った",
       feedbackDislike: "役立たず",
-      quickQuestions: ["寮は何時消灯？", "修繕したい", "明日授業ある？", "休暇申請方法は？", "奨学金条件", "学生証再発行", "在学証明書の発行方法は？", "食堂はどこ？"]
-    },
-    notice: {
-      title: "お知らせ",
-      unread: "未読",
-      readAll: "すべて既読",
-      viewDetail: "詳細を見る",
-      publishBy: "発行元"
-    },
-    regulation: {
-      title: "規定ライブラリ",
-      searchPlaceholder: "規定ファイルを検索…",
-      categoryAll: "すべてのカテゴリ",
-      effectiveAt: "施行日",
-      viewCount: "閲覧数",
-      download: "ダウンロード"
-    },
-    repair: {
-      title: "報修サービス"
-    },
-    schedule: {
-      title: "マイ時間割",
-      today: "今日",
-      week: "今週",
-      weekNum: "第{n}週",
-      period: "時限",
-      courses: "授業",
-      events: "イベント",
-      import: "インポート",
-      refresh: "更新",
-      empty: "授業はありません",
-      noCourse: "なし",
-      loadFail: "時間割の読み込みに失敗",
-      importSuccess: "インポート成功",
-      importFail: "インポート失敗"
-    },
-    notification: {
-      title: "マイ通知",
-      all: "すべて",
-      unread: "未読",
-      readAll: "すべて既読",
-      empty: "通知はありません",
-      loadFail: "通知の読み込みに失敗",
-      readFail: "既読マークに失敗",
-      typeRepair: "修繕",
-      typeWorkflow: "申請",
-      typeAnnouncement: "お知らせ",
-      typeSchedule: "時間割",
-      typeSystem: "システム"
-    },
-    todo: {
-      title: "ToDo",
-      today: "今日",
-      week: "今週",
-      month: "今月",
-      overdue: "期限超過",
-      empty: "ToDoはありません"
+      quickQuestions: ["大学院の選び方は？", "推薦入学に必要な書類は？", "合格最低点の調べ方は？", "履歴書の書き方は？", "秋採用はいつ始まる？", "インターンと受験の両立は？", "面接でよく聞かれる質問は？", "異分野からの受験は難しい？"]
     },
     profile: {
       title: "プロフィール",
@@ -226,10 +152,6 @@ export default {
         consult: "相談メッセージ",
         profile: "プロフィール"
       },
-      searchPlaceholder: "サービス、規定、お知らせを検索…",
-      navLogin: "ログイン",
-      navRegister: "登録",
-      navConsole: "ワークベンチ",
       navLogout: "ログアウト",
       notification: {
         title: "通知",
@@ -237,67 +159,6 @@ export default {
         connected: "リアルタイム更新に接続済み",
         offline: "リアルタイム更新は未接続"
       },
-      menu: [
-        { key: "workbench", icon: "HomeFilled", label: "ワークベンチ" },
-        { key: "hall", icon: "OfficeBuilding", label: "サービスホール" },
-        { key: "apply", icon: "EditPen", label: "新規申請" },
-        { key: "mine", icon: "Document", label: "マイ申請" },
-        { key: "ai", icon: "ChatDotRound", label: "AIアドバイザー" },
-        { key: "notice", icon: "Bell", label: "お知らせ" },
-        { key: "regulation", icon: "Reading", label: "規定ライブラリ" },
-        { key: "todo", icon: "Calendar", label: "ToDo" },
-        { key: "profile", icon: "User", label: "プロフィール" }
-      ],
-      welcome: {
-        greeting: "こんにちは",
-        dateWeather: "2026年10月31日 土曜日 · 曇り 20℃",
-        summary: "AI 進路設計、志望校マッチング、一括就職ガイダンスで未来へ。",
-        stats: { processing: "審査中", todoToday: "今日のToDo", unreadNotice: "未読お知らせ" }
-      },
-      quickTitle: "申請開始",
-      quickApply: [
-        { title: "AI質問", desc: "スマートサービス相談", dept: "AIアシスタント", count: 0 },
-        { title: "休暇申請", desc: "学内用", dept: "学生課", count: 25 },
-        { title: "在学証明書発行", desc: "教務用", dept: "教務課", count: 18 },
-        { title: "寮の修繕", desc: "生活サービス", dept: "後勤課", count: 32 },
-        { title: "忘れ物・拾い物", desc: "生活サービス", dept: "学生課", count: 12 },
-        { title: "奨学金申請", desc: "学生用", dept: "学生支援部", count: 20 }
-      ],
-      myApplyTitle: "マイ申請",
-      myApplyTabs: ["すべて", "審査中", "承認済み", "却下"],
-      myApplyList: [
-        { name: "休暇申請", step: "申請者提出", status: "審査中", statusType: "warning", time: "10-31 11:42" },
-        { name: "在学証明書発行", step: "完了", status: "承認済み", statusType: "success", time: "10-30 18:40" },
-        { name: "寮の修繕", step: "後勤処理", status: "審査中", statusType: "warning", time: "10-30 09:09" },
-        { name: "奨学貸付申請", step: "学生提出", status: "審査中", statusType: "warning", time: "10-29 08:22" },
-        { name: "卒業証明再発行", step: "申請者提出", status: "却下", statusType: "danger", time: "10-28 09:45" }
-      ],
-      aiTitle: "AIサービスアドバイザー",
-      aiPlaceholder: "サービスに関する質問を入力…",
-      aiHot: ["休暇に必要な書類は？", "在学証明書の申請方法は？", "寮の修繕の提出方法は？", "奨学金の審査期間は？"],
-      hotTitle: "人気のサービス",
-      hotList: [
-        { name: "休暇申請", cycle: "3営業日" },
-        { name: "在学証明書発行", cycle: "1営業日" },
-        { name: "寮の修繕", cycle: "2営業日" },
-        { name: "奨学金申請", cycle: "審査期間15日" }
-      ],
-      noticeTitle: "最新お知らせ",
-      noticeMore: "すべてのお知らせ",
-      noticeList: [
-        { title: "2026秋学期学籍情報確認・証明書発行安排", dept: "教務課", date: "2026-10-28", read: 91 },
-        { title: "今月の出張精算書類整理・集中審査安排", dept: "財務課", date: "2026-09-22", read: 10 },
-        { title: "秋季寮設備巡検・修繕ガイド", dept: "後勤管理課", date: "2026-09-19", read: 29 }
-      ],
-      todoTitle: "マイToDo",
-      todoMore: "ToDoセンター",
-      todoList: [
-        { title: "休暇申請添付書類提出", tag: "今日期限", important: true },
-        { title: "在学証明書受取時間確認", tag: "明日期限", important: false },
-        { title: "奨学金申請書類補充", tag: "期限超過", important: true }
-      ],
-      guestHint: "ログインしてキャンパスの手続きを確認・処理",
-      footer: "© 2026 進学猫 UpCat · AI 駆動のスマート進学・就職プラットフォーム"
     }
   },
   button: {
@@ -1109,21 +970,6 @@ export default {
           confirmDelete: "公告「{title}」を削除しますか？この操作は取り消せません。", deleteSuccess: "削除成功"
         }
       },
-      repair: {
-        title: "報修管理", statusFilter: "ステータス", categoryFilter: "カテゴリ",
-        dateFrom: "提出開始日", dateTo: "提出終了日",
-        table: { ticketNo: "工单番号", category: "カテゴリ", location: "場所", status: "ステータス", createdAt: "提出日時", operation: "操作" },
-        btn: { accept: "受付", startProcess: "処理開始", requestConfirm: "確認依頼", reject: "差戻し", confirmReject: "差戻し確認" },
-        dialog: { reject: "工单差戻し", detail: "工单詳細" },
-        form: { ticketNo: "工单番号", rejectReason: "差戻し理由", status: "ステータス", category: "カテゴリ", location: "場所", createdAt: "提出日時", updatedAt: "更新日時", description: "問題描述" },
-        placeholder: { rejectReason: "差戻し理由を入力してください（必須）" },
-        label: { flowHistory: "流転履歴", statusChange: "ステータス変更：【{action}】", noFlow: "流転記録なし" },
-        msg: {
-          accept: "受付", startProcess: "処理開始", requestConfirm: "学生確認依頼",
-          confirmAction: "工单{ticketNo}に【{action}】を実行しますか？", actionConfirm: "操作確認",
-          actionSuccess: "{action}成功", reqRejectReason: "差戻し理由を入力してください", rejected: "差戻し済み"
-        }
-      },
       user: {
         title: "アカウント管理", add: "ユーザー追加",
         searchPlaceholder: "ユーザー名/表示名/学籍番号", roleFilter: "ロール絞込",
@@ -1137,21 +983,6 @@ export default {
           confirmAdd: "ユーザー{username}を追加しますか？", addConfirm: "追加確認", addSuccess: "追加成功",
           confirmToggle: "アカウント{username}を{action}しますか？", accountStatus: "アカウントステータス", toggleSuccess: "{action}成功",
           confirmDelete: "アカウント{username}（{displayName}）を削除しますか？この操作は取り消せず、監査ログに記録されます。", deleteSuccess: "削除成功"
-        }
-      },
-      workflow: {
-        title: "事項テンプレート", add: "テンプレート追加",
-        searchPlaceholder: "事項名称", statusFilter: "ステータス絞込",
-        table: { name: "事項名称", code: "事項コード", department: "担当部門", cycle: "処理周期", materialCount: "材料数", status: "ステータス", operation: "操作" },
-        dialog: { edit: "テンプレート編集", add: "テンプレート追加" },
-        form: { name: "事項名称", code: "事項コード", department: "担当部門", cycle: "処理周期", process: "処理フロー", materials: "必要材料" },
-        placeholder: { name: "例：休暇申請", department: "例：教務部", cycle: "例：3営業日", process: "1行1ステップ", materials: "1行1材料" },
-        msg: {
-          reqName: "事項名称を入力してください", reqCode: "事項コードを入力してください", reqDepartment: "担当部門を入力してください",
-          editSuccess: "編集成功", addSuccess: "追加成功",
-          confirmPublish: "事項「{name}」を公開しますか？", publishConfirm: "公開確認", publishSuccess: "公開成功",
-          confirmWithdraw: "事項「{name}」を取り下げますか？", withdrawConfirm: "取り下げ確認", withdrawSuccess: "取り下げ成功",
-          confirmDelete: "事項「{name}」を削除しますか？", deleteSuccess: "削除成功"
         }
       },
       semester: {
@@ -1425,99 +1256,11 @@ export default {
         op: { edit: "編集", preview: "プレビュー", more: "その他" }
       }
     },
-    repair: {
-      title: "報修",
-      tab: { submit: "報修提出", mine: "私の報修" },
-      form: { category: "報修カテゴリ", campus: "キャンパス", building: "棟", room: "部屋番号", location: "場所詳細", description: "問題描述", attachment: "添付" },
-      placeholder: { category: "カテゴリを選択", campus: "キャンパスを選択", building: "例：5号寮", room: "例：302", location: "例：トイレ、ベランダ", description: "故障状況を詳細に記入してください" },
-      btn: { selectImage: "画像選択", submit: "報修提出", reset: "リセット", confirmComplete: "完了確認" },
-      tip: { attachment: "故障現場の写真を最大3枚までアップロード可能（backend接続後に有効）" },
-      table: { ticketNo: "工单番号", category: "カテゴリ", location: "場所", status: "ステータス", createdAt: "提出日時", operation: "操作" },
-      dialog: { detail: "工单詳細" },
-      detailForm: { ticketNo: "工单番号", category: "カテゴリ", building: "棟", room: "部屋", location: "場所詳細", description: "問題描述", status: "ステータス", createdAt: "提出日時" },
-      label: { flowHistory: "流転履歴", noFlow: "流転記録なし" },
-      msg: {
-        reqCategory: "カテゴリを選択してください", reqCampus: "キャンパスを選択してください", reqBuilding: "棟を入力してください", reqRoom: "部屋番号を入力してください", reqDescription: "問題を記入してください",
-        loadCategoryFail: "カテゴリの読み込みに失敗、backendサービスを確認してください",
-        confirmSubmit: "報修工单を提出しますか？", submitConfirm: "提出確認", submitSuccess: "報修提出成功", submitFail: "提出失敗、後で再試行してください",
-        loadFlowFail: "流転履歴の読み込みに失敗",
-        confirmCancel: "工单{ticketNo}をキャンセルしますか？", cancelTitle: "工单キャンセル", cancelSuccess: "キャンセル済み", cancelFail: "キャンセル失敗",
-        confirmComplete: "修繕完了を確認しますか？", completeTitle: "完了確認", completeSuccess: "完了確認済み", completeFail: "確認失敗"
-      }
-    },
-    mine: {
-      title: "私の申請",
-      table: { index: "番号", type: "種別", title: "タイトル", status: "ステータス", createdAt: "提出日時", operation: "操作" },
-      btn: { viewDetail: "詳細表示" },
-      empty: "申請記録なし",
-      dialog: { detail: "申請詳細" },
-      form: { applyNo: "申請番号", type: "種別", title: "タイトル", status: "ステータス", createdAt: "提出日時", content: "申請内容" },
-      label: { flowHistory: "処理履歴", operator: "操作者：" },
-      statusFilter: { all: "全て" },
-      msg: { loadListFail: "申請リストの読み込みに失敗", loadDetailFail: "詳細の読み込みに失敗" }
-    },
-    home: {
-      welcome: "おかえりなさい、", student: "さん",
-      card: { schedule: "今日の時間割", todo: "マイTo-Do", repair: "報修概要", notice: "キャンパス通知" },
-      empty: { noClass: "今日は授業なし", noNotice: "通知なし" },
-      todo: { uncompleted: "未完了リスト", pendingConfirm: "確認待ち工单" },
-      repair: { pending: "受付待ち", processing: "処理中", pendingConfirm: "確認待ち" },
-      quick: { ai: "AI相談", schedule: "時間割", repair: "報修", hall: "サービスホール" },
-      label: { section: "第{start}-{end}節" },
-      msg: { loadFail: "ホームデータの読み込みに失敗" }
-    },
-    profile: {
-      label: { studentNo: "学籍番号：" },
-      tab: { basic: "基本資料", courses: "私の课程", tickets: "私の工单", chats: "対話履歴", feedback: "フィードバック" },
-      form: { nickname: "ニックネーム" },
-      placeholder: { nickname: "ニックネームを入力" },
-      table: {
-        course: { index: "番号", name: "课程名", teacher: "担当教師", credit: "単位", location: "場所", time: "時間" },
-        ticket: { ticketNo: "工单番号", title: "タイトル", type: "種別", status: "ステータス", createdAt: "作成日時" },
-        chat: { index: "番号", topic: "会話テーマ", msgCount: "メッセージ数", lastTime: "最近日時" },
-        feedback: { index: "番号", question: "質問", rating: "評価", remark: "備考", time: "日時" }
-      },
-      empty: { noCourse: "课程なし", noTicket: "工单なし", noChat: "対話記録なし", noFeedback: "フィードバック記録なし" },
-      msg: { reqNickname: "ニックネームを入力してください", loadFail: "資料の読み込みに失敗", loadDataFail: "データの読み込みに失敗", saveSuccess: "保存成功", saveFail: "保存失敗" }
-    },
-    regulation: {
-      title: "制度文書庫",
-      placeholder: "キーワードで制度文書を検索",
-      table: { title: "タイトル", publisher: "発行元", version: "バージョン", effectiveDate: "発効日", status: "ステータス", operation: "操作" },
-      btn: { viewOriginal: "原文表示", askAi: "AIに質問" },
-      empty: "制度文書なし",
-      dialog: { detail: "制度文書詳細" },
-      label: { basicInfo: "基本情報", contentPreview: "内容プレビュー", relatedClauses: "関連条項" },
-      form: { title: "タイトル", publisher: "発行元", docNo: "文書番号", version: "バージョン", effectiveDate: "発効日" },
-      category: { all: "全て", studentStatus: "学籍管理", exam: "試験管理", scholarship: "奨学金", dorm: "寮管理", leave: "休暇制度", graduation: "卒業関連" },
-      statusText: { effective: "有効", repealed: "廃止", draft: "下書き" },
-      msg: { loadFail: "制度文書の読み込みに失敗", loadDetailFail: "詳細の読み込みに失敗", askPrefix: "「{title}」に関する質問：" }
-    },
-    notice: {
-      title: "通知公告",
-      placeholder: { title: "公告タイトルで検索", publisher: "発行元", status: "有効ステータス" },
-      statusOption: { valid: "有効", expired: "失効", draft: "下書き" },
-      table: { title: "タイトル", publisher: "発行元", publishTime: "公開日時", validPeriod: "有効期間", status: "ステータス", operation: "操作" },
-      btn: { view: "表示" },
-      empty: "公告なし",
-      dialog: { detail: "公告詳細" },
-      label: { publishedAt: "公開", validUntil: "有効期限", read: "既読" },
-      msg: { loadListFail: "公告リストの読み込みに失敗", loadDetailFail: "詳細の読み込みに失敗" }
-    },
-    apply: {
-      result: { success: "申請提出成功", applyNo: "申請番号：", estimatedTime: "予想処理時間：" },
-      btn: { viewProgress: "進捗表示", continue: "継続", selectFile: "ファイル選択", submit: "申請提出" },
-      breadcrumb: { hall: "サービスホール", current: "現在事項" },
-      card: { instruction: "事項説明", form: "申請フォーム" },
-      tab: { intro: "事項簡介", process: "処理フロー", materials: "必要材料", notice: "注意事項" },
-      placeholder: { date: "日付を選択", start: "開始日", end: "終了日", select: "選択してください", fileTip: "ファイルアップロード対応" },
-      faq: "よくある質問", steps: "処理進捗"
-    },
     ai: {
       btn: { clear: "メッセージクリア", submit: "送信" },
       dialog: { feedback: "フィードバック理由" },
       placeholder: { feedback: "改善点をお聞かせください" },
-      msg: { sources: "引用出典 ({count})", page: "第{page}ページ", thinking: "AI考え中...", welcome: "AI相談員との対話を開始", like: "いいね", dislike: "よくない" },
+      msg: { sources: "引用出典 ({count})", page: "第{page}ページ", thinking: "AI考え中...", welcome: "升学猫 AI 顧問と会話を始めましょう", like: "いいね", dislike: "よくない" },
       session: { title: "会話リスト", new: "新規対話", count: "メッセージ", empty: "会話なし", clear: "対話クリア" },
       studio: {
         name: "進学・就職エージェント",
@@ -1551,7 +1294,6 @@ export default {
           school: "大学データ Agent",
           career: "キャリア Agent",
           general: "汎用 Agent",
-          campus: "汎用 Agent",
           chitchat: "汎用 Agent"
         },
         placeholder: "進学や就職の質問を書いてください。検索してから回答します...",
@@ -1634,32 +1376,6 @@ export default {
         ],
         when: ["20分前", "0日前", "1日前", "2日前", "3日前"]
       }
-    },
-    todo: {
-      tab: { today: "今日のTo-Do", week: "今週のTo-Do", done: "完了済み" },
-      title: "To-Doリスト", add: "To-Do追加", empty: "To-Doなし",
-      collapse: { affairs: "事項リスト", manual: "手動追加" },
-      table: { title: "タイトル", source: "出典", deadline: "期限", status: "ステータス", operation: "操作" },
-      source: { affairs: "事項リスト", manual: "手動追加" },
-      tag: { done: "完了", pending: "未完了" },
-      emptyAffairs: "事項リストTo-Doなし", emptyManual: "手動To-Doなし",
-      dialog: { add: "To-Do追加" },
-      form: { title: "タイトル", deadline: "期限" },
-      placeholder: { title: "To-Doタイトルを入力", deadline: "期限を選択" },
-      msg: {
-        reqTitle: "タイトルを入力してください", reqDeadline: "期限を選択してください", loadFail: "To-Doの読み込みに失敗",
-        addSuccess: "追加成功", addFail: "追加失敗", doneSuccess: "完了済み", operationFail: "操作失敗",
-        confirmDelete: "このTo-Doを削除しますか？", deleteSuccess: "削除成功", deleteFail: "削除失敗"
-      }
-    },
-    hall: {
-      title: "サービスホール", placeholder: "サービスを検索", empty: "サービスなし",
-      label: { doneCount: "人完了" }, btn: { goApply: "申請へ" },
-      msg: { loadCategoryFail: "カテゴリの読み込みに失敗", loadListFail: "事項の読み込みに失敗" }
-    },
-    schedule: {
-      label: { section: "第{n}節", sectionRange: "第{start}-{end}節" },
-      weekday: { mon: "月", tue: "火", wed: "水", thu: "木", fri: "金", sat: "土", sun: "日" }
     },
     adminIndex: { loading: "管理ダッシュボードに移動中..." }
   }

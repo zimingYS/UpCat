@@ -31,7 +31,9 @@ pub fn build_router(state: AppState) -> Router {
         // 头像：选用内置 / 上传 / 恢复默认（权限：登录即可改自己）
         .route(
             "/me/avatar",
-            put(avatar::set_preset).post(avatar::upload).delete(avatar::remove),
+            put(avatar::set_preset)
+                .post(avatar::upload)
+                .delete(avatar::remove),
         )
         .route("/me/feedbacks", get(assistant::my_feedbacks))
         .route("/me/applications", post(job_flow::apply_job))
@@ -328,9 +330,15 @@ fn report_routes(state: AppState) -> Router<AppState> {
     Router::new()
         .route("/admin/reports", get(report::admin_list_reports))
         .route("/admin/reports/stats", get(report::admin_report_stats))
-        .route("/admin/reports/scope-options", get(report::admin_scope_options))
+        .route(
+            "/admin/reports/scope-options",
+            get(report::admin_scope_options),
+        )
         // 静态段先注册，语义更直观（axum 本身也按静态优先匹配）
-        .route("/admin/reports/generate", post(report::admin_generate_report))
+        .route(
+            "/admin/reports/generate",
+            post(report::admin_generate_report),
+        )
         .route(
             "/admin/reports/{id}",
             get(report::admin_get_report).delete(report::admin_delete_report),
@@ -379,10 +387,7 @@ fn api_key_routes(state: AppState) -> Router<AppState> {
             "/admin/api-keys",
             get(api_key::list_api_keys).post(api_key::create_api_key),
         )
-        .route(
-            "/admin/api-keys/slots",
-            get(api_key::list_key_slots),
-        )
+        .route("/admin/api-keys/slots", get(api_key::list_key_slots))
         .route(
             "/admin/api-keys/balance-logs",
             get(api_key::list_balance_logs).delete(api_key::clear_balance_logs),
@@ -399,10 +404,7 @@ fn api_key_routes(state: AppState) -> Router<AppState> {
             "/admin/api-keys/{id}",
             axum::routing::patch(api_key::update_api_key).delete(api_key::delete_api_key),
         )
-        .route(
-            "/admin/api-keys/{id}/secret",
-            get(api_key::reveal_api_key),
-        )
+        .route("/admin/api-keys/{id}/secret", get(api_key::reveal_api_key))
         .route(
             "/admin/api-keys/{id}/refresh",
             post(api_key::refresh_api_key),
@@ -511,14 +513,8 @@ fn job_routes(state: AppState) -> Router<AppState> {
             axum::routing::put(job::set_job_tags),
         )
         // 招聘流转：投递列表 / 状态推进 / 面试与 Offer（仅管理员，权限在 application 层校验）
-        .route(
-            "/admin/applications",
-            get(job_flow::list_applications),
-        )
-        .route(
-            "/admin/applications/summary",
-            get(job_flow::flow_summary),
-        )
+        .route("/admin/applications", get(job_flow::list_applications))
+        .route("/admin/applications/summary", get(job_flow::flow_summary))
         .route(
             "/admin/applications/{id}/status",
             patch(job_flow::update_application_status),
@@ -588,8 +584,7 @@ fn institution_routes(state: AppState) -> Router<AppState> {
         )
         .route(
             "/admin/majors/{id}",
-            axum::routing::put(institution::update_major)
-                .delete(institution::delete_major),
+            axum::routing::put(institution::update_major).delete(institution::delete_major),
         )
         .route(
             "/admin/majors/{id}/admissions",

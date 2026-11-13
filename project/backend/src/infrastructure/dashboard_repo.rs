@@ -60,11 +60,7 @@ fn plan_total_weeks(content: &Value) -> i64 {
             }
         }
     }
-    if max_week > 0 {
-        max_week
-    } else {
-        12
-    }
+    if max_week > 0 { max_week } else { 12 }
 }
 
 #[async_trait]
@@ -115,13 +111,12 @@ impl BoardRepo for SqlxBoardRepo {
             .collect();
 
         // 4) 投递：总数与按状态计数
-        let (applications_total,): (i64,) = sqlx::query_as(
-            "SELECT count(*) FROM applications WHERE student_id = $1",
-        )
-        .bind(student_id)
-        .fetch_one(pool)
-        .await
-        .map_err(map_db_error)?;
+        let (applications_total,): (i64,) =
+            sqlx::query_as("SELECT count(*) FROM applications WHERE student_id = $1")
+                .bind(student_id)
+                .fetch_one(pool)
+                .await
+                .map_err(map_db_error)?;
         board.applications_total = applications_total;
         let status_rows: Vec<(String, i64)> = sqlx::query_as(
             "SELECT status, count(*) FROM applications WHERE student_id = $1 \
@@ -144,30 +139,38 @@ impl BoardRepo for SqlxBoardRepo {
         .await
         .map_err(map_db_error)?;
         board.interviews_total = interviews_total;
-        let interview_rows: Vec<(Uuid, i32, String, Option<DateTime<Utc>>, Option<String>, Option<String>)> =
-            sqlx::query_as(
-                "SELECT i.id, i.round, i.mode, i.scheduled_at, j.title, j.company \
+        let interview_rows: Vec<(
+            Uuid,
+            i32,
+            String,
+            Option<DateTime<Utc>>,
+            Option<String>,
+            Option<String>,
+        )> = sqlx::query_as(
+            "SELECT i.id, i.round, i.mode, i.scheduled_at, j.title, j.company \
                  FROM interviews i \
                  JOIN applications a ON a.id = i.application_id \
                  JOIN jobs j ON j.id = a.job_id \
                  WHERE a.student_id = $1 AND i.status IN ('scheduled', 'confirmed') \
                    AND i.scheduled_at IS NOT NULL \
                  ORDER BY i.scheduled_at LIMIT 5",
-            )
-            .bind(student_id)
-            .fetch_all(pool)
-            .await
-            .map_err(map_db_error)?;
+        )
+        .bind(student_id)
+        .fetch_all(pool)
+        .await
+        .map_err(map_db_error)?;
         board.upcoming_interviews = interview_rows
             .into_iter()
-            .map(|(id, round, mode, scheduled_at, job_title, company)| InterviewTodo {
-                id,
-                round,
-                mode,
-                scheduled_at,
-                job_title,
-                company,
-            })
+            .map(
+                |(id, round, mode, scheduled_at, job_title, company)| InterviewTodo {
+                    id,
+                    round,
+                    mode,
+                    scheduled_at,
+                    job_title,
+                    company,
+                },
+            )
             .collect();
 
         // 6) Offer：总数 + 待回应(issued)明细
@@ -181,19 +184,24 @@ impl BoardRepo for SqlxBoardRepo {
         .await
         .map_err(map_db_error)?;
         board.offers_total = offers_total;
-        let offer_rows: Vec<(Uuid, String, Option<String>, Option<DateTime<Utc>>, Option<String>)> =
-            sqlx::query_as(
-                "SELECT o.id, o.position, o.salary, o.expires_at, j.company \
+        let offer_rows: Vec<(
+            Uuid,
+            String,
+            Option<String>,
+            Option<DateTime<Utc>>,
+            Option<String>,
+        )> = sqlx::query_as(
+            "SELECT o.id, o.position, o.salary, o.expires_at, j.company \
                  FROM offers o \
                  JOIN applications a ON a.id = o.application_id \
                  JOIN jobs j ON j.id = a.job_id \
                  WHERE a.student_id = $1 AND o.status = 'issued' \
                  ORDER BY o.created_at DESC LIMIT 5",
-            )
-            .bind(student_id)
-            .fetch_all(pool)
-            .await
-            .map_err(map_db_error)?;
+        )
+        .bind(student_id)
+        .fetch_all(pool)
+        .await
+        .map_err(map_db_error)?;
         board.offers_pending = offer_rows
             .into_iter()
             .map(|(id, position, salary, expires_at, company)| OfferTodo {
@@ -255,17 +263,13 @@ impl BoardRepo for SqlxBoardRepo {
                 .cloned()
                 .unwrap_or_default();
             let phase_title = latest_key
-                .and_then(|(key,)| {
-                    key.split_whitespace().next().map(|head| head.to_string())
-                })
+                .and_then(|(key,)| key.split_whitespace().next().map(|head| head.to_string()))
                 .and_then(|head| {
-                    phases
-                        .iter()
-                        .find_map(|phase| {
-                            let title = phase.get("title").and_then(Value::as_str)?;
-                            // 打卡 task_key 常为阶段名缩写：双向包含视为同一阶段
-                            (title.contains(&head) || head.contains(title)).then(|| title.to_string())
-                        })
+                    phases.iter().find_map(|phase| {
+                        let title = phase.get("title").and_then(Value::as_str)?;
+                        // 打卡 task_key 常为阶段名缩写：双向包含视为同一阶段
+                        (title.contains(&head) || head.contains(title)).then(|| title.to_string())
+                    })
                 })
                 .or_else(|| {
                     phases

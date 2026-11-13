@@ -90,7 +90,7 @@
   <text x="1048" y="322" font-size="15" font-weight="700" fill="#6d28d9">AI 服务 · FastAPI + LangGraph</text>
   <line x1="1048" y1="334" x2="1372" y2="334" stroke="#ddd6fe"/>
   <text x="1048" y="358" font-size="12" fill="#4c1d95">router（关键词意图）→ retrieve → compose</text>
-  <text x="1048" y="380" font-size="12" fill="#4c1d95">意图域：campus / study / career / general</text>
+  <text x="1048" y="380" font-size="12" fill="#4c1d95">意图域：chitchat / school / study / career / general</text>
   <text x="1048" y="402" font-size="12" fill="#4c1d95">SSE 帧：meta/node/citation/token/done/error</text>
   <text x="1048" y="424" font-size="12" fill="#4c1d95">RAG 回调 Rust /internal/tools/rag</text>
   <text x="1048" y="446" font-size="12" fill="#4c1d95">X-Internal-Token 内网互信 · 不暴露宿主端口</text>

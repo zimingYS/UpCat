@@ -283,7 +283,7 @@ pub async fn admin_dashboard(
     )
     .fetch_one(pool)
     .await
-    .map_err(|e| AppError::service_unavailable(&e.to_string()).into_api(request_id.clone()))?;
+    .map_err(|e| AppError::service_unavailable(e.to_string()).into_api(request_id.clone()))?;
 
     let recent_docs =
         sqlx::query_as::<_, (uuid::Uuid, String, String, chrono::DateTime<chrono::Utc>)>(
@@ -291,7 +291,7 @@ pub async fn admin_dashboard(
         )
         .fetch_all(pool)
         .await
-        .map_err(|e| AppError::service_unavailable(&e.to_string()).into_api(request_id.clone()))?;
+        .map_err(|e| AppError::service_unavailable(e.to_string()).into_api(request_id.clone()))?;
 
     Ok(Json(ApiResponse::ok(
         AdminDashboardDto {

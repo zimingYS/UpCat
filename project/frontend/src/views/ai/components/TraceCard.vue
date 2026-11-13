@@ -279,7 +279,7 @@ const LEVEL_LABELS: Record<string, string> = {
 const levelLabel = (level?: string): string => (level ? LEVEL_LABELS[level] ?? level : "");
 
 /** 意图 → Agent 显示名：优先 meta 帧的 intent，运行中回退 router 节点 detail.route */
-const AGENT_KEYS = ["study", "school", "career", "general", "campus", "chitchat"] as const;
+const AGENT_KEYS = ["study", "school", "career", "general", "chitchat"] as const;
 const intentOf = computed(() => {
   if (props.trace.intent) return props.trace.intent;
   const route = latestOf("router")?.detail?.route;

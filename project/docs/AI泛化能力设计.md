@@ -46,7 +46,7 @@
 │                                                                                               │
 │   INTENT_RULES（关键词路由，零 token）        意图子图（build_graph 按意图+开关动态编译）          │
 │  ┌──────────────────────────────┐   ┌────────────────────────────────────────────────────┐   │
-│  │ campus   校内事务(范围外)     │   │  直答子图:   router ────────────────► END          │   │
+│  │ (范围外问题不设独立意图)     │   │  直答子图:   router ────────────────► END          │   │
 │  │ chitchat 问候/身份(直答)      │──►│             (system prompt 在 router 就地产出)   │   │
 │  │ school   院校/分数线/位次     │   │  普通子图:   router → retrieve → compose → END    │   │
 │  │ study    考研/保研/留学       │   │  院校子图:   router → retrieve → school ─┐        │   │
@@ -83,23 +83,22 @@
 ```python
 # ① 关键词路由：零额外 token 开销，可预测、可测试。顺序即优先级。
 INTENT_RULES = [
-    ("campus",   ("请假", "宿舍", "奖学金", …)),        # 校内事务 → 范围外声明
     ("chitchat", ("你好", "你是谁", "你能做什么", …)),   # 闲聊 → 直答
     ("school",   ("院校", "分数线", "位次", "冲稳保", …)),# 触发院校库检索
     ("study",    ("考研", "保研", "推免", …)),
     ("career",   ("简历", "面试", "offer", …)),
 ]
 # ② 直答意图：跳过检索与联网，router 节点就地产出 system prompt，全链路 2 节点
-DIRECT_INTENTS = frozenset({"campus", "chitchat"})
+DIRECT_INTENTS = frozenset({"chitchat"})
 # ③ 意图 → Agent 显示名（执行过程卡标题 + meta 帧）
 AGENT_LABELS = {"school": "院校库 Agent", "study": "升学规划 Agent",
-                "career": "就业辅导 Agent", "campus/chitchat/general": "通用咨询 Agent"}
+                "career": "就业辅导 Agent", "chitchat/general": "通用咨询 Agent"}
 ```
 
 设计取舍：
 
 - **关键词路由而非 LLM 分类**：路由发生在每个请求的最前面，用关键词判定零额外 token、零额外延迟，且结果可预测、可单测。泛化能力来自"规则可配置 + 兜底意图"，而非模型自由发挥。
-- **泛词不进 campus**：`流程`、`报到` 这类词曾导致"考研报名的流程"被误判为校内事务直答——**关键词清单只放强信号词**，模糊词宁可落到 `general` 走完整链路。
+- **关键词清单只放强信号词**：`流程`、`报到` 这类泛词会把"考研报名的流程"误判为直答，模糊词宁可落到 `general` 走完整链路。
 - `classify_with_reason` 同时产出人可读依据（"命中领域关键词：分数线、位次"），进入意图识别节点的 `detail`，供执行过程卡展示。
 
 ### 3.2 子图拓扑：节点数随意图浮动
@@ -109,7 +108,6 @@ AGENT_LABELS = {"school": "院校库 Agent", "study": "升学规划 Agent",
 | 意图 | 联网开关 | 实际链路 | 节点数（实测） |
 | --- | --- | --- | --- |
 | chitchat（"你好"） | 任意 | router → 生成 | **2** |
-| campus（"请假三天"） | 任意 | router → 生成（范围外声明） | **2** |
 | study / career / general | 关 | router → retrieve → compose → 生成 | **4** |
 | study / career / general | 开 | router → retrieve → web → compose → 生成 | **5** |
 | school（"清华分数线"） | 开 | router → retrieve → school → web → compose → 生成 | **6** |
@@ -240,8 +238,8 @@ pgvector 原生 `ORDER BY embedding <=> $query LIMIT 5` 是**无阈值的 top-k*
   - "考研报名流程" → **5 节点**（联网开），标题"升学规划 Agent"；
   - "清华分数线" → **6 节点**，标题"院校库 Agent"，word_similarity 0.8 命中，最低位次与院线分数进上下文，回答输出院线表格，来源抽屉展示带 985 徽标的院校卡；
   - 检索条数浮动 4 / 1（兜底 0.417）/ 6，不再恒为 5；
-  - "请假三天" → 2 节点直答，正确声明范围外并指引辅导员。
-- **回归修复**：`考研报名的流程`曾命中 campus 泛词"流程"被误判直答 → 泛词已从清单移除。
+  - 校内行政事务不设独立意图，按通用咨询走完整链路，由基础规则的服务边界条款收口。
+- **回归修复**：泛词已从关键词清单移除，避免"考研报名的流程"这类问题被误判为直答。
 
 ---
 
@@ -361,12 +359,12 @@ for name in spec.tools:                    # 工具即节点：白名单决定�
 
 ### 10.1 Agent 全景：16 个（现有 4 + 新增 12）
 
-学生端 11 个（含 4 个现有）、教师端 3 个、管理端 2 个。下表 17 行——「通用咨询 Agent」占了 `general` 与 `chitchat/campus` 两种意图，是同一个 Agent 的两条链路。`状态`列：已上线 / A 批 / B 批 / C 批（批次见 §10.9）。
+学生端 11 个（含 4 个现有）、教师端 3 个、管理端 2 个。下表 17 行——「通用咨询 Agent」占了 `general` 与 `chitchat` 两种意图，是同一个 Agent 的两条链路。`状态`列：已上线 / A 批 / B 批 / C 批（批次见 §10.9）。
 
 | # | Agent | 意图 | 角色 | 触发信号（示例） | 工具链 | 引用卡 | 分级 | 状态 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 1 | 通用咨询 Agent | `general` | 全 | 未命中领域词 | `rag` | knowledge | L1 | 已上线 |
-| 2 | 通用咨询 Agent | `chitchat` / `campus` | 全 | 你好 / 请假 / 宿舍 | —（直答，范围外声明） | — | L0 | 已上线 |
+| 2 | 通用咨询 Agent | `chitchat` | 全 | 你好 / 你是谁 | —（直答） | — | L0 | 已上线 |
 | 3 | 院校库 Agent | `school` | 全 | 清华分数线 / 位次 / 冲稳保 | `schools` → `school_majors` → `admission_trend` | school | L2 | 已上线（专业线/趋势为 A、B 批） |
 | 4 | 升学规划 Agent | `study` | 学生 | 考研 / 保研 / 推免 / 留学 | `rag` → `plan_progress` →（`schools`） | plan / knowledge | L2 | 已上线（`plan_progress` 为 B 批） |
 | 5 | 就业辅导 Agent | `career` | 学生 | 简历怎么写 / 面试技巧 / 三方 | `rag` →（`holland_context`） | knowledge | L1 | 已上线 |

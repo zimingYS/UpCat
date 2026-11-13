@@ -8,7 +8,7 @@ use std::sync::Arc;
 use uuid::Uuid;
 
 use crate::domain::institution::{
-    AdmissionRecord, ADMISSION_EXAM_TYPES, InstitutionAdminStats, InstitutionDetail,
+    ADMISSION_EXAM_TYPES, AdmissionRecord, InstitutionAdminStats, InstitutionDetail,
     InstitutionFilter, InstitutionRepo, InstitutionSummary, MajorSummary, NewAdmission, SchoolHit,
     UpsertInstitution, UpsertMajor,
 };
@@ -162,7 +162,10 @@ impl InstitutionService {
         let mut seen = std::collections::HashSet::new();
         for r in &rows {
             if !(1990..=2100).contains(&r.year) {
-                return Err(AppError::validation(format!("年份 {} 超出合理范围", r.year)));
+                return Err(AppError::validation(format!(
+                    "年份 {} 超出合理范围",
+                    r.year
+                )));
             }
             if !ADMISSION_EXAM_TYPES.contains(&r.exam_type.as_str()) {
                 return Err(AppError::validation(format!(
@@ -184,7 +187,10 @@ impl InstitutionService {
     }
 
     /// 管理端页头统计（层次计数 + 省份列表）。
-    pub async fn admin_stats(&self, actor: &CurrentUser) -> Result<InstitutionAdminStats, AppError> {
+    pub async fn admin_stats(
+        &self,
+        actor: &CurrentUser,
+    ) -> Result<InstitutionAdminStats, AppError> {
         require_admin(actor)?;
         self.repo.admin_stats().await.map_err(map_repo_error)
     }

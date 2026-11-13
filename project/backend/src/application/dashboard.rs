@@ -50,9 +50,7 @@ impl DashboardService {
             .map_err(map_repo_error)?;
 
         Ok(DashboardView {
-            profile: DashboardProfile {
-                display_name,
-            },
+            profile: DashboardProfile { display_name },
             board,
         })
     }

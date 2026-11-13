@@ -11,7 +11,7 @@ export type PromptCategory = "base" | "intent" | "extra";
 
 export interface PromptTemplate {
   id: string;
-  /** 稳定标识：base / intent_campus / extra_xxx */
+  /** 稳定标识：base / intent_study / extra_xxx */
   slug: string;
   title: string;
   category: PromptCategory;

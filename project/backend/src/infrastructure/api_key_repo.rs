@@ -100,8 +100,7 @@ const BALANCE_LOGS_SQL: &str = "SELECT bl.id, bl.api_key_id, k.provider, \
      JOIN api_keys k ON k.id = bl.api_key_id \
      ORDER BY bl.created_at DESC LIMIT $1 OFFSET $2";
 
-const BALANCE_LOGS_COUNT_SQL: &str =
-    "SELECT COUNT(*)::bigint FROM api_key_balance_logs";
+const BALANCE_LOGS_COUNT_SQL: &str = "SELECT COUNT(*)::bigint FROM api_key_balance_logs";
 
 #[async_trait::async_trait]
 impl ApiKeyRepo for SqlxApiKeyRepo {
@@ -189,7 +188,11 @@ impl ApiKeyRepo for SqlxApiKeyRepo {
         Ok(result.rows_affected() > 0)
     }
 
-    async fn balance_logs(&self, page: u32, page_size: u32) -> RepoResult<(Vec<BalanceLogRecord>, i64)> {
+    async fn balance_logs(
+        &self,
+        page: u32,
+        page_size: u32,
+    ) -> RepoResult<(Vec<BalanceLogRecord>, i64)> {
         let pool = pool_or_unavailable(&self.pool)?;
         let rows = sqlx::query_as::<_, BalanceLogRow>(BALANCE_LOGS_SQL)
             .bind(i64::from(page_size))
@@ -197,12 +200,14 @@ impl ApiKeyRepo for SqlxApiKeyRepo {
             .fetch_all(pool)
             .await
             .map_err(map_db_error)?;
-        let total =
-            sqlx::query_scalar::<_, i64>(BALANCE_LOGS_COUNT_SQL)
-                .fetch_one(pool)
-                .await
-                .map_err(map_db_error)?;
-        Ok((rows.into_iter().map(BalanceLogRecord::from).collect(), total))
+        let total = sqlx::query_scalar::<_, i64>(BALANCE_LOGS_COUNT_SQL)
+            .fetch_one(pool)
+            .await
+            .map_err(map_db_error)?;
+        Ok((
+            rows.into_iter().map(BalanceLogRecord::from).collect(),
+            total,
+        ))
     }
 
     async fn delete_balance_log(&self, id: Uuid) -> RepoResult<bool> {

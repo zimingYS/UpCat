@@ -1,0 +1,101 @@
+# 升学猫 UpCat —— Dependabot 依赖更新策略
+# 说明见 project/docs/CI-CD与依赖治理.md
+#
+# 原则：
+# - 五个生态全覆盖：Actions 本体、npm、Cargo、pip、Docker 基础镜像。
+# - minor/patch 合并成一个 PR（减少噪音），major 单独提 PR，由 ci.yml 把关。
+# - 所有目录都相对仓库根；不指定 target-branch，跟随仓库默认分支（main）。
+#   若团队启用 develop 集成分支，给每个 update 增加 `target-branch: develop`。
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+      timezone: "Asia/Shanghai"
+    open-pull-requests-limit: 5
+    labels: ["ci", "dependencies"]
+    commit-message:
+      prefix: "chore(ci)"
+    groups:
+      actions-all:
+        patterns: ["*"]
+
+  - package-ecosystem: "npm"
+    directory: "/project/frontend"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+      timezone: "Asia/Shanghai"
+    open-pull-requests-limit: 10
+    versioning-strategy: increase
+    labels: ["dependencies", "frontend"]
+    commit-message:
+      prefix: "chore(deps)"
+      prefix-development: "chore(deps-dev)"
+    # 已验证不兼容的 major 升级：不再反复开 PR 制造红色 CI。
+    # PR #20：typescript 7 不被 typescript-eslint 支持，ESLint 直接报错。
+    ignore:
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
+    groups:
+      npm-minor-patch:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+
+  - package-ecosystem: "cargo"
+    directory: "/project/backend"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+      timezone: "Asia/Shanghai"
+    open-pull-requests-limit: 10
+    labels: ["dependencies", "backend"]
+    commit-message:
+      prefix: "chore(deps)"
+    # 已验证不兼容的 major 升级：不再反复开 PR 制造红色 CI。
+    # PR #7：rand 0.10 移除 Rng::random_range；PR #15：sha2 0.11 的 LowerHex 实现变化。
+    ignore:
+      - dependency-name: "rand"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "sha2"
+        update-types: ["version-update:semver-major"]
+    groups:
+      cargo-minor-patch:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+
+  - package-ecosystem: "pip"
+    directory: "/project/ai-service"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+      timezone: "Asia/Shanghai"
+    open-pull-requests-limit: 10
+    labels: ["dependencies", "ai-service"]
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      pip-minor-patch:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+
+  - package-ecosystem: "docker"
+    directory: "/project/deploy"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+      timezone: "Asia/Shanghai"
+    open-pull-requests-limit: 5
+    labels: ["dependencies", "docker"]
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      docker-all:
+        patterns: ["*"]

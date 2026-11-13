@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 
 # 直答意图：跳过检索与联网，system prompt 不带「没有检索到片段」占位。
 # 与 graph.DIRECT_INTENTS 保持一致（此处复制一份，避免循环导入）。
-DIRECT_INTENTS = frozenset({"campus", "chitchat"})
+DIRECT_INTENTS = frozenset({"chitchat"})
 
 if TYPE_CHECKING:  # 仅类型标注，避免循环导入
     from .promptlib import Library
@@ -50,7 +50,6 @@ BASE_RULES = """你是「升学猫 UpCat」的升学与就业 AI 顾问，服务
 - 表格用于多列对比（分数线、材料清单、金额标准）；不要输出代码块；HTML 标签只允许 span、u、mark 三种，禁止 script、iframe、a 等其它标签。"""
 
 INTENT_PROMPTS = {
-    "campus": "当前问题属于校内行政事务，不在平台服务范围内。不要编造办理流程、材料或时限，说明本平台只做升学与就业规划，并指引用户联系学院辅导员或学校对应职能部门。",
     "chitchat": "当前是问候、闲聊或询问你的身份。简短友好地自我介绍（升学猫 UpCat，只做升学与就业），一两句即可，不要展开长篇，然后主动询问用户想聊升学还是就业。",
     "school": "当前问题需要院校库数据（分数线、位次、院校层次与对比）。回答中的院校名称、分数线、位次、录取年份必须逐字来自【院校库数据】或片段原文，禁止编造与推算；数据缺失就明确说库里没有这所院校/这个专业，并指引用户去目标院校研究生院或省教育考试院官网核实。",
     "study": "当前问题偏升学（考研 / 保研 / 留学 / 院校专业 / 分数线）。先判断用户处在哪一步（择校、备考、报名、初试、复试、调剂），给时间线 + 材料清单 + 常见坑；分数与位次必须落在片段原文上，缺数据就直说缺。",
@@ -82,6 +81,6 @@ def system_prompt(
     if context.strip():
         parts.append("【知识库片段】\n" + context.strip())
     elif intent not in DIRECT_INTENTS:
-        # 直答意图（问候/范围外）本就不依赖检索资料，不该误导模型说"没有检索到"
+        # 直答意图（问候/身份）本就不依赖检索资料，不该误导模型说"没有检索到"
         parts.append("【知识库片段】\n（本次没有检索到可用片段，请明确告知用户，并给出人工咨询路径。）")
     return "\n\n".join(parts)

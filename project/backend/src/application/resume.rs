@@ -26,7 +26,10 @@ pub struct ResumeService {
 }
 
 impl ResumeService {
-    pub fn new(repo: Arc<dyn ResumeRepo>, ai: Arc<crate::infrastructure::ai_service::AiServiceClient>) -> Self {
+    pub fn new(
+        repo: Arc<dyn ResumeRepo>,
+        ai: Arc<crate::infrastructure::ai_service::AiServiceClient>,
+    ) -> Self {
         Self { repo, ai }
     }
 
@@ -157,9 +160,14 @@ impl ResumeService {
         // 真实 AI 解析：抽取文本 →（扫描件走视觉 OCR）→ LLM 结构化 + 诊断建议。
         let content = match self.ai.parse_resume(file_name, file_bytes).await {
             Ok(parsed) => {
-                let sections = parsed.get("sections").cloned().unwrap_or(Value::Array(vec![]));
+                let sections = parsed
+                    .get("sections")
+                    .cloned()
+                    .unwrap_or(Value::Array(vec![]));
                 if !sections.is_array() {
-                    return Err(AppError::service_unavailable("AI 解析返回结构异常，请稍后重试"));
+                    return Err(AppError::service_unavailable(
+                        "AI 解析返回结构异常，请稍后重试",
+                    ));
                 }
                 let mut ai = parsed.get("ai").cloned().unwrap_or(Value::Null);
                 if let Some(obj) = ai.as_object_mut() {
@@ -226,7 +234,9 @@ impl ResumeService {
             .cloned()
             .unwrap_or(Value::Array(vec![]));
         if sections.as_array().is_none_or(|arr| arr.is_empty()) {
-            return Err(AppError::validation("简历内容为空，请先编辑后再生成 AI 建议"));
+            return Err(AppError::validation(
+                "简历内容为空，请先编辑后再生成 AI 建议",
+            ));
         }
 
         let advice = self

@@ -109,8 +109,13 @@ fn normalize(cmd: UpsertTag) -> Result<UpsertTag, AppError> {
     if !ascii_ok && slug.is_ascii() {
         return Err(AppError::validation("标签标识只允许小写字母、数字、连字符"));
     }
-    if slug.chars().any(|c| c.is_whitespace() || c == '/' || c == '?' || c == '#' || c == '%') {
-        return Err(AppError::validation("标签标识不能包含空格或 / ? # % 等字符"));
+    if slug
+        .chars()
+        .any(|c| c.is_whitespace() || c == '/' || c == '?' || c == '#' || c == '%')
+    {
+        return Err(AppError::validation(
+            "标签标识不能包含空格或 / ? # % 等字符",
+        ));
     }
     if slug.chars().count() > 64 {
         return Err(AppError::validation("标签标识不能超过 64 个字符"));
