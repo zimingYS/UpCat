@@ -94,7 +94,11 @@
     })();
   </script>
   <meta charset="UTF-8" />
-  <link rel="icon" href="/favicon.ico" />
+  <!-- 站点图标：URL 带版本号。Chrome 对 favicon 有独立缓存，仅换文件内容不会重新拉取；
+       以后更换图标时递增 v 值（或使用新文件名）即可强制所有客户端更新。 -->
+  <link rel="icon" type="image/x-icon" href="/favicon-upcat.ico?v=1.4.0" />
+  <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png?v=1.4.0" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=1.4.0" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>%VITE_WEB_TITLE%</title>
   <!-- 首屏加载动画 -->
