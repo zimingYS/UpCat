@@ -96,6 +96,13 @@ updates:
     labels: ["dependencies", "docker"]
     commit-message:
       prefix: "chore(deps)"
+    # 刻意固定在 Python 3.11：ai-service 依赖链里的 zstandard（langgraph → langchain）
+    # 需要 manylinux 预编译 wheel，3.12+ 缺 wheel 会让 Dockerfile.ai 构建失败。
+    # CI 只跑 unittest（PYTHON_VERSION=3.11）、不构建镜像，绿灯不能证明升级可用。
+    # 详见 project/deploy/Dockerfile.ai 顶部注释；PR #22 因此关闭。
+    ignore:
+      - dependency-name: "python"
+        update-types: ["version-update:semver-major"]
     groups:
       docker-all:
         patterns: ["*"]
