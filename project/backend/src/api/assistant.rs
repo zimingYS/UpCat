@@ -234,7 +234,7 @@ fn friendly_error(code: &str, message: &str) -> String {
             "AI 引擎尚未配置模型密钥（LLM_API_KEY）。请在 deploy/.env 填写后重启 ai 容器，其他功能不受影响。".to_string()
         }
         "SERVICE_UNREACHABLE" => {
-            "AI 服务未启动或不可达，请检查 campuslife-ai 容器状态。".to_string()
+            "AI 服务未启动或不可达，请检查 upcat-ai 容器状态。".to_string()
         }
         "SERVICE_UNAUTHORIZED" => {
             "AI 服务内网令牌不匹配，请确认两侧 INTERNAL_TOKEN 一致。".to_string()

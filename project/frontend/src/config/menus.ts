@@ -4,7 +4,7 @@
  * 无配置时回退到本表渲染 —— 这样新增内置菜单只改代码，老配置不丢新项。
  * key 规则：内置项 `<portal>:<path>`；管理端删除内置项后仍可在此找回（恢复默认）。
  */
-import { markRaw, type Component } from "vue";
+import { type Component } from "vue";
 import {
   Opportunity, HomeFilled, School, Calendar, Briefcase, Document, Promotion,
   ChatDotRound, DataAnalysis, TrendCharts, Notification, ChatLineRound, User,
@@ -35,7 +35,7 @@ export const MENU_ICONS: Record<string, Component> = {
   Monitor, Setting, Tools
 };
 
-/** 兜底图标：未知图标名时使用（保证 markRaw 入参非空） */
+/** 兜底图标：未知图标名时使用（保证返回非空组件） */
 const FALLBACK_ICON: Component = Opportunity;
 
 export const iconComponent = (name: string | undefined): Component =>

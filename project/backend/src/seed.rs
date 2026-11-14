@@ -4523,7 +4523,14 @@ const HOLLAND_CODES: &[&str] = &["RIA", "IRS", "ASE", "SEC", "ECS", "CRI", "AIR"
 
 /// 教师岗位的公司池（按序号取，保证幂等且分散）
 const ACTIVITY_COMPANIES: &[&str] = &[
-    "启明信息", "海康威视", "用友网络", "科大讯飞", "携程旅行", "小米集团", "京东科技", "联想集团",
+    "启明信息",
+    "海康威视",
+    "用友网络",
+    "科大讯飞",
+    "携程旅行",
+    "小米集团",
+    "京东科技",
+    "联想集团",
 ];
 
 /// 给每个演示账号补齐可展示的业务数据：
@@ -4571,7 +4578,8 @@ async fn seed_account_activity(
         // 1) 简历（内容由画像 + 目标岗位生成）
         let job_title = ACTIVITY_JOB_TITLES[i % ACTIVITY_JOB_TITLES.len()];
         let resume_title = format!("{name}的求职简历");
-        let resume_id = ensure_demo_resume(tx, student_id, username, &resume_title, job_title).await?;
+        let resume_id =
+            ensure_demo_resume(tx, student_id, username, &resume_title, job_title).await?;
 
         // 2) 两条投递：岗位按序号错开，状态按 4 组轮换
         let pair = status_pairs[i % status_pairs.len()];
@@ -4597,9 +4605,7 @@ async fn seed_account_activity(
             "abroad" => "liuxue",
             _ => "job",
         };
-        let target_inst = if target_kind == "liuxue" || target_kind == "job" {
-            None
-        } else if insts.is_empty() {
+        let target_inst = if target_kind == "liuxue" || target_kind == "job" || insts.is_empty() {
             None
         } else {
             Some(insts[i % insts.len()].0)
@@ -4625,15 +4631,17 @@ async fn seed_account_activity(
         .context("写入演示升学目标失败")?;
         let target_id = match target_id {
             Some(id) => Some(id),
-            None => sqlx::query_scalar(
-                "SELECT id FROM study_targets WHERE student_id = $1 AND kind = $2 \
+            None => {
+                sqlx::query_scalar(
+                    "SELECT id FROM study_targets WHERE student_id = $1 AND kind = $2 \
                  AND institution_id IS NOT DISTINCT FROM $3 LIMIT 1",
-            )
-            .bind(student_id)
-            .bind(target_kind)
-            .bind(target_inst)
-            .fetch_optional(&mut **tx)
-            .await?,
+                )
+                .bind(student_id)
+                .bind(target_kind)
+                .bind(target_inst)
+                .fetch_optional(&mut **tx)
+                .await?
+            }
         };
 
         let has_plan: Option<Uuid> = sqlx::query_scalar(
@@ -4666,7 +4674,11 @@ async fn seed_account_activity(
 
             for (n, (key, minutes, score)) in [
                 ("p1-1", 50 + (i as i32 * 7) % 60, None),
-                ("p1-2", 70 + (i as i32 * 5) % 50, Some(60 + (i as i32 * 3) % 25)),
+                (
+                    "p1-2",
+                    70 + (i as i32 * 5) % 50,
+                    Some(60 + (i as i32 * 3) % 25),
+                ),
                 ("p2-1", 40 + (i as i32 * 9) % 70, None),
             ]
             .iter()
@@ -4776,9 +4788,24 @@ async fn seed_account_activity(
             tx,
             student_id,
             &[
-                ("resume", "简历审核通过", &format!("《{resume_title}》已通过就业中心审核，可用于投递。"), "/resume"),
-                ("plan", "学习规划已更新", "AI 已根据你的目标院校与当前进度生成本周任务。", "/plan"),
-                ("interview", "面试提醒", "你有一条面试安排，请提前 15 分钟进入会议。", "/interview"),
+                (
+                    "resume",
+                    "简历审核通过",
+                    &format!("《{resume_title}》已通过就业中心审核，可用于投递。"),
+                    "/resume",
+                ),
+                (
+                    "plan",
+                    "学习规划已更新",
+                    "AI 已根据你的目标院校与当前进度生成本周任务。",
+                    "/plan",
+                ),
+                (
+                    "interview",
+                    "面试提醒",
+                    "你有一条面试安排，请提前 15 分钟进入会议。",
+                    "/interview",
+                ),
             ],
         )
         .await?;
@@ -4830,8 +4857,13 @@ async fn seed_account_activity(
                 let sid = demo_student_id(tx, s.0).await?;
                 let resume_title = format!("{}的求职简历", s.1);
                 let rid = ensure_demo_resume(tx, sid, s.0, &resume_title, &title).await?;
-                let status = if (ti + k + kk) % 2 == 0 { "submitted" } else { "screening" };
-                ensure_student_application(tx, sid, rid, job_id, &title, status, *t_id, s_idx).await?;
+                let status = if (ti + k + kk) % 2 == 0 {
+                    "submitted"
+                } else {
+                    "screening"
+                };
+                ensure_student_application(tx, sid, rid, job_id, &title, status, *t_id, s_idx)
+                    .await?;
             }
         }
 
@@ -4850,14 +4882,20 @@ async fn seed_account_activity(
                 let atitle = format!(
                     "{}：{}",
                     ["简历门诊", "面试复盘", "秋招节奏", "实习选择"][(ti + k) % 4],
-                    ["把项目经历写成可验证的成果", "技术面常考的三类问题", "九月到十二月的关键节点", "低年级如何规划第一段实习"][(ti * 2 + k) % 4]
+                    [
+                        "把项目经历写成可验证的成果",
+                        "技术面常考的三类问题",
+                        "九月到十二月的关键节点",
+                        "低年级如何规划第一段实习"
+                    ][(ti * 2 + k) % 4]
                 );
-                let exists: Option<Uuid> =
-                    sqlx::query_scalar("SELECT id FROM articles WHERE author_id = $1 AND title = $2 LIMIT 1")
-                        .bind(t_id)
-                        .bind(&atitle)
-                        .fetch_optional(&mut **tx)
-                        .await?;
+                let exists: Option<Uuid> = sqlx::query_scalar(
+                    "SELECT id FROM articles WHERE author_id = $1 AND title = $2 LIMIT 1",
+                )
+                .bind(t_id)
+                .bind(&atitle)
+                .fetch_optional(&mut **tx)
+                .await?;
                 if exists.is_none() {
                     sqlx::query(
                         "INSERT INTO articles (author_id, author_name, title, summary, content, status, published_at, views_count) \
@@ -4892,8 +4930,18 @@ async fn seed_account_activity(
             tx,
             *t_id,
             &[
-                ("review", "待审简历提醒", "有学生提交了新的简历，等待你的审核。", "/teacher/resumes"),
-                ("application", "投递处理提醒", "你发布的职位收到新的学生投递。", "/teacher/applications"),
+                (
+                    "review",
+                    "待审简历提醒",
+                    "有学生提交了新的简历，等待你的审核。",
+                    "/teacher/resumes",
+                ),
+                (
+                    "application",
+                    "投递处理提醒",
+                    "你发布的职位收到新的学生投递。",
+                    "/teacher/applications",
+                ),
             ],
         )
         .await?;
@@ -4912,7 +4960,12 @@ async fn seed_account_activity(
     ensure_notifications(
         tx,
         operator_id,
-        &[("system", "演示数据已就绪", "所有演示账号均已生成简历、投递、规划与咨询数据。", "/admin/dashboard")],
+        &[(
+            "system",
+            "演示数据已就绪",
+            "所有演示账号均已生成简历、投递、规划与咨询数据。",
+            "/admin/dashboard",
+        )],
     )
     .await?;
 
@@ -5032,12 +5085,35 @@ async fn ensure_student_application(
 
     match status {
         "interview" => {
-            seed_demo_interview(tx, application_id, 1, 3, "online", "scheduled", operator_id).await?;
+            seed_demo_interview(tx, application_id, 1, 3, "online", "scheduled", operator_id)
+                .await?;
         }
         "offer" | "accepted" => {
-            seed_demo_interview(tx, application_id, 1, -6, "onsite", "completed", operator_id).await?;
-            seed_demo_interview(tx, application_id, 2, -3, "online", "completed", operator_id).await?;
-            let offer_status = if status == "accepted" { "accepted" } else { "issued" };
+            seed_demo_interview(
+                tx,
+                application_id,
+                1,
+                -6,
+                "onsite",
+                "completed",
+                operator_id,
+            )
+            .await?;
+            seed_demo_interview(
+                tx,
+                application_id,
+                2,
+                -3,
+                "online",
+                "completed",
+                operator_id,
+            )
+            .await?;
+            let offer_status = if status == "accepted" {
+                "accepted"
+            } else {
+                "issued"
+            };
             seed_demo_offer(tx, application_id, job_title, offer_status).await?;
         }
         _ => {}

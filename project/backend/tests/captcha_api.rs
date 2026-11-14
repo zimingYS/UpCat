@@ -2,7 +2,7 @@
 //!
 //! - 无库降级用例（`test_state()` 指向本机未监听端口）验证发放形状、验证码缺失 400、
 //!   验证码错误 400（独立文案，不再与密码错误混淆）、以及 `code_key` 一次性语义。
-//! - 真实数据库端到端用例以 `#[ignore]` 标注，需 `DATABASE_URL` 指向运行中的 `campuslife-db`：
+//! - 真实数据库端到端用例以 `#[ignore]` 标注，需 `DATABASE_URL` 指向运行中的 `upcat-db`：
 //!   `DATABASE_URL=postgres://campuslife:change_me@127.0.0.1:5432/campuslife \
 //!    cargo test --locked --test captcha_api -- --ignored`
 //!   用例自建临时用户、结束时清理（purge）。
@@ -223,7 +223,7 @@ async fn captcha_disabled_ignores_code_fields() {
 }
 
 // ---------------------------------------------------------------------------
-// 真实数据库（campuslife-db）端到端用例：默认 ignored，需 DATABASE_URL 环境变量。
+// 真实数据库（upcat-db）端到端用例：默认 ignored，需 DATABASE_URL 环境变量。
 // ---------------------------------------------------------------------------
 
 const USERNAME_PREFIX: &str = "captcha_test_";
@@ -255,7 +255,7 @@ async fn purge_fixtures(pool: &sqlx::PgPool) {
 }
 
 #[tokio::test]
-#[ignore = "requires real PostgreSQL (campuslife-db) via DATABASE_URL env"]
+#[ignore = "requires real PostgreSQL (upcat-db) via DATABASE_URL env"]
 async fn login_with_real_database_consumes_captcha_once() {
     let config = real_config();
     let pool = sqlx::PgPool::connect(&config.database_url)

@@ -44,7 +44,7 @@ uvicorn app.main:app --host 0.0.0.0 --port 8000
 容器方式（推荐，与生产一致）：
 
 ```bash
-docker build -f project/deploy/Dockerfile.ai -t campuslife-ai:0.1.0 project/ai-service
+docker build -f project/deploy/Dockerfile.ai -t upcat-ai:1.4.0 project/ai-service
 docker compose -f project/deploy/compose.yaml up -d ai
 ```
 
@@ -53,7 +53,7 @@ docker compose -f project/deploy/compose.yaml up -d ai
 ```bash
 python -m unittest discover -s tests -v
 # 或在镜像里跑（免装依赖）
-docker run --rm -v "$PWD":/src -w /src campuslife-ai:0.1.0 python -m unittest discover -s tests -v
+docker run --rm -v "$PWD":/src -w /src upcat-ai:1.4.0 python -m unittest discover -s tests -v
 ```
 
 ## 设计取舍

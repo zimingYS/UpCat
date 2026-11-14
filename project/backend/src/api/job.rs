@@ -19,9 +19,9 @@
 use axum::Json;
 use axum::extract::multipart::MultipartRejection;
 use axum::extract::{Extension, Multipart, Path, Query, State};
+use axum::http::StatusCode;
 use axum::http::header;
 use axum::response::{IntoResponse, Response};
-use axum::http::StatusCode;
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -637,9 +637,11 @@ pub async fn upload_company_logo(
     })?;
     let mut file_bytes: Option<Vec<u8>> = None;
     let mut ext = "png";
-    while let Some(field) = multipart.next_field().await.map_err(|_| {
-        AppError::validation("图片文件读取失败").into_api(request_id.clone())
-    })? {
+    while let Some(field) = multipart
+        .next_field()
+        .await
+        .map_err(|_| AppError::validation("图片文件读取失败").into_api(request_id.clone()))?
+    {
         if field.name() == Some("file") {
             if let Some(name) = field.file_name() {
                 let suffix = name.rsplit('.').next().unwrap_or("").to_ascii_lowercase();

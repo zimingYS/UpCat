@@ -207,8 +207,9 @@ fn authorize_context(
 }
 
 fn parse_uid(claims: &ContextClaims, request_id: &RequestId) -> Result<Uuid, ApiError> {
-    Uuid::parse_str(&claims.uid)
-        .map_err(|_| AppError::unauthorized("上下文令牌中的用户标识非法").into_api(request_id.clone()))
+    Uuid::parse_str(&claims.uid).map_err(|_| {
+        AppError::unauthorized("上下文令牌中的用户标识非法").into_api(request_id.clone())
+    })
 }
 
 /// 把画像压成一行摘要（模型上下文用，字段顺序固定）。
@@ -319,8 +320,16 @@ pub async fn job_match(
             let snippet = format!(
                 "匹配分 {}｜命中技能：{}｜待补技能：{}",
                 hit.match_score,
-                if hit.hit_skills.is_empty() { "—".to_string() } else { hit.hit_skills.join("、") },
-                if hit.missing_skills.is_empty() { "无".to_string() } else { hit.missing_skills.join("、") }
+                if hit.hit_skills.is_empty() {
+                    "—".to_string()
+                } else {
+                    hit.hit_skills.join("、")
+                },
+                if hit.missing_skills.is_empty() {
+                    "无".to_string()
+                } else {
+                    hit.missing_skills.join("、")
+                }
             );
             json!({
                 "category": "job",

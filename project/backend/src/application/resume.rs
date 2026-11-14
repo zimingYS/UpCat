@@ -357,9 +357,7 @@ fn map_repo_error(err: RepoError) -> AppError {
     match err {
         RepoError::Unavailable => AppError::service_unavailable("数据库不可用"),
         // 通用冲突：不能再套用「审核状态」文案，否则会把设默认等操作误导成审核失败。
-        RepoError::Conflict => {
-            AppError::business_rule_violation("操作冲突，请刷新后重试")
-        }
+        RepoError::Conflict => AppError::business_rule_violation("操作冲突，请刷新后重试"),
         RepoError::NotFound => AppError::not_found("简历不存在"),
         RepoError::Database(detail) => {
             tracing::error!(error = %detail, "resume database query failed");

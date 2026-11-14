@@ -14,9 +14,8 @@ use crate::api::auth_middleware::auth_guard;
 use crate::api::middleware::request_id;
 use crate::api::{
     api_key, article, assessment, assistant, auth, avatar, consultation, dashboard, destination,
-    health, institution, internal,
-    job, job_flow, knowledge, monitor, notification, ops, plan, prompt, realtime, report, resume,
-    site, stats, tag, user_manage,
+    health, institution, internal, job, job_flow, knowledge, monitor, notification, ops, plan,
+    prompt, realtime, report, resume, site, stats, tag, user_manage,
 };
 use crate::error::{ApiError, AppError, ErrorCode, RequestId};
 use crate::state::AppState;
@@ -62,10 +61,7 @@ pub fn build_router(state: AppState) -> Router {
             "/me/holland",
             get(assessment::my_holland).post(assessment::submit_holland),
         )
-        .route(
-            "/me/holland/report",
-            post(assessment::my_holland_report),
-        )
+        .route("/me/holland/report", post(assessment::my_holland_report))
         .route(
             "/me/resumes",
             get(resume::list_my_resumes).post(resume::create_my_resume),
@@ -157,7 +153,10 @@ pub fn build_router(state: AppState) -> Router {
         // 院校库检索：AI 的 school_search 节点回调（分数线/位次/层次对比类问题）
         .route("/internal/tools/schools", post(internal::school_search))
         // L2 个人上下文工具（Wave A）：必须带 X-Context-Token，uid 只取令牌声明
-        .route("/internal/tools/profile_context", post(internal::profile_context))
+        .route(
+            "/internal/tools/profile_context",
+            post(internal::profile_context),
+        )
         .route("/internal/tools/job_match", post(internal::job_match))
         // 运行时密钥回查：管理端为准，Python/Rust 各自带 TTL 缓存调用
         .route("/internal/tools/api-key", get(internal::api_key))

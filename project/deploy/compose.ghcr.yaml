@@ -1,6 +1,6 @@
 # 升学猫 UpCat —— 生产镜像来源覆盖层（从 GHCR 拉取 CD 推送的镜像）
 #
-# 用途：compose.prod.yaml 里的镜像是本地构建的固定标签 campuslife-*:0.1.0；
+# 用途：compose.prod.yaml 里的镜像是本地构建的固定标签 upcat-*:1.4.0；
 #       服务器上没有构建上下文，用本层把 image 改指向 GHCR 的发布标签。
 #
 # 用法（必须在 project/deploy 目录执行，include 的相对路径按 CWD 解析）：

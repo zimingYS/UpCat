@@ -647,7 +647,11 @@ pub async fn respond_my_offer(
     let accept = match body.action.as_str() {
         "accept" => true,
         "reject" => false,
-        _ => return Err(AppError::validation("action 取值需为 accept 或 reject").into_api(request_id)),
+        _ => {
+            return Err(
+                AppError::validation("action 取值需为 accept 或 reject").into_api(request_id)
+            );
+        }
     };
     state
         .job_flow
@@ -657,6 +661,10 @@ pub async fn respond_my_offer(
     Ok(Json(ApiResponse::ok(
         (),
         &request_id,
-        if accept { "已接受 Offer" } else { "已婉拒 Offer" },
+        if accept {
+            "已接受 Offer"
+        } else {
+            "已婉拒 Offer"
+        },
     )))
 }

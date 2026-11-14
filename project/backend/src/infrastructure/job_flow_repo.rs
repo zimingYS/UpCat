@@ -142,7 +142,6 @@ const MY_OFFER_LIST_SQL: &str = "SELECT o.id, o.application_id, j.title, j.compa
  WHERE a.student_id = $1 \
  ORDER BY o.created_at DESC LIMIT $2";
 
-
 #[async_trait::async_trait]
 impl JobFlowRepo for SqlxJobFlowRepo {
     async fn list_applications(
@@ -269,7 +268,8 @@ impl JobFlowRepo for SqlxJobFlowRepo {
         limit: i64,
     ) -> RepoResult<Vec<OfferRecord>> {
         let pool = pool_or_unavailable(&self.pool)?;
-        let rows: Vec<(Uuid,
+        let rows: Vec<(
+            Uuid,
             Uuid,
             String,
             String,
@@ -339,7 +339,8 @@ impl JobFlowRepo for SqlxJobFlowRepo {
         limit: i64,
     ) -> RepoResult<Vec<InterviewRecord>> {
         let pool = pool_or_unavailable(&self.pool)?;
-        let rows: Vec<(Uuid,
+        let rows: Vec<(
+            Uuid,
             Uuid,
             String,
             String,
@@ -536,7 +537,8 @@ impl JobFlowRepo for SqlxJobFlowRepo {
         limit: i64,
     ) -> RepoResult<Vec<InterviewRecord>> {
         let pool = pool_or_unavailable(&self.pool)?;
-        let rows: Vec<(Uuid,
+        let rows: Vec<(
+            Uuid,
             Uuid,
             String,
             String,
@@ -602,7 +604,8 @@ impl JobFlowRepo for SqlxJobFlowRepo {
         limit: i64,
     ) -> RepoResult<Vec<OfferRecord>> {
         let pool = pool_or_unavailable(&self.pool)?;
-        let rows: Vec<(Uuid,
+        let rows: Vec<(
+            Uuid,
             Uuid,
             String,
             String,
@@ -693,11 +696,13 @@ impl JobFlowRepo for SqlxJobFlowRepo {
             return Ok(false);
         };
 
-        sqlx::query("UPDATE applications SET status = 'withdrawn', updated_at = now() WHERE id = $1")
-            .bind(id)
-            .execute(&mut *tx)
-            .await
-            .map_err(map_db_error)?;
+        sqlx::query(
+            "UPDATE applications SET status = 'withdrawn', updated_at = now() WHERE id = $1",
+        )
+        .bind(id)
+        .execute(&mut *tx)
+        .await
+        .map_err(map_db_error)?;
 
         // 事件留存：教师端投递列表的「最近备注」直接显示这句
         sqlx::query(

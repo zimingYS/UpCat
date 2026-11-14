@@ -2,8 +2,8 @@
 //!
 //! 数据范围按角色自动收窄：管理员看全站，教师只看本人发布职位的投递与面试。
 
-use std::sync::Arc;
 use chrono::{DateTime, Utc};
+use std::sync::Arc;
 use uuid::Uuid;
 
 use crate::domain::job_flow::{
@@ -195,7 +195,9 @@ impl JobFlowService {
             .await
             .map_err(map_repo_error)?;
         if !ok {
-            return Err(AppError::not_found("面试不存在、不属于你或当前状态不可确认"));
+            return Err(AppError::not_found(
+                "面试不存在、不属于你或当前状态不可确认",
+            ));
         }
         Ok(())
     }
@@ -271,10 +273,10 @@ impl JobFlowService {
             }
         }
         let note = note.map(str::trim).filter(|n| !n.is_empty());
-        if let Some(n) = note {
-            if n.chars().count() > 200 {
-                return Err(AppError::validation("回复说明最多 200 字"));
-            }
+        if let Some(n) = note
+            && n.chars().count() > 200
+        {
+            return Err(AppError::validation("回复说明最多 200 字"));
         }
         self.repo
             .resolve_interview_reschedule(

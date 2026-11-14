@@ -1,6 +1,6 @@
 """升学猫 UpCat AI 服务（FastAPI）：只产出事件流，不碰任何业务表。
 
-对外只暴露两个接口，且都只在内网可达（compose 网络 `campuslife`）：
+对外只暴露两个接口，且都只在内网可达（compose 网络 `upcat`）：
 - `GET  /health`                服务存活与配置状态（Rust 运维探针用）
 - `POST /internal/chat/stream`  SSE 事件流（Rust `/api/v1/ai/chat/stream` 逐帧转发）
 
@@ -67,7 +67,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     await app.state.http.aclose()
 
 
-app = FastAPI(title="UpCat AI Service", version="0.1.0", lifespan=lifespan)
+app = FastAPI(title="UpCat AI Service", version="1.4.0", lifespan=lifespan)
 
 
 class HistoryItem(BaseModel):

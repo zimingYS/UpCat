@@ -6,7 +6,7 @@
 #   默认输出：snapshots/campuslife_YYYYMMDD_HHMMSS.dump（相对本脚本所在目录）
 #
 # 环境变量覆盖：
-#   CAMPUSLIFE_DB_CONTAINER  数据库容器名（默认 campuslife-db）
+#   CAMPUSLIFE_DB_CONTAINER  数据库容器名（默认 upcat-db）
 #   POSTGRES_USER / POSTGRES_DB  与 database/.env 对应（默认 campuslife / campuslife）
 #
 # 纪律：快照含口令哈希与令牌指纹，仅限团队内部传递；本仓库为私有仓库，
@@ -15,7 +15,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-CONTAINER="${CAMPUSLIFE_DB_CONTAINER:-campuslife-db}"
+CONTAINER="${CAMPUSLIFE_DB_CONTAINER:-upcat-db}"
 DB_USER="${POSTGRES_USER:-campuslife}"
 DB_NAME="${POSTGRES_DB:-campuslife}"
 OUT="${1:-snapshots/campuslife_$(date +%Y%m%d_%H%M%S).dump}"

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: 升学猫 UpCat API
-  version: 0.1.0
+  version: 1.4.0
   description: |
     智慧校园升学就业系统（升学猫 UpCat）REST 接口。
 
@@ -3947,7 +3947,7 @@ components:
           const: ok
         version:
           type: string
-          example: 0.1.0
+          example: 1.4.0
 
     DatabaseHealthData:
       type: object

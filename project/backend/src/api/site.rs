@@ -7,11 +7,11 @@
 //! - `GET    /site/wallpapers/{file}`：公开读取壁纸图片（`<img>` 无法带 Bearer）。
 
 use axum::{
-    extract::{Multipart, Path, State},
+    Extension, Json,
     extract::multipart::MultipartRejection,
+    extract::{Multipart, Path, State},
     http::header,
     response::{IntoResponse, Response},
-    Extension, Json,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -56,13 +56,11 @@ fn empty_object() -> Value {
     Value::Object(serde_json::Map::new())
 }
 
-fn pool_or_unavailable(
-    state: &AppState,
-    request_id: &RequestId,
-) -> Result<sqlx::PgPool, ApiError> {
-    state.db.clone().ok_or_else(|| {
-        AppError::service_unavailable("数据库不可用").into_api(request_id.clone())
-    })
+fn pool_or_unavailable(state: &AppState, request_id: &RequestId) -> Result<sqlx::PgPool, ApiError> {
+    state
+        .db
+        .clone()
+        .ok_or_else(|| AppError::service_unavailable("数据库不可用").into_api(request_id.clone()))
 }
 
 /// `GET /site/config`（公开：登录页未登录即需读取壁纸分配）
@@ -73,7 +71,9 @@ pub async fn get_config(
     let pool = pool_or_unavailable(&state, &request_id)?;
     let all = crate::infrastructure::site_repo::get_all(&pool)
         .await
-        .map_err(|e| AppError::internal(format!("读取站点配置失败: {e}")).into_api(request_id.clone()))?;
+        .map_err(|e| {
+            AppError::internal(format!("读取站点配置失败: {e}")).into_api(request_id.clone())
+        })?;
     let dto = SiteConfigDto {
         wallpapers: all.get("wallpapers").cloned().unwrap_or_else(empty_object),
         wallpaper_lib: all
@@ -87,11 +87,7 @@ pub async fn get_config(
         menus: all.get("menus").cloned().unwrap_or_else(empty_object),
         pages: all.get("pages").cloned().unwrap_or_else(empty_object),
     };
-    Ok(Json(ApiResponse::ok(
-        dto,
-        &request_id,
-        "请求成功",
-    )))
+    Ok(Json(ApiResponse::ok(dto, &request_id, "请求成功")))
 }
 
 /// `PUT /admin/site/config`
@@ -112,11 +108,11 @@ pub async fn put_config(
         ("menus", &payload.menus),
         ("pages", &payload.pages),
     ] {
-        if let Some(v) = value {
-            if !v.is_object() {
-                return Err(AppError::bad_request(format!("站点配置 {key} 必须是对象"))
-                    .into_api(request_id.clone()));
-            }
+        if let Some(v) = value
+            && !v.is_object()
+        {
+            return Err(AppError::bad_request(format!("站点配置 {key} 必须是对象"))
+                .into_api(request_id.clone()));
         }
     }
     if let Some(v) = &payload.wallpaper_hidden {
@@ -125,8 +121,10 @@ pub async fn put_config(
             .map(|arr| arr.iter().all(Value::is_string))
             .unwrap_or(false);
         if !ok {
-            return Err(AppError::bad_request("站点配置 wallpaperHidden 必须是字符串数组")
-                .into_api(request_id.clone()));
+            return Err(
+                AppError::bad_request("站点配置 wallpaperHidden 必须是字符串数组")
+                    .into_api(request_id.clone()),
+            );
         }
     }
 
@@ -134,25 +132,34 @@ pub async fn put_config(
     if let Some(v) = &payload.wallpapers {
         crate::infrastructure::site_repo::put(&pool, "wallpapers", v, Some(admin_id))
             .await
-            .map_err(|e| AppError::internal(format!("保存壁纸配置失败: {e}")).into_api(request_id.clone()))?;
+            .map_err(|e| {
+                AppError::internal(format!("保存壁纸配置失败: {e}")).into_api(request_id.clone())
+            })?;
         saved.push("wallpapers");
     }
     if let Some(v) = &payload.menus {
         crate::infrastructure::site_repo::put(&pool, "menus", v, Some(admin_id))
             .await
-            .map_err(|e| AppError::internal(format!("保存菜单配置失败: {e}")).into_api(request_id.clone()))?;
+            .map_err(|e| {
+                AppError::internal(format!("保存菜单配置失败: {e}")).into_api(request_id.clone())
+            })?;
         saved.push("menus");
     }
     if let Some(v) = &payload.pages {
         crate::infrastructure::site_repo::put(&pool, "pages", v, Some(admin_id))
             .await
-            .map_err(|e| AppError::internal(format!("保存页面开关失败: {e}")).into_api(request_id.clone()))?;
+            .map_err(|e| {
+                AppError::internal(format!("保存页面开关失败: {e}")).into_api(request_id.clone())
+            })?;
         saved.push("pages");
     }
     if let Some(v) = &payload.wallpaper_hidden {
         crate::infrastructure::site_repo::put(&pool, WALLPAPER_HIDDEN_KEY, v, Some(admin_id))
             .await
-            .map_err(|e| AppError::internal(format!("保存壁纸隐藏名单失败: {e}")).into_api(request_id.clone()))?;
+            .map_err(|e| {
+                AppError::internal(format!("保存壁纸隐藏名单失败: {e}"))
+                    .into_api(request_id.clone())
+            })?;
         saved.push("wallpaperHidden");
     }
     Ok(Json(ApiResponse::ok(
@@ -264,8 +271,9 @@ pub async fn upload_wallpaper(
             file_bytes = Some(bytes.to_vec());
         }
     }
-    let bytes = file_bytes
-        .ok_or_else(|| AppError::validation("缺少壁纸文件字段 file").into_api(request_id.clone()))?;
+    let bytes = file_bytes.ok_or_else(|| {
+        AppError::validation("缺少壁纸文件字段 file").into_api(request_id.clone())
+    })?;
     if bytes.is_empty() {
         return Err(AppError::validation("壁纸文件为空").into_api(request_id));
     }
@@ -300,11 +308,17 @@ pub async fn upload_wallpaper(
         url: format!("/api/v1/site/wallpapers/{uuid}.{ext}"),
     };
     lib.push(item.clone());
-    let value = serde_json::to_value(&lib)
-        .map_err(|e| AppError::internal(format!("壁纸库序列化失败: {e}")).into_api(request_id.clone()))?;
-    crate::infrastructure::site_repo::put(&pool, WALLPAPER_LIB_KEY, &value, Some(context.user.user_id))
-        .await
-        .map_err(|e| AppError::internal(format!("保存壁纸库失败: {e}")).into_api(request_id.clone()))?;
+    let value = serde_json::to_value(&lib).map_err(|e| {
+        AppError::internal(format!("壁纸库序列化失败: {e}")).into_api(request_id.clone())
+    })?;
+    crate::infrastructure::site_repo::put(
+        &pool,
+        WALLPAPER_LIB_KEY,
+        &value,
+        Some(context.user.user_id),
+    )
+    .await
+    .map_err(|e| AppError::internal(format!("保存壁纸库失败: {e}")).into_api(request_id.clone()))?;
 
     Ok(Json(ApiResponse::ok(
         serde_json::json!({ "item": item, "library": lib }),
@@ -347,27 +361,45 @@ pub async fn delete_wallpaper(
         if let Some(file) = item.url.rsplit('/').next() {
             let _ = state.storage.delete(&format!("wallpapers/{file}")).await;
         }
-        let value = serde_json::to_value(&lib)
-            .map_err(|e| AppError::internal(format!("壁纸库序列化失败: {e}")).into_api(request_id.clone()))?;
-        crate::infrastructure::site_repo::put(&pool, WALLPAPER_LIB_KEY, &value, Some(context.user.user_id))
-            .await
-            .map_err(|e| AppError::internal(format!("保存壁纸库失败: {e}")).into_api(request_id.clone()))?;
+        let value = serde_json::to_value(&lib).map_err(|e| {
+            AppError::internal(format!("壁纸库序列化失败: {e}")).into_api(request_id.clone())
+        })?;
+        crate::infrastructure::site_repo::put(
+            &pool,
+            WALLPAPER_LIB_KEY,
+            &value,
+            Some(context.user.user_id),
+        )
+        .await
+        .map_err(|e| {
+            AppError::internal(format!("保存壁纸库失败: {e}")).into_api(request_id.clone())
+        })?;
     } else {
         // 内置壁纸：id 形如 wall-tree，仅允许字母数字与连字符，防止写入畸形配置
         let valid = !id.is_empty()
             && id.len() <= 40
-            && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
+            && id
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
         if !valid {
             return Err(AppError::not_found("壁纸不存在").into_api(request_id));
         }
         if !hidden.iter().any(|h| h == &id) {
             hidden.push(id.clone());
         }
-        let value = serde_json::to_value(&hidden)
-            .map_err(|e| AppError::internal(format!("壁纸隐藏名单序列化失败: {e}")).into_api(request_id.clone()))?;
-        crate::infrastructure::site_repo::put(&pool, WALLPAPER_HIDDEN_KEY, &value, Some(context.user.user_id))
-            .await
-            .map_err(|e| AppError::internal(format!("保存壁纸隐藏名单失败: {e}")).into_api(request_id.clone()))?;
+        let value = serde_json::to_value(&hidden).map_err(|e| {
+            AppError::internal(format!("壁纸隐藏名单序列化失败: {e}")).into_api(request_id.clone())
+        })?;
+        crate::infrastructure::site_repo::put(
+            &pool,
+            WALLPAPER_HIDDEN_KEY,
+            &value,
+            Some(context.user.user_id),
+        )
+        .await
+        .map_err(|e| {
+            AppError::internal(format!("保存壁纸隐藏名单失败: {e}")).into_api(request_id.clone())
+        })?;
     }
 
     // 清理引用：只动空引用，其他分配保持不变

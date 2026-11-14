@@ -8,7 +8,7 @@
 services:
   db:
     image: pgvector/pgvector:pg16
-    container_name: campuslife-db
+    container_name: upcat-db
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-campuslife}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_me}

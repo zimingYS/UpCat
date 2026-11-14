@@ -1,6 +1,11 @@
 # 升学猫 UpCat 项目文档入口
 
+[![CI](https://github.com/zimingYS/UpCat/actions/workflows/ci.yml/badge.svg)](https://github.com/zimingYS/UpCat/actions/workflows/ci.yml)
+[![CD](https://github.com/zimingYS/UpCat/actions/workflows/cd.yml/badge.svg)](https://github.com/zimingYS/UpCat/actions/workflows/cd.yml)
+
 > 升学猫 UpCat · 智慧校园升学就业系统｜Vue 3 + Rust（Axum/Tokio）+ Python/FastAPI + PostgreSQL + pgvector + Redis
+>
+> 正式项目名 **UpCat**（中文「升学猫」）｜仓库 [`zimingYS/UpCat`](https://github.com/zimingYS/UpCat)（原 `zimingYS/AAA`）｜版本 **v1.4.0**｜仓库首页说明见根目录 [`README.md`](../README.md)
 
 本仓库文档用于统一产品范围、技术架构、API 契约、开发规范、任务分工、测试与比赛交付。**文档是开发约定，不代表其中所有功能已经实现。** 实际完成状态以代码、测试记录与 `project/docs/项目介绍.md` 的"落地状态（2026-11 核对）"为准。
 
@@ -95,6 +100,7 @@ npm run build
 
 ## 8. 版本信息
 
-- 文档基线：2026-11-09
-- 产品：升学猫 UpCat（智慧校园升学就业系统）
+- 文档基线：2026-11-14（v1.4.0 正式命名收尾）
+- 产品：升学猫 **UpCat**（智慧校园升学就业系统），版本 `v1.4.0`，仓库 `zimingYS/UpCat`
+- 命名口径：容器 / 镜像 / 网络 / GHCR 包统一 `upcat-*`；数据库名、命名卷与历史迁移保留旧 `campuslife*` 技术标识，详见 [`../project/deploy/README.md`](../project/deploy/README.md)「命名与兼容」
 - 技术选型：Rust 2024（Axum 0.8 / Tokio / SQLx）、PostgreSQL/pgvector、Redis、Vue 3.5、TypeScript、Vite 8、Python 3.11（FastAPI + LangGraph）

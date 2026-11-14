@@ -93,7 +93,7 @@ export function usePageLens(stageRef: Ref<HTMLElement | null>) {
 
   /** 采样画布内容：与登录页同款配方 —— 清晰壁纸按 cover 对齐 + 底部渐变遮罩，无白纱 */
   const artwork = (ctx: CanvasRenderingContext2D, info: { width: number; height: number }) => {
-    const { width, height } = info;
+    const { width } = info;
     const el = stageEl();
     if (!el) return;
     const rect = el.getBoundingClientRect();

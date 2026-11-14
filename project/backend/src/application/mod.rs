@@ -4,8 +4,8 @@
 
 pub mod ai_tools;
 pub mod api_key;
-pub mod assessment;
 pub mod article;
+pub mod assessment;
 pub mod assistant;
 pub mod auth;
 pub mod consultation;

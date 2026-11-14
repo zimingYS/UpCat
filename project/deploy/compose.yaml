@@ -6,9 +6,9 @@
 # 若 Compose 不支持 include，可退化为多文件叠加（同一 project）：
 #   docker compose -f project/backend/database/compose.yaml -f project/deploy/compose.yaml up -d
 #
-# 命名约定：服务 db/backend/frontend；容器 campuslife-db/campuslife-backend/campuslife-frontend；
-# 网络 campuslife；数据库卷 campuslife_pgdata（沿用沙箱）。
-# 注意：因 campuslife-db 为固定容器名，"仅数据库沙箱"与"全栈编排"不能同时运行。
+# 命名约定：服务 db/backend/frontend；容器 upcat-db/upcat-backend/upcat-frontend；
+# 网络 upcat；数据库卷 campuslife_pgdata（沿用沙箱）。
+# 注意：因 upcat-db 为固定容器名，"仅数据库沙箱"与"全栈编排"不能同时运行。
 
 include:
   - ../backend/database/compose.yaml
@@ -18,8 +18,8 @@ services:
     build:
       context: ../backend
       dockerfile: ../deploy/Dockerfile.backend
-    image: campuslife-backend:0.1.0
-    container_name: campuslife-backend
+    image: upcat-backend:1.4.0
+    container_name: upcat-backend
     restart: unless-stopped
     environment:
       APP_HOST: "0.0.0.0"
@@ -81,7 +81,7 @@ services:
       retries: 5
       start_period: 30s
     networks:
-      - campuslife
+      - upcat
 
   # Python AI 服务：FastAPI + LangGraph，只产出事件流，**不写任何业务表**。
   # 端口不映射到宿主机：只有同网络的 backend 能访问（前端永远不知道它的存在）。
@@ -89,8 +89,8 @@ services:
     build:
       context: ../ai-service
       dockerfile: ../deploy/Dockerfile.ai
-    image: campuslife-ai:0.1.0
-    container_name: campuslife-ai
+    image: upcat-ai:1.4.0
+    container_name: upcat-ai
     restart: unless-stopped
     environment:
       AI_SERVICE_PORT: "8000"
@@ -138,7 +138,7 @@ services:
       retries: 5
       start_period: 20s
     networks:
-      - campuslife
+      - upcat
 
   frontend:
     build:
@@ -151,8 +151,8 @@ services:
         # 可选加速：网络不佳时在 project/deploy/.env 设 NPM_REGISTRY=<可用的 npm 镜像源>，
         # 仅影响 npm ci 一层；不改则走官方源 + BuildKit 缓存（二次构建起不联网）。
         NPM_REGISTRY: ${NPM_REGISTRY:-https://registry.npmjs.org/}
-    image: campuslife-frontend:0.1.0
-    container_name: campuslife-frontend
+    image: upcat-frontend:1.4.0
+    container_name: upcat-frontend
     restart: unless-stopped
     ports:
       - "${FRONTEND_PORT:-80}:8080"
@@ -160,11 +160,11 @@ services:
       backend:
         condition: service_healthy
     networks:
-      - campuslife
+      - upcat
 
   redis:
     image: redis:7-alpine
-    container_name: campuslife-redis
+    container_name: upcat-redis
     restart: unless-stopped
     # 热点缓存不需要持久化：TTL 兜底，重启后回源数据库即可
     command: ["redis-server", "--appendonly", "no", "--save", "", "--maxmemory", "128mb", "--maxmemory-policy", "allkeys-lru"]
@@ -176,18 +176,18 @@ services:
       timeout: 3s
       retries: 10
     networks:
-      - campuslife
+      - upcat
 
   # 将 include 引入的 db 服务接入本编排网络（不改变其语义）
   db:
     networks:
-      - campuslife
+      - upcat
     ports: !override
       - "127.0.0.1:15432:5432"
 
 networks:
-  campuslife:
-    name: campuslife
+  upcat:
+    name: upcat
 
 volumes:
   campuslife_storage:

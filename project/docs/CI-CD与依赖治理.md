@@ -1,6 +1,6 @@
 # 升学猫 UpCat · CI/CD 与依赖治理
 
-> 建立日期：2026-11-13　|　代码基线：`3906200`　|　仓库：`git@github.com:zimingYS/AAA.git`
+> 建立日期：2026-11-13　|　代码基线：`3906200`　|　仓库：`git@github.com:zimingYS/UpCat.git`
 > 本文是 `.github/` 与 `project/deploy/compose.ghcr.yaml` 的权威说明；修改流水线时请同步更新本文。
 
 ## 0. 结论先行
@@ -26,7 +26,7 @@ push tag v* / 手动触发 → CD 构建三镜像 → 推送 GHCR → （可选�
 | `.github/dependabot.yml` | 5 个生态的依赖更新与分组策略 | PR 由 CI 把关 |
 | `.github/pull_request_template.md` | PR 检查清单（契约、migration、验证命令） | — |
 | `.github/ISSUE_TEMPLATE/config.yml` | Issue 入口指向部署 / CI / 契约文档 | — |
-| `project/deploy/compose.ghcr.yaml` | 生产层把镜像来源从本地 `campuslife-*:0.1.0` 改为 GHCR 发布标签 | — |
+| `project/deploy/compose.ghcr.yaml` | 生产层把镜像来源从本地 `upcat-*:1.4.0` 改为 GHCR 发布标签 | — |
 | `project/deploy/scripts/deploy-ghcr.sh` | 服务器侧 pull + up 的幂等部署脚本（经 SSH stdin 执行） | — |
 | `readme/CONTRIBUTING.md` / `readme/README.md` | 挂 CI/CD 入口，补充本地复现命令 | — |
 
@@ -192,8 +192,8 @@ compose.yaml        基础层：服务定义、开发默认值、include 数据�
 3. **Environments**：新建 `production`，建议开启 Required reviewers；把部署 Secrets 挂在 environment 上而不是仓库级，进一步收窄权限。
 4. **GHCR 包可见性**：首次推送后把 `upcat-*` 三个包 link 到本仓库；若保持 private，服务器 `.env` 里的 `GHCR_TOKEN` 必须有 `read:packages`。
 5. **Badge**（可贴到 `readme/README.md`）：
-   `![CI](https://github.com/zimingYS/AAA/actions/workflows/ci.yml/badge.svg)`
-   `![CD](https://github.com/zimingYS/AAA/actions/workflows/cd.yml/badge.svg)`
+   `![CI](https://github.com/zimingYS/UpCat/actions/workflows/ci.yml/badge.svg)`
+   `![CD](https://github.com/zimingYS/UpCat/actions/workflows/cd.yml/badge.svg)`
 
 ## 7. 已知限制与未闭环项
 
@@ -303,7 +303,7 @@ GitHub Security 面板 11 个 open 警报**全部**来自 `project/frontend/pack
 
 ### 9.6 已知风险：工具链漂移
 
-Dependabot 的 `docker` 分组 PR #8 已把基础镜像升到 `python:3.15-slim` / `node:25-bookworm-slim` / `rust:1.99-slim-bookworm`，而 `ci.yml` 仍固定 `NODE_VERSION=24` / `PYTHON_VERSION=3.11` / `RUST_VERSION=1.98.0`。当前 main CI（run #36）全绿，说明低版本工具链仍能构建，可视为**向下兼容性验证**；但 Docker 侧的 Python 3.15 / Node 25 没有对应的 CI 覆盖。
+Dependabot 的 `docker` 分组 PR #8 已把基础镜像升到 `python:3.15-slim` / `node:25-bookworm-slim` / `rust:1.99-slim-bookworm`，而 `ci.yml` 仍固定 `NODE_VERSION=24` / `PYTHON_VERSION=3.11` / `RUST_VERSION=1.98.0`。CI 工具链低于镜像版本，可视为**向下兼容性验证**；但 Docker 侧的 Python 3.15 / Node 25 没有对应的 CI 覆盖。以 main 分支最新 CI run 的结论为准，不要引用某一历史 run 编号。
 
 保持现状的理由：把 CI 直接切到刚发布的大版本有 `setup-python` / `setup-node` 尚未支持的风险，且 Rust 用 MSRV 下限验证本身是好事。后续若要完全对齐，先确认 GHA runner 已提供对应版本，再一次性改 3 个 env 与文档。
 
@@ -318,3 +318,77 @@ Dependabot 的 `docker` 分组 PR #8 已把基础镜像升到 `python:3.15-slim`
 | AI 服务 | `python -m unittest discover -s tests` | `Ran 78 tests ... OK (skipped=1)` |
 | 契约守门 | `cd project/docs/contract && python check_routes.py` | 信息型，仍是 `186 / 124` 基线（见 L1） |
 | Dependabot 配置 | PyYAML 解析 | `version 2` / 5 生态 / ignore = npm:[typescript]、cargo:[rand, sha2] |
+
+## 10. v1.4.0 正式命名与 CI 收口（2026-11-14）
+
+### 10.1 背景
+
+- 仓库由 `zimingYS/AAA` 更名为 **`zimingYS/UpCat`**（私有库）。旧名 REST API 返回 `301 Moved Permanently` → `/repositories/1438274195`；文档 badge / ISSUE_TEMPLATE 链接 / 本地 `origin` 已同步更新，仓库 description 设为「升学猫 UpCat · 智慧校园升学就业系统」。
+- v1.4 的两个提交 `e99412ec`、`5e1bdf12` 的 main CI **均失败**（run #47 / #48），本轮一并收口。
+- 此前 2026-11-11 的「历史遗留清理」刻意保留了 `campuslife-*` 技术标识；本轮按正式命名要求统一**品牌可见层**，但**数据兼容标识继续保留**（见 §10.4）。
+
+### 10.2 CI 失败根因与修复
+
+| run | 失败 job / step | 根因 | 修复 |
+|---|---|---|---|
+| #47 | 后端 · clippy | v1.4 新代码触发 8 类 clippy 告警 | 多数在 `5e1bdf12` 已消除；残留 5 类见下 |
+| #48 | 后端 · rustfmt | 59 处格式差异、20 个文件未 `cargo fmt` | `cargo fmt --all` |
+| #48 | 前端 · ESLint | `src/lens/index.d.ts:73` 显式 `any`；`src/views/profile/index.vue:404` 未使用的 `fmtTime` | 改 `unknown`、删除未使用函数 |
+| #48（被 ESLint 遮蔽） | 前端 · oxlint | 4 个 `no-unused-vars`：`menus.ts` 的 `markRaw`、`optical-components.js` 的 `opticRange` / `opticalSelection`、`usePageLens.ts` 的 `height` | 删除未使用的导入与解构项 |
+
+clippy 残留 5 类（`clippy -D warnings` 视为错误）均为**等价重构**，不改业务行为：
+
+| 位置 | lint | 处理 |
+|---|---|---|
+| `api/site.rs` / `application/ai_tools.rs` / `application/job_flow.rs` | `collapsible_if` | 改为 Rust 1.98 let-chain 单层判断 |
+| `seed.rs` | `if_same_then_else` | 三个分支合并为 `A || B || C` 条件 |
+| `application/assessment.rs`（单测） | `useless_vec` | `vec![...]` → 数组 |
+
+> 教训：CI 的 job 步骤顺序是 `ESLint → oxlint → type-check → build`。**前一步失败会遮蔽后一步的问题**，因此修 CI 时必须在本地按完整顺序跑一遍，不能只照失败日志改单点。本轮 oxlint 的 4 个错误就是这样被发现的。
+
+### 10.3 命名统一范围
+
+批量替换 26 个文件 / 99 行，只作用于品牌可见层：
+
+| 类别 | 旧 | 新 |
+|---|---|---|
+| 容器 | `campuslife-{db,backend,frontend,ai,redis}` | `upcat-*` |
+| 本地镜像 | `campuslife-*:0.1.0` | `upcat-*:1.4.0` |
+| Compose 网络 | `campuslife` | `upcat` |
+| 仓库链接 / badge | `zimingYS/AAA` | `zimingYS/UpCat` |
+
+版本统一为 **v1.4.0**：`Cargo.toml` + `Cargo.lock`、`package.json` + `package-lock.json`、`openapi.yaml`（info.version 与示例）、FastAPI `version`、`graph_version`、三份 compose 的镜像标签、Dockerfile / AI README 的构建示例、文档 §8 版本信息。新增仓库根 `README.md`（此前缺失）作为正式命名门面，含徽章、技术栈、目录结构、快速开始与门禁口径。
+
+### 10.4 数据兼容红线（不可为「统一命名」而改）
+
+| 保留项 | 原因 |
+|---|---|
+| `POSTGRES_USER` / `POSTGRES_DB` = `campuslife`、`DATABASE_URL` 默认值 | 运行库已存在，改库名等于换库 |
+| 命名卷 `campuslife_pgdata` / `campuslife_storage` | Compose 卷键名决定实际卷名；改名会生成空卷，丢失数据库与上传语料 |
+| `migrations/*.sql` 历史原文（含 `0028` 的「校智通」守卫条件） | 迁移按内容与 SHA 校验，改写会 `VersionMismatch` 或重复执行 |
+| `campuslife_session_*` 指纹盐、`campuslife_seed_demo` 锁键、`campuslife_*` 临时前缀 | 改盐值使既有会话失效；属内部实现标识 |
+| `campus_id` 契约、`job_type=campus` 枚举 | 业务枚举，与品牌无关 |
+
+**容器名变更的升级方式**：先 `docker compose -f compose.yaml down`（**禁止加 `-v`**），移除残留 `campuslife-*` 容器，再 `up -d --build`。卷名与库名未变，数据原样保留。详见 `project/deploy/README.md`「命名与兼容」。
+
+### 10.5 过时文档修正
+
+- `readme/部署运行步骤说明.md`：migration 最大编号 `23` → `48`（v1.4.0 共 45 个迁移文件，最大 `0048`）。
+- `project/docs/项目介绍.md`：标题补正式名与版本；「共 20 张数据库表」改为「以 `migrations/` 为权威来源（编号至 `0048`）」。
+- `project/frontend/README.md`：移除已删除的 `vite-plugin-svg-icons`，改注本地 `upcat:svg-sprite`。
+- 架构图 / Mermaid 源中的 `E:/code/AAA` 改为 `UpCat 仓库根`；SVG 里的容器与网络文案同步。
+- §9.6 不再引用历史 run 编号。
+
+### 10.6 本轮验证记录
+
+| 项 | 命令 | 结果 |
+|---|---|---|
+| 前端 | `npx eslint . --max-warnings=0` / `npx oxlint .` / `npm run type-check` / `npm run build-only` | 0 错误 / 0 警告；构建通过 |
+| 依赖 | `npm audit --audit-level=low` | `found 0 vulnerabilities` |
+| 后端 | `cargo fmt --all -- --check` / `cargo clippy --all-targets --locked -- -D warnings` | 全部通过（`backend v1.4.0`） |
+| AI 服务 | `python -m unittest discover -s tests` | `Ran 78 tests ... OK (skipped=1)` |
+| 契约守门 | `cd project/docs/contract && python check_routes.py` | 信息型，v1.4 后为 `router 228 / spec 124` |
+| Compose | 单层 / 双层 / 三层 `config --quiet`（在 `project/deploy` 下） | 三层全通过；`config --images` 解析出 `upcat-{backend,ai,frontend}:1.4.0` |
+| 远端 | GitHub Actions `CI` → `CI 通过` 汇总 | 以 main 分支最新 run 为准，6 个 job 应全部 success |
+
+> 本地 `cargo test --locked` 在 Windows 上因 `LNK1104`（`backend.exe` 被占用 / E 盘 98% 满）中断，属本机环境限制而非代码问题；Linux runner 的 `cargo test --locked` 是最终裁判。
