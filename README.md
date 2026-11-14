@@ -73,7 +73,7 @@ docker compose -f compose.yaml up -d --build
 
 ## 质量门禁与发版
 
-`main` 分支每次推送触发 CI：前端 ESLint/oxlint/type-check/build、后端 fmt/clippy/test、AI 服务 unittest、API 契约守门、Compose 三层配置校验，最终由 `CI 通过` 汇总为唯一 required check。打 `v*` tag 触发 CD，构建并推送 `upcat-{backend,ai,frontend}` 三镜像到 GHCR，可勾选自动部署。权威说明见 [`project/docs/CI-CD与依赖治理.md`](project/docs/CI-CD与依赖治理.md)。
+`main` 分支每次推送触发 CI：前端 ESLint/oxlint/type-check/build、后端 fmt/clippy/test、AI 服务 unittest、API 契约守门、Compose 三层配置校验，最终由 `CI 通过` 汇总为唯一 required check。打 `v*` tag 触发 CD，构建并推送 `upcat-{backend,ai,frontend}` 三镜像到 GHCR，可勾选自动部署。门禁与发版说明见 [`readme/CONTRIBUTING.md`](readme/CONTRIBUTING.md) 与 [`.github/workflows/`](.github/workflows/)。
 
 本地复现门禁（只读，不用 `npm run lint`，它带 `--fix`）：
 

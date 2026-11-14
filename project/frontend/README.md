@@ -28,4 +28,4 @@ npm run build
 
 Node 版本须满足 `engines: ^22.18.0 || >=24.12.0`。
 
-接口契约见 `project/docs/contract/`（`01-接口通用约定.md` + `openapi.yaml`）；开发流程见 `project/docs/rebuild/01-开发流程.md`。
+接口契约见 `project/docs/contract/`（`01-接口通用约定.md` + `openapi.yaml`）；协作流程见 `readme/CONTRIBUTING.md`。

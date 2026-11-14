@@ -1,5 +1,5 @@
 # 升学猫 UpCat —— 持续集成质量门禁
-# 设计说明与本地复现命令见 project/docs/CI-CD与依赖治理.md
+# 门禁与本地复现命令见 readme/CONTRIBUTING.md §4
 #
 # 约定：
 # - CI 只读代码（permissions: contents: read），写权限只给 CD workflow。
@@ -141,7 +141,7 @@ jobs:
             cat /tmp/contract-report.txt
             echo '```'
             echo ""
-            echo "> 基线仍有未补齐的 operation；升级为阻断门禁的条件见 \`project/docs/CI-CD与依赖治理.md\`。"
+            echo "> 基线仍有未补齐的 operation；待契约补齐后再升级为阻断门禁。"
           } >> "$GITHUB_STEP_SUMMARY"
 
   compose:

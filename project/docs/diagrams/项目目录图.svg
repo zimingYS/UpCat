@@ -187,15 +187,15 @@
   <rect x="490" y="728" width="926" height="52" rx="12" fill="#059669"/>
   <rect x="490" y="764" width="926" height="16" fill="#059669"/>
   <text x="508" y="753" font-size="15" font-weight="700" fill="#ffffff">project/docs/ · 工程文档与图集</text>
-  <text x="508" y="772" font-size="11" fill="#d1fae5">契约 / 重构路线 / 过程记录 / 三张矢量图</text>
+  <text x="508" y="772" font-size="11" fill="#d1fae5">契约 / 产品定位 / 三张矢量图</text>
   <line x1="508" y1="790" x2="1398" y2="790" stroke="#e2e8f0"/>
 
   <text x="508" y="814" font-size="12" fill="#334155"><tspan font-family="Consolas, Menlo, monospace" fill="#047857">contract/</tspan> 7 份权威契约</text>
   <text x="508" y="836" font-size="12" fill="#334155"><tspan font-family="Consolas, Menlo, monospace" fill="#047857">openapi.yaml</tspan> 接口定义</text>
   <text x="508" y="858" font-size="12" fill="#334155"><tspan font-family="Consolas, Menlo, monospace" fill="#047857">check_routes.py</tspan> 路由核对</text>
 
-  <text x="808" y="814" font-size="12" fill="#334155"><tspan font-family="Consolas, Menlo, monospace" fill="#047857">rebuild/</tspan> 9 份设计与路线 + sql/</text>
-  <text x="808" y="836" font-size="12" fill="#334155"><tspan font-family="Consolas, Menlo, monospace" fill="#047857">log/</tspan> 数据流过程记录</text>
+  <text x="808" y="814" font-size="12" fill="#334155"><tspan font-family="Consolas, Menlo, monospace" fill="#047857">diagrams/</tspan> 三张矢量图</text>
+  <text x="808" y="836" font-size="12" fill="#334155"><tspan font-family="Consolas, Menlo, monospace" fill="#047857">架构与功能图.md</tspan> 图集索引</text>
   <text x="808" y="858" font-size="12" fill="#334155"><tspan font-family="Consolas, Menlo, monospace" fill="#047857">项目介绍.md</tspan> 产品定位</text>
 
   <text x="1110" y="814" font-size="12" fill="#334155"><tspan font-family="Consolas, Menlo, monospace" fill="#047857">diagrams/</tspan> 三张 SVG</text>
@@ -211,7 +211,7 @@
 
   <text x="44" y="974" font-size="12" fill="#475569">1. 本图画的是当前工作区实际目录，不是比赛要求的理想结构；目录层级最多展开 3 层。</text>
   <text x="44" y="998" font-size="12" fill="#475569">2. 蓝色 = git 已跟踪；灰虚线 = 本地保留或 .gitignore 忽略；橙色 = 比赛材料内容待补齐。</text>
-  <text x="44" y="1022" font-size="12" fill="#475569">3. ppt/ 当前仅 .cache/media、0 文件入库；codedao_proof/ 仅 evidence-index.md 与模板。</text>
+  <text x="44" y="1022" font-size="12" fill="#475569">3. ppt/ 当前 0 文件入库；codedao_proof/ 收录 evidence-index.md、模板与对话实录。</text>
   <text x="44" y="1046" font-size="12" fill="#475569">4. .agents/ 虽为工具目录但已入库（172 文件）；.codeartsdoer/ 保留在本地不计入提交。</text>
   <text x="44" y="1074" font-size="12" font-weight="700" fill="#9a3412">以上差距仅作标注，本图不改动任何目录、不处理 git 结构冲突。</text>
 

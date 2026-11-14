@@ -267,5 +267,5 @@
   <rect x="40" y="1140" width="1360" height="60" rx="10" fill="#f8fafc" stroke="#e2e8f0"/>
   <text x="56" y="1162" font-size="12" font-weight="700" fill="#475569">落地状态口径（不把目标能力当作已实现）</text>
   <text x="56" y="1181" font-size="11" fill="#64748b">部分：学生工作台仅回填 profile；学生端简历 / 投递 / 面试 / Offer 业务流；PDF/Word 结构化解析　｜　规划：多 Agent 动作卡片、报告 llm 引擎</text>
-  <text x="56" y="1196" font-size="11" fill="#94a3b8">权威口径：readme/README.md §6、project/docs/项目介绍.md「落地状态」、rebuild/08 §0；页面来源 frontend/src/router/index.ts，接口来源 backend/src/api/router.rs</text>
+  <text x="56" y="1196" font-size="11" fill="#94a3b8">权威口径：readme/README.md §6、project/docs/项目介绍.md「落地状态」；页面来源 frontend/src/router/index.ts，接口来源 backend/src/api/router.rs</text>
 </svg>

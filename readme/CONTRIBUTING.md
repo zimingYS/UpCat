@@ -73,7 +73,7 @@ npm run build
 
 ### 4.1 GitHub Actions 质量门禁（2026-11-13 起）
 
-推送到 `main` / `develop` 或向这两个分支提 PR，都会触发 `.github/workflows/ci.yml`。分支保护只需勾选一个 required check：**`CI 通过`**（各 job 的汇总）。完整说明见 [`../project/docs/CI-CD与依赖治理.md`](../project/docs/CI-CD与依赖治理.md)。
+推送到 `main` / `develop` 或向这两个分支提 PR，都会触发 `.github/workflows/ci.yml`。分支保护只需勾选一个 required check：**`CI 通过`**（各 job 的汇总）。完整说明见 [`.github/workflows/ci.yml`](../.github/workflows/ci.yml)。
 
 | Job | 检查内容 |
 |---|---|
@@ -105,8 +105,8 @@ PR 描述至少包含：
 - migration 编号由后端负责人分配；多人不能自行使用同一编号。
 - 前端不得私自改变接口字段，应先更新 `project/docs/contract/`（`01-接口通用约定.md` + `openapi.yaml`）并与后端确认。
 - 发生冲突先更新 `develop`，再 rebase/merge 到个人分支；不要用 `git push --force` 覆盖他人共享分支。
-- 不确定的业务规则写入 `project/docs/rebuild/08-后续使用与完善路线.md`，不要自行假定。
+- 不确定的业务规则通过 Issue / PR 提出并由项目负责人确认，不要自行假定。
 
 ## 7. 完成定义
 
-任务完成必须满足 `project/docs/rebuild/01-开发流程.md` 的 Definition of Done，并由测试员按验收标准检查。代码已写完但尚未集成、尚未测试或有阻塞问题时，不得标记 Done。
+任务完成必须满足下述完成定义，并由测试员按验收标准检查。代码已写完但尚未集成、尚未测试或有阻塞问题时，不得标记 Done。

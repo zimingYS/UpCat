@@ -8,9 +8,9 @@
 2. `project/docs/项目介绍.md`（产品定位与 2026-11 落地状态核对）
 3. `project/docs/contract/00-契约文档总索引.md`（权威契约导航，含 `openapi.yaml`）
 4. `project/docs/contract/01-接口通用约定.md`
-5. `project/docs/rebuild/01-开发流程.md`
-6. `project/docs/rebuild/06-功能实现方案.md`
-7. 与当前任务相关的 `project/docs/contract/02-事件契约.md`、`project/docs/contract/03-状态机契约.md`、`project/docs/contract/04-枚举字典.md` 和 `project/docs/rebuild/08-后续使用与完善路线.md`
+5. `readme/CONTRIBUTING.md`（协作流程与代码规范）
+6. `project/deploy/README.md`（部署与命名兼容）
+7. 与当前任务相关的 `project/docs/contract/02-事件契约.md`、`project/docs/contract/03-状态机契约.md`、`project/docs/contract/04-枚举字典.md`
 
 如果以上文件与当前代码不一致，先报告差异，不要擅自选择一个版本继续大规模修改。
 
@@ -34,7 +34,7 @@
 
 ## 4. 代码质量要求
 
-- 遵循 `project/docs/rebuild/01-开发流程.md` 的命名、模块化、注释、错误处理和测试规范。
+- 遵循 `readme/CONTRIBUTING.md` 的命名、模块化、注释、错误处理和测试规范。
 - 不把大量无关逻辑堆在一个文件、函数、Handler 或 Vue 页面中。
 - 注释解释业务原因、非显然约束和复杂算法，不重复描述代码表面行为。
 - Rust 不得对可预期错误随意使用 `unwrap()`、`expect()` 或 `panic!()`。

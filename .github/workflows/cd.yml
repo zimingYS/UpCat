@@ -1,5 +1,5 @@
 # 升学猫 UpCat —— 持续交付（构建镜像 → 推 GHCR → 可选部署）
-# 发版流程、Secrets 清单、镜像命名见 project/docs/CI-CD与依赖治理.md
+# 发版流程与 Secrets 清单见本文件注释及 readme/部署运行步骤说明.md
 #
 # 触发策略：
 # - push tag v*  → 自动构建并以标签名发布，同时刷新 latest
@@ -149,7 +149,7 @@ jobs:
             if [ -z "${!k}" ]; then missing+=("$k"); fi
           done
           if [ ${#missing[@]} -gt 0 ]; then
-            echo "::error::缺少部署 Secrets: ${missing[*]}（见 project/docs/CI-CD与依赖治理.md）"
+            echo "::error::缺少部署 Secrets: ${missing[*]}（见 readme/部署运行步骤说明.md）"
             exit 1
           fi
       - name: SSH 执行部署

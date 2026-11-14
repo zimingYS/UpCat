@@ -16,7 +16,7 @@
 1. [`AGENTS.md`](./AGENTS.md)：Agent 执行任务时必须遵守的项目指令。
 2. [`../project/docs/项目介绍.md`](../project/docs/项目介绍.md)：产品定位、功能亮点与 2026-11 落地状态核对（权威事实来源）。
 3. [`../project/docs/contract/00-契约文档总索引.md`](../project/docs/contract/00-契约文档总索引.md)：权威契约导航（含 [`openapi.yaml`](../project/docs/contract/openapi.yaml)、通用约定、事件、状态机、枚举字典）。
-4. [`../project/docs/rebuild/01-开发流程.md`](../project/docs/rebuild/01-开发流程.md)：开发流程与规范；重构设计见 `rebuild/` 其余文档。
+4. [`CONTRIBUTING.md`](./CONTRIBUTING.md)：协作流程、代码规范、完成定义与 CI 门禁。
 
 ## 2. 文档目录
 
@@ -30,10 +30,7 @@
 | `readme/码道应用总结.md` | 码道在项目开发中的应用总结（比赛要求项） | 文档负责人 |
 | `project/docs/项目介绍.md` | 产品定位、功能亮点、技术栈与落地状态核对 | 项目负责人 |
 | [`project/docs/架构与功能图.md`](../project/docs/架构与功能图.md) | 图集索引：系统架构图 + 三端功能结构图 + 项目目录图（三张 SVG 成品与 Mermaid 可编辑源） | 项目负责人 |
-| [`project/docs/CI-CD与依赖治理.md`](../project/docs/CI-CD与依赖治理.md) | GitHub Actions 门禁、GHCR 发版、Dependabot 与部署 Secrets | 项目负责人 |
 | `project/docs/contract/` | **权威接口契约**（总索引 / 通用约定 / 事件 / 状态机 / 枚举 / openapi.yaml / 路由核对脚本） | 项目负责人 |
-| `project/docs/rebuild/` | 重构设计与路线（开发流程 / 数据库设计 / 前端页面 / 功能实现方案 / 知识库与 RAG / 完善路线） | 各端负责人 |
-| `project/docs/log/` | 过程记录（数据流说明） | 各端负责人 |
 | `codedao_proof/` | 码道开发过程证据（比赛材料，勿动） | 文档负责人 |
 | `.codeartsdoer/specs/` | AI 开发过程规格证据（比赛材料，勿动） | 全体成员 |
 
@@ -41,8 +38,8 @@
 
 - 产品范围与落地状态冲突：以 `project/docs/项目介绍.md` 的"落地状态（2026-11 核对）"为准。
 - API 字段、路径或状态冲突：以 `project/docs/contract/`（通用约定 + `openapi.yaml`）为准；代码实现不一致时必须发起契约变更，不可私自偏离。
-- 代码风格和协作冲突：以 `project/docs/rebuild/01-开发流程.md` 与 [`CONTRIBUTING.md`](./CONTRIBUTING.md) 为准。
-- 新的技术决定：记录在 `project/docs/rebuild/08-后续使用与完善路线.md`，确认后同步修改受影响文档。
+- 代码风格和协作冲突：以 [`CONTRIBUTING.md`](./CONTRIBUTING.md) 为准。
+- 新的技术决定：通过 Issue / PR 提出并由项目负责人确认，确认后同步修改受影响文档。
 
 任何文档变更都应通过 Git 提交和 PR 审核。不得只在聊天中改变约定而不更新仓库文档。
 
@@ -75,7 +72,7 @@ bash readme/install.sh --help       # 用法说明
 
 已落地：学生/教师/管理员三端角色路由、院校专业库、RAG 知识库（向量 + 关键词 RRF 融合）、资讯文章、简历审核、分析报告、智能体运行监控、AI 对话（SSE + LangGraph）、Redis 热点缓存、WebSocket 实时通知、师生咨询、ECharts 数据看板。
 
-未落地（如实标注，不以演示数据冒充）：多 Agent 分工与动作卡片（`/ai/confirm`）、报告 `llm` 引擎、PDF/Word 结构化解析、学生端简历 CRUD 与投递/面试/Offer 业务流；差距清单见 `project/docs/rebuild/08-后续使用与完善路线.md` §0。
+未落地（如实标注，不以演示数据冒充）：多 Agent 分工与动作卡片（`/ai/confirm`）、报告 `llm` 引擎、PDF/Word 结构化解析、学生端简历 CRUD 与投递/面试/Offer 业务流；差距清单见 `project/docs/项目介绍.md`「落地状态」。
 
 数据纪律：演示数据由种子机制装载（幂等、明确标识）；不得暗示已接入学校真实教务或就业系统。外部依赖（模型 API、学校接口、正式身份认证）必须在取得可用凭证或授权后才能声称已接入。
 

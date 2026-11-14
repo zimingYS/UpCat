@@ -8,7 +8,7 @@ info:
     **本文件与 `project/backend/src/api` 的实际实现逐条对齐**（2026-11 核对），
     前端类型以它为准；不确定实现时以 Rust handler 为准并回写本文件。
 
-    通用约定见 `01-接口通用约定.md`；知识库数据流见 `project/docs/rebuild/07-知识库与RAG.md`。
+    通用约定见 `01-接口通用约定.md`。
 
     约定要点：
     - 统一响应包络，`code` 恒等于 HTTP 状态码；错误另带字符串 `error_code`。

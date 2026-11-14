@@ -188,7 +188,7 @@ docker compose -f compose.yaml up -d --build backend   # 重启时迁移自动�
 - 验证：`docker logs upcat-backend | grep 迁移` 应无 ERROR；或
   `docker exec upcat-db psql -U campuslife -d campuslife -c "SELECT version, success FROM _sqlx_migrations ORDER BY version DESC LIMIT 2;"`
   应看到 0010、0011 且 success = t。
-- 详细设计与差异说明：`project/docs/rebuild/02-数据库设计.md` 第八节。
+- 表结构与迁移以 `project/backend/migrations/` 为权威来源。
 
 > ⚠️ **发布纪律**：0011 删除的表被旧 backend 代码查询（登录读 `user_roles`），因此这两个迁移必须与重构后的 backend 代码**同一批合并**。在重构代码就绪前，不要单独把它们推到会被人拉取构建的分支。
 

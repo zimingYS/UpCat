@@ -68,7 +68,7 @@ cargo test --locked --test auth_api -- --ignored
 
 ## 已知限制（2026-11 现状）
 
-- 未落地（对齐 `project/docs/项目介绍.md` ⏳ 清单）：多 Agent 分工与动作卡片（`/ai/confirm`）、报告 `llm` 引擎、PDF/Word 结构化解析、学生端简历 CRUD 与投递/面试/Offer 业务流；差距清单见 `project/docs/rebuild/08-后续使用与完善路线.md` §0。
+- 未落地（对齐 `project/docs/项目介绍.md` ⏳ 清单）：多 Agent 分工与动作卡片（`/ai/confirm`）、报告 `llm` 引擎、PDF/Word 结构化解析、学生端简历 CRUD 与投递/面试/Offer 业务流；差距清单见 `project/docs/项目介绍.md`「落地状态」。
 - AI 对话依赖 `project/ai-service` 与 `LLM_API_KEY`；未配置时 `/api/v1/ai/chat/stream` 返回「引擎未配置」降级提示，不报 5xx。
 - 向量化依赖 `AI_*` 配置；未配置时入库仍会切分，检索降级为关键词匹配。
 - `/api/v1/health` 是进程级探针，不反映 schema 状态；迁移排障见 `project/deploy/README.md`「数据库迁移排障」。

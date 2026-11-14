@@ -1,5 +1,5 @@
 # 升学猫 UpCat —— Dependabot 依赖更新策略
-# 说明见 project/docs/CI-CD与依赖治理.md
+# 策略要点见下方注释；安全审计见 .github/workflows/security.yml
 #
 # 原则：
 # - 五个生态全覆盖：Actions 本体、npm、Cargo、pip、Docker 基础镜像。

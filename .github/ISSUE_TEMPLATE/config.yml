@@ -3,9 +3,9 @@ contact_links:
   - name: 部署与运行排障
     url: https://github.com/zimingYS/UpCat/blob/main/readme/部署运行步骤说明.md
     about: 一键安装、Docker/原生模式、常见报错先看这里
-  - name: CI/CD 与依赖治理说明
-    url: https://github.com/zimingYS/UpCat/blob/main/project/docs/CI-CD与依赖治理.md
-    about: 流水线触发规则、发版流程、Secrets 与分支保护
+  - name: 协作与质量门禁
+    url: https://github.com/zimingYS/UpCat/blob/main/readme/CONTRIBUTING.md
+    about: 分支策略、CI 门禁、完成定义与 PR 规范
   - name: 接口契约索引
     url: https://github.com/zimingYS/UpCat/blob/main/project/docs/contract/00-契约文档总索引.md
     about: 提接口相关 issue 前先核对权威契约

@@ -1,7 +1,7 @@
 """LangGraph 编排：意图路由 → 知识检索 → 提示词装配。
 
 分工：**图只装配上下文，不做持久化**。事件流由 `main.py` 边生成边下发，
-Rust 侧负责转发、落库与记账（见 docs/log/数据流.md §9）。
+Rust 侧负责转发、落库与记账。
 
 为什么答案不放在图里生成：LangGraph 节点无法边跑边 yield 到 SSE，
 放在节点外直连 `/chat/completions` 流式读取，token 才能逐块上屏；

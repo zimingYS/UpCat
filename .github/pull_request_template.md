@@ -21,7 +21,7 @@
 ## 本地验证
 
 > CI 会跑：前端只读 lint + type-check + build、后端 fmt + clippy + test、AI unittest、Compose 配置校验。
-> 本地复现命令见 `project/docs/CI-CD与依赖治理.md`。
+> 本地复现命令见 `readme/CONTRIBUTING.md` §4。
 
 ```text
 # 贴出实际执行过的命令与结果，例如：
