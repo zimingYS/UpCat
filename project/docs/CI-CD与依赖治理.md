@@ -325,6 +325,7 @@ Dependabot 的 `docker` 分组 PR #8 已把基础镜像升到 `python:3.15-slim`
 
 - 仓库由 `zimingYS/AAA` 更名为 **`zimingYS/UpCat`**（私有库）。旧名 REST API 返回 `301 Moved Permanently` → `/repositories/1438274195`；文档 badge / ISSUE_TEMPLATE 链接 / 本地 `origin` 已同步更新，仓库 description 设为「升学猫 UpCat · 智慧校园升学就业系统」。
 - v1.4 的两个提交 `e99412ec`、`5e1bdf12` 的 main CI **均失败**（run #47 / #48），本轮一并收口。
+- 收口结果：run **#49**（commit `52e2fca5`）**6/6 job success**；`open alerts = 0`、`open PRs = 0`，工作区干净。
 - 此前 2026-11-11 的「历史遗留清理」刻意保留了 `campuslife-*` 技术标识；本轮按正式命名要求统一**品牌可见层**，但**数据兼容标识继续保留**（见 §10.4）。
 
 ### 10.2 CI 失败根因与修复
@@ -389,6 +390,6 @@ clippy 残留 5 类（`clippy -D warnings` 视为错误）均为**等价重构**
 | AI 服务 | `python -m unittest discover -s tests` | `Ran 78 tests ... OK (skipped=1)` |
 | 契约守门 | `cd project/docs/contract && python check_routes.py` | 信息型，v1.4 后为 `router 228 / spec 124` |
 | Compose | 单层 / 双层 / 三层 `config --quiet`（在 `project/deploy` 下） | 三层全通过；`config --images` 解析出 `upcat-{backend,ai,frontend}:1.4.0` |
-| 远端 | GitHub Actions `CI` → `CI 通过` 汇总 | 以 main 分支最新 run 为准，6 个 job 应全部 success |
+| 远端 | GitHub Actions `CI` → `CI 通过` 汇总 | **run #49（`52e2fca5`）：6/6 job success** —— 前端 / 后端 / AI / 契约 / Compose / 汇总 |
 
-> 本地 `cargo test --locked` 在 Windows 上因 `LNK1104`（`backend.exe` 被占用 / E 盘 98% 满）中断，属本机环境限制而非代码问题；Linux runner 的 `cargo test --locked` 是最终裁判。
+> 本地 `cargo test --locked` 在 Windows 上因 `LNK1104`（`backend.exe` 被占用 / E 盘 98% 满）中断，属本机环境限制而非代码问题；Linux runner 的 `cargo test --locked` 已在 run #49 通过，是最终裁判。
