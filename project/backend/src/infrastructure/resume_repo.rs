@@ -466,7 +466,11 @@ impl ResumeRepo for SqlxResumeRepo {
     ) -> RepoResult<ResumeRecord> {
         let pool = pool_or_unavailable(&self.pool)?;
         let updated_id: Option<Uuid> = sqlx::query_scalar(
-            "UPDATE resumes SET title = $3, content = $4, updated_at = now() \
+            // 正文变了，原有审核结论即失效：pending/approved 统一回到 draft，
+            // 避免「老师已通过的版本」与「学生改过的内容」不一致。
+            "UPDATE resumes SET title = $3, content = $4, \
+             status = CASE WHEN status IN ('pending', 'approved') THEN 'draft' ELSE status END, \
+             updated_at = now() \
              WHERE id = $1 AND student_id = $2 RETURNING id",
         )
         .bind(id)
@@ -490,15 +494,39 @@ impl ResumeRepo for SqlxResumeRepo {
 
     async fn set_primary(&self, id: Uuid, student_id: Uuid) -> RepoResult<()> {
         let pool = pool_or_unavailable(&self.pool)?;
+        let mut tx = pool.begin().await.map_err(map_db_error)?;
+
+        // 先锁住目标行，确认归属，避免对不存在的简历静默成功。
+        let target: Option<Uuid> =
+            sqlx::query_scalar("SELECT id FROM resumes WHERE id = $1 AND student_id = $2 FOR UPDATE")
+                .bind(id)
+                .bind(student_id)
+                .fetch_optional(&mut *tx)
+                .await
+                .map_err(map_db_error)?;
+        if target.is_none() {
+            return Err(RepoError::NotFound);
+        }
+
+        // 必须分两步：部分唯一索引 uq_resumes_primary 在同一语句里同时改两行时
+        // 会因行更新顺序出现瞬时冲突（表现为「设为默认失败」）。
         sqlx::query(
-            "UPDATE resumes SET is_primary = (id = $1), updated_at = now() \
-             WHERE student_id = $2 AND (id = $1 OR is_primary = true)",
+            "UPDATE resumes SET is_primary = false, updated_at = now() \
+             WHERE student_id = $1 AND is_primary = true",
         )
-        .bind(id)
         .bind(student_id)
-        .execute(pool)
+        .execute(&mut *tx)
         .await
         .map_err(map_db_error)?;
+
+        sqlx::query("UPDATE resumes SET is_primary = true, updated_at = now() WHERE id = $1 AND student_id = $2")
+            .bind(id)
+            .bind(student_id)
+            .execute(&mut *tx)
+            .await
+            .map_err(map_db_error)?;
+
+        tx.commit().await.map_err(map_db_error)?;
         Ok(())
     }
 

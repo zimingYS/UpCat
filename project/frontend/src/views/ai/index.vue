@@ -436,6 +436,14 @@ const openSource = (source: ChatSource) => {
 
 /** 意图 → 学生端子页面的联动入口；顺序即展示顺序 */
 const ACTION_LINKS: Record<string, { path: string; i18nKey: string }[]> = {
+  job: [
+    { path: "/jobs", i18nKey: "views.ai.studio.actions.jobs" },
+    { path: "/resume", i18nKey: "views.ai.studio.actions.resume" }
+  ],
+  profile: [
+    { path: "/profile", i18nKey: "views.ai.studio.actions.profile" },
+    { path: "/resume", i18nKey: "views.ai.studio.actions.resume" }
+  ],
   career: [
     { path: "/jobs", i18nKey: "views.ai.studio.actions.jobs" },
     { path: "/resume", i18nKey: "views.ai.studio.actions.resume" },

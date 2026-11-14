@@ -223,7 +223,11 @@ export const knowledgeApi = {
    * 因此已发布语料也能直接补（「重新入库」要求先归档）。
    */
   backfillEmbeddings: () =>
-    request<BackfillResult>({ url: "/admin/documents/embeddings/backfill", method: "post" })
+    request<BackfillResult>({ url: "/admin/documents/embeddings/backfill", method: "post" }),
+
+  /** 单文档「重新向量化」：只给该文档缺失向量的片段补 embedding，不改状态。 */
+  embedDocument: (id: string) =>
+    request<BackfillResult>({ url: `/admin/documents/${id}/embeddings`, method: "post" })
 };
 
 /** 向量回填结果 */

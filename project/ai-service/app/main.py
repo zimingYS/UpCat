@@ -23,7 +23,8 @@ from pydantic import BaseModel, Field
 
 from . import keys
 from .config import Settings
-from .graph import AGENT_LABELS, build_messages, stream_graph
+from .agents import AGENT_LABELS, agent_for, meta_actions
+from .graph import build_messages, stream_graph
 from .llm import LlmError, stream_chat
 from .ocr import ocr_images
 from .promptlib import configure as configure_prompts
@@ -76,7 +77,9 @@ class HistoryItem(BaseModel):
 
 class ChatRequest(BaseModel):
     session_id: str = Field(min_length=1, max_length=64)
-    user_id: str | None = None
+    # 用户上下文令牌：L2 个人数据工具的唯一身份来源（uid 从令牌解出，不在 body 里传）
+    context_token: str | None = None
+    roles: list[str] = Field(default_factory=list)
     trace_id: str | None = None
     content: str = Field(min_length=1, max_length=2000)
     history: list[HistoryItem] = Field(default_factory=list)
@@ -174,9 +177,16 @@ async def chat_stream(
         )
 
         state: dict[str, Any] = {}
+        role = next((item for item in body.roles if item in ("student", "teacher", "admin")), "student")
         try:
             async for kind, data in stream_graph(
-                settings, client, question, history, use_web_search=body.web_search
+                settings,
+                client,
+                question,
+                history,
+                use_web_search=body.web_search,
+                context_token=body.context_token,
+                role=role,
             ):
                 if kind == "node":
                     seq += 1
@@ -204,6 +214,10 @@ async def chat_stream(
                 "intent": intent,
                 # Agent 显示名：前端执行过程卡标题直接用（升学规划 Agent / 院校库 Agent…）
                 "agent": AGENT_LABELS.get(intent, AGENT_LABELS["general"]),
+                # 入口按钮由注册表下发（label_key + path）：加 Agent 不用改前端
+                "actions": meta_actions(intent, role),
+                "tier": agent_for(intent, role).tier,
+                "role": role,
                 "model": settings.model_badge,
             },
         )
@@ -542,7 +556,7 @@ async def advise_resume(
     client: httpx.AsyncClient = request.app.state.http
     usage: dict[str, int] = {}
     try:
-        raw = await _collect_chat(client, advise_prompt(sections), usage)
+        raw = await _collect_chat(client, advise_prompt(sections), usage, max_tokens=4096)
         parsed = _extract_json(raw)
     except (LlmError, ValueError) as exc:
         code = getattr(exc, "code", None)
@@ -555,13 +569,127 @@ async def advise_resume(
     if not optimized:
         # 模型没给优化稿时原样返回，保证「应用优化」按钮不会拿到空内容
         optimized = sections
+    ai = normalize_ai(parsed)
     return {
-        "score": _safe_score(parsed.get("score")),
-        "summary": str(parsed.get("summary") or "")[:300],
-        "suggestions": normalize_ai({"suggestions": parsed.get("suggestions")}).get("suggestions", []),
+        **ai,
         "optimized_sections": optimized,
         "usage": usage,
         "model": settings.model_badge,
+    }
+
+
+class AssessmentReportRequest(BaseModel):
+    """霍兰德测评深度解读请求（Rust `POST /internal/assessment/report`）。
+
+    分数由 Rust 侧按作答重算后传入，这里不再信任前端；画像背景用于个性化建议。
+    """
+
+    scores: dict[str, float] = Field(default_factory=dict)
+    code: str = Field(default="", max_length=8)
+    major: str | None = Field(default=None, max_length=80)
+    grade: str | None = Field(default=None, max_length=40)
+    goal: str | None = Field(default=None, max_length=40)
+
+
+_ASSESS_SYSTEM = """你是高校生涯规划师，熟悉霍兰德职业兴趣理论（RIASEC）与中国校招/考研市场。
+给定学生的六维兴趣分数（0-100）、兴趣代码、专业、年级与意向，输出一份可执行的深度解读。
+
+只输出一个 JSON 对象：
+{
+  "profile": "120-200 字画像：这种兴趣组合意味着什么样的工作方式、什么让他们有成就感，避免贴标签",
+  "strengths": [{"name": "优势名（4-8 字）", "evidence": "结合具体分数或兴趣代码的说明"}] 3 条,
+  "fit_roles": [{"title": "具体岗位名", "match": 60-98 的整数, "reason": "为什么匹配，指向哪一维"}] 5 条,
+  "fit_majors": [{"name": "专业或升学方向", "reason": "为什么适合"}] 3 条,
+  "development": ["本学期就能开始做的具体动作"] 3 条,
+  "interview_angles": ["可用于自我介绍/面试的故事角度"] 2 条,
+  "risks": ["该兴趣组合可能带来的短板与应对方式"] 1-2 条
+}
+
+规则：
+1. 所有结论必须能追溯到给出的分数维度，不要泛泛而谈；
+2. fit_roles 必须具体到岗位（如「后端开发工程师」而不是「IT 行业」），按 match 降序；
+3. 最高两维差值 ≤5 时按「均衡型」解读，不要硬套单一类型；
+4. 结合给出的专业与年级给建议（大一重探索、大三重大四重落地）；
+5. 中文作答，全文控制在 800 字以内，不要代码块围栏。"""
+
+
+@app.post("/internal/assessment/report")
+async def assessment_report(
+    request: Request,
+    body: AssessmentReportRequest,
+    x_internal_token: str | None = Header(default=None, alias="X-Internal-Token"),
+) -> dict[str, Any]:
+    """霍兰德测评的 AI 深度解读（非流式）。"""
+    _authorize(x_internal_token)
+    if not body.scores:
+        raise HTTPException(status_code=422, detail="缺少测评分数")
+
+    client: httpx.AsyncClient = request.app.state.http
+    usage: dict[str, int] = {}
+    context = {
+        "scores": body.scores,
+        "code": body.code,
+        "major": body.major,
+        "grade": body.grade,
+        "goal": body.goal,
+    }
+    messages = [
+        {"role": "system", "content": _ASSESS_SYSTEM},
+        {"role": "user", "content": "【测评与学籍信息】\n" + json.dumps(context, ensure_ascii=False)},
+    ]
+    try:
+        raw = await _collect_chat(client, messages, usage, max_tokens=3072)
+        parsed = _extract_json(raw)
+    except (LlmError, ValueError) as exc:
+        code = getattr(exc, "code", None)
+        logger.warning("assessment_report_failed err=%s", exc)
+        if code in ("NOT_CONFIGURED", "UNAUTHORIZED", "BALANCE_EXHAUSTED", "UPSTREAM", "TIMEOUT", "RATE_LIMITED"):
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        raise HTTPException(status_code=502, detail="AI 输出格式异常，请重试") from exc
+
+    return {**normalize_assessment_report(parsed), "usage": usage, "model": settings.model_badge}
+
+
+def normalize_assessment_report(raw: Any) -> dict[str, Any]:
+    """把模型输出裁成前端可稳定渲染的形状（限量 + 截断 + 分数夹紧）。"""
+    if not isinstance(raw, dict):
+        raw = {}
+
+    def text(value: Any, limit: int) -> str:
+        return str(value or "").strip()[:limit]
+
+    roles: list[dict[str, Any]] = []
+    for item in (raw.get("fit_roles") or [])[:5]:
+        if not isinstance(item, dict) or not item.get("title"):
+            continue
+        try:
+            match = int(item.get("match"))
+        except (TypeError, ValueError):
+            match = 75
+        roles.append({
+            "title": text(item.get("title"), 40),
+            "match": max(0, min(100, match)),
+            "reason": text(item.get("reason"), 200),
+        })
+
+    def dict_list(key: str, name_limit: int, extra_key: str) -> list[dict[str, str]]:
+        out: list[dict[str, str]] = []
+        for item in (raw.get(key) or [])[:3]:
+            if isinstance(item, dict) and item.get("name"):
+                out.append({
+                    "name": text(item.get("name"), name_limit),
+                    extra_key: text(item.get(extra_key), 200),
+                })
+        return out
+
+    return {
+        "profile": text(raw.get("profile"), 600),
+        "strengths": dict_list("strengths", 40, "evidence"),
+        "fit_roles": roles,
+        "fit_majors": dict_list("fit_majors", 60, "reason"),
+        "development": [text(x, 160) for x in (raw.get("development") or [])[:3] if text(x, 160)],
+        "interview_angles": [text(x, 160) for x in (raw.get("interview_angles") or [])[:2] if text(x, 160)],
+        "risks": [text(x, 160) for x in (raw.get("risks") or [])[:2] if text(x, 160)],
     }
 
 
@@ -569,10 +697,14 @@ async def _collect_chat(
     client: httpx.AsyncClient,
     messages: list[dict[str, str]],
     usage: dict[str, int],
+    max_tokens: int | None = None,
 ) -> str:
-    """流式收齐一轮回答（与 plan 端点同款模式）。"""
+    """流式收齐一轮回答（与 plan 端点同款模式）。
+
+    `max_tokens` 透传给模型：结构化 JSON 输出（诊断/报告）需要更长上限。
+    """
     chunks: list[str] = []
-    async for delta in stream_chat(client, settings, messages, usage):
+    async for delta in stream_chat(client, settings, messages, usage, max_tokens=max_tokens):
         chunks.append(delta)
     return "".join(chunks)
 

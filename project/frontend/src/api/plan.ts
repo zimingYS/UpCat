@@ -31,6 +31,8 @@ export interface PlanPhase {
 export interface StudyPlan {
   id: string;
   version: number;
+  /** 绑定的升学目标 id（生成时指定；手动/兜底规划为 null） */
+  target_id: string | null;
   title: string;
   phases: PlanPhase[];
   advice: string[];
@@ -47,6 +49,34 @@ export interface PlanCheckin {
   mock_score: number | null;
   note: string | null;
 }
+
+/**
+ * 学生水平基准：冲/稳/保分层的比较尺。
+ *
+ * 位次优先级：手填位次 > 按分数插值；分数优先级：手填分数 > 最近一次模考打卡。
+ * 两者都为空时 `rank_source === "none"`，界面回退到院校库三分位粗分。
+ */
+export interface PlanBaseline {
+  rank: number | null;
+  rank_source: "manual" | "estimated" | "none";
+  score: number | null;
+  score_source: "manual" | "mock" | "none";
+  score_date: string | null;
+  sample_size: number;
+}
+
+/** 读取基准 */
+export const getPlanBaselineApi = (): Promise<PlanBaseline> => {
+  return request({ url: "/plan/baseline", method: "get" });
+};
+
+/** 更新基准（两个字段都可空，皆空表示清除） */
+export const updatePlanBaselineApi = (data: {
+  score?: number;
+  rank?: number;
+}): Promise<PlanBaseline> => {
+  return request({ url: "/plan/baseline", method: "put", data });
+};
 
 /** 目标列表 */
 export const getPlanTargetsApi = (): Promise<{ items: StudyTarget[]; locked_count: number }> => {
@@ -83,9 +113,15 @@ export const getCurrentPlanApi = (
   return request({ url: "/plan/current", method: "get", params: { days } });
 };
 
-/** AI 生成规划（可选聚焦某个目标） */
-export const generatePlanApi = (targetId?: string): Promise<StudyPlan> => {
-  return request({ url: "/plan/generate", method: "post", data: { target_id: targetId } });
+/** AI 生成规划（可选聚焦某个目标；生成耗时 30-90s，超时与中断单独控制） */
+export const generatePlanApi = (targetId?: string, signal?: AbortSignal): Promise<StudyPlan> => {
+  return request({
+    url: "/plan/generate",
+    method: "post",
+    data: { target_id: targetId },
+    timeout: 150000,
+    signal
+  });
 };
 
 /** 备考打卡（upsert：同日同任务覆盖） */

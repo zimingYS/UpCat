@@ -244,6 +244,7 @@ impl KnowledgeRuleError {
 }
 
 /// 发布前置：处理状态为 succeeded 且有效片段数 > 0。
+/// 状态流转：`pending_review → published`（首次发布）、`archived → published`（恢复发布）。
 pub fn can_publish(
     processing: ProcessingStatus,
     chunk_count: i64,

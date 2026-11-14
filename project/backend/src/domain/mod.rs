@@ -4,6 +4,7 @@
 
 pub mod agent_run;
 pub mod api_key;
+pub mod assessment;
 pub mod article;
 pub mod auth;
 pub mod captcha;

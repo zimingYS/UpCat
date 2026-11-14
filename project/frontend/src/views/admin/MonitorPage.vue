@@ -1,8 +1,8 @@
 <template>
   <div class="admin-shell is-flow">
     <AdminHero
-      title="智能体运行监控"
-      subtitle="读取 AI 引擎写入的运行记录：意图识别、节点链路、耗时与 token 消耗。每次对话都会生成一条运行记录，可在此回放执行过程。"
+      title="智能体监控"
+      subtitle="查看 AI 对话的意图识别、节点链路与 token 消耗，管理模型密钥与提示词"
     >
       <template #actions>
         <el-button :icon="Refresh" :loading="loading" @click="reload">刷新</el-button>

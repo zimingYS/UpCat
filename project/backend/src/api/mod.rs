@@ -2,6 +2,7 @@
 
 pub mod api_key;
 pub mod article;
+pub mod assessment;
 pub mod assistant;
 pub mod auth;
 pub mod auth_middleware;
@@ -25,6 +26,7 @@ pub mod realtime;
 pub mod report;
 pub mod resume;
 pub mod router;
+pub mod site;
 pub mod stats;
 pub mod tag;
 pub mod user_manage;

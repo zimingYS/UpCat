@@ -248,10 +248,10 @@ fn validate_major(cmd: &UpsertMajor) -> Result<(), AppError> {
     if name.chars().count() > 50 {
         return Err(AppError::validation("专业名称不能超过 50 字"));
     }
-    if let Some(intro) = cmd.intro.as_deref() {
-        if intro.chars().count() > 200 {
-            return Err(AppError::validation("专业方向简介不能超过 200 字"));
-        }
+    if let Some(intro) = cmd.intro.as_deref()
+        && intro.chars().count() > 200
+    {
+        return Err(AppError::validation("专业方向简介不能超过 200 字"));
     }
     Ok(())
 }

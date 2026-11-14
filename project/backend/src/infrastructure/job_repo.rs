@@ -33,6 +33,7 @@ pub struct JobRow {
     pub id: Uuid,
     pub title: String,
     pub company: String,
+    pub company_logo: Option<String>,
     pub employment_type: Option<String>,
     pub location: Option<String>,
     pub salary_min: Option<i32>,
@@ -66,6 +67,7 @@ fn to_record(row: JobRow) -> JobRecord {
         id,
         title,
         company,
+        company_logo,
         employment_type,
         location,
         salary_min,
@@ -86,6 +88,7 @@ fn to_record(row: JobRow) -> JobRecord {
         id,
         title,
         company,
+        company_logo,
         employment_type,
         location,
         salary_min,
@@ -172,7 +175,7 @@ impl JobRepo for SqlxJobRepo {
         }
 
         let rows = sqlx::query_as::<_, JobRow>(
-            "SELECT j.id, j.title, j.company, j.employment_type, j.location, j.salary_min, \
+            "SELECT j.id, j.title, j.company, j.company_logo, j.employment_type, j.location, j.salary_min, \
                     j.salary_max, j.degree_required, j.skills, j.description, j.status, \
                     j.published_at, j.deadline, j.created_at, j.publisher_id, u.username AS publisher_name, \
                     j.view_count, COALESCE(ac.cnt, 0) AS application_count \
@@ -251,7 +254,7 @@ impl JobRepo for SqlxJobRepo {
     async fn find_job(&self, id: Uuid) -> RepoResult<Option<JobRecord>> {
         let pool = pool_or_unavailable(&self.pool)?;
         let row = sqlx::query_as::<_, JobRow>(
-            "SELECT j.id, j.title, j.company, j.employment_type, j.location, j.salary_min, \
+            "SELECT j.id, j.title, j.company, j.company_logo, j.employment_type, j.location, j.salary_min, \
                     j.salary_max, j.degree_required, j.skills, j.description, j.status, \
                     j.published_at, j.deadline, j.created_at, j.publisher_id, u.username AS publisher_name, \
                     j.view_count, COALESCE(ac.cnt, 0) AS application_count \
@@ -305,10 +308,11 @@ impl JobRepo for SqlxJobRepo {
         let mut tx = pool.begin().await.map_err(map_db_error)?;
 
         let id: Uuid = sqlx::query_scalar(
-            "INSERT INTO jobs (publisher_id, title, company, employment_type, location, \
+            "INSERT INTO jobs (publisher_id, title, company, company_logo, employment_type, location, \
                     salary_min, salary_max, degree_required, skills, description, status, \
                     published_at, deadline) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, \
+             VALUES ($1, $2, $3, COALESCE($13, (SELECT MAX(company_logo) FROM jobs WHERE company = $3)), \
+                    $4, $5, $6, $7, $8, $9, $10, $11, \
                     CASE WHEN $11 = 'published' THEN now() ELSE NULL END, $12) \
              RETURNING id",
         )
@@ -324,6 +328,7 @@ impl JobRepo for SqlxJobRepo {
         .bind(&input.description)
         .bind(status)
         .bind(input.deadline)
+        .bind(input.company_logo.as_deref())
         .fetch_one(&mut *tx)
         .await
         .map_err(map_db_error)?;
@@ -338,9 +343,9 @@ impl JobRepo for SqlxJobRepo {
         let mut tx = pool.begin().await.map_err(map_db_error)?;
 
         let affected = sqlx::query(
-            "UPDATE jobs SET title = $2, company = $3, employment_type = $4, location = $5, \
-                    salary_min = $6, salary_max = $7, degree_required = $8, skills = $9, \
-                    description = $10, deadline = $11, updated_at = now() \
+            "UPDATE jobs SET title = $2, company = $3, company_logo = $12, employment_type = $4, \
+                    location = $5, salary_min = $6, salary_max = $7, degree_required = $8, \
+                    skills = $9, description = $10, deadline = $11, updated_at = now() \
              WHERE id = $1",
         )
         .bind(id)
@@ -354,6 +359,7 @@ impl JobRepo for SqlxJobRepo {
         .bind(&input.skills)
         .bind(&input.description)
         .bind(input.deadline)
+        .bind(input.company_logo.as_deref())
         .execute(&mut *tx)
         .await
         .map_err(map_db_error)?
@@ -362,6 +368,15 @@ impl JobRepo for SqlxJobRepo {
         if affected == 0 {
             return Ok(StateOutcome::NotFound);
         }
+
+        // 公司头像按公司名共享：同步到同公司的其他职位，任一职位改头像即全站一致
+        sqlx::query("UPDATE jobs SET company_logo = $2, updated_at = now() WHERE company = $1 AND id <> $3")
+            .bind(&input.company)
+            .bind(input.company_logo.as_deref())
+            .bind(id)
+            .execute(&mut *tx)
+            .await
+            .map_err(map_db_error)?;
 
         replace_tags(&mut tx, id, &input.tag_ids).await?;
         tx.commit().await.map_err(map_db_error)?;

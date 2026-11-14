@@ -337,6 +337,7 @@ mod tests {
         JobInput {
             title: "  Java 后端 ".into(),
             company: " 字节跳动 ".into(),
+            company_logo: None,
             employment_type: Some(" ".into()),
             location: Some("北京".into()),
             salary_min: Some(20),

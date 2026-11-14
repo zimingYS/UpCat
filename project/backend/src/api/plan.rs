@@ -73,6 +73,8 @@ pub struct CurrentPlanDto {
 pub struct PlanDto {
     pub id: Uuid,
     pub version: i32,
+    /// 绑定的升学目标（前端据此在冲/稳/保卡片上回显「已生成」并联动选中态）。
+    pub target_id: Option<Uuid>,
     pub title: String,
     /// 阶段化内容（`{phases:[{title,weeks,focus,tasks}], advice:[...]}`）。
     pub phases: Vec<PlanContentPhase>,
@@ -104,6 +106,27 @@ pub struct TargetUpdateRequest {
 pub struct GenerateRequest {
     #[serde(default)]
     pub target_id: Option<Uuid>,
+}
+
+/// 学生水平基准（冲/稳/保分层的比较尺）。
+#[derive(Serialize)]
+pub struct BaselineDto {
+    pub rank: Option<i32>,
+    /// `manual`（手填）/ `estimated`（按分数插值）/ `none`
+    pub rank_source: String,
+    pub score: Option<i32>,
+    /// `manual`（手填）/ `mock`（最近模考打卡）/ `none`
+    pub score_source: String,
+    pub score_date: Option<String>,
+    pub sample_size: i64,
+}
+
+#[derive(Deserialize)]
+pub struct BaselineUpdateRequest {
+    #[serde(default)]
+    pub score: Option<i32>,
+    #[serde(default)]
+    pub rank: Option<i32>,
 }
 
 #[derive(Deserialize)]
@@ -189,6 +212,7 @@ fn plan_dto(p: crate::domain::plan::StudyPlan) -> PlanDto {
     PlanDto {
         id: p.id,
         version: p.version,
+        target_id: p.target_id,
         title: p.title,
         phases,
         advice,
@@ -206,6 +230,52 @@ fn checkin_dto(c: crate::domain::plan::PlanCheckin) -> PlanCheckinDto {
         mock_score: c.mock_score,
         note: c.note,
     }
+}
+
+fn baseline_dto(b: crate::domain::plan::PlanBaseline) -> BaselineDto {
+    BaselineDto {
+        rank: b.rank,
+        rank_source: b.rank_source,
+        score: b.score,
+        score_source: b.score_source,
+        score_date: b.score_date.map(|d| d.to_string()),
+        sample_size: b.sample_size,
+    }
+}
+
+pub async fn get_baseline(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    context: AuthContext,
+) -> Result<Json<ApiResponse<BaselineDto>>, ApiError> {
+    let baseline = state
+        .plan
+        .baseline(context.user.user_id)
+        .await
+        .map_err(|err| err.into_api(request_id.clone()))?;
+    Ok(Json(ApiResponse::ok(
+        baseline_dto(baseline),
+        &request_id,
+        "请求成功",
+    )))
+}
+
+pub async fn update_baseline(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    context: AuthContext,
+    Json(payload): Json<BaselineUpdateRequest>,
+) -> Result<Json<ApiResponse<BaselineDto>>, ApiError> {
+    let baseline = state
+        .plan
+        .update_baseline(context.user.user_id, payload.score, payload.rank)
+        .await
+        .map_err(|err| err.into_api(request_id.clone()))?;
+    Ok(Json(ApiResponse::ok(
+        baseline_dto(baseline),
+        &request_id,
+        "基准已更新",
+    )))
 }
 
 pub async fn list_targets(

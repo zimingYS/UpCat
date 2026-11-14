@@ -94,7 +94,7 @@ impl ResumeService {
         self.repo
             .review(id, actor.user_id, verdict, comment)
             .await
-            .map_err(map_repo_error)
+            .map_err(map_review_error)
     }
 
     pub async fn stats(&self, actor: &CurrentUser) -> Result<ResumeStats, AppError> {
@@ -249,6 +249,9 @@ impl ResumeService {
         content["ai"] = serde_json::json!({
             "score": advice.get("score"),
             "summary": advice.get("summary"),
+            "dimensions": advice.get("dimensions").cloned().unwrap_or(Value::Null),
+            "highlights": advice.get("highlights").cloned().unwrap_or(Value::Array(vec![])),
+            "missing_keywords": advice.get("missing_keywords").cloned().unwrap_or(Value::Array(vec![])),
             "suggestions": advice.get("suggestions").cloned().unwrap_or(Value::Array(vec![])),
             "optimized_sections": advice.get("optimized_sections").cloned().unwrap_or(Value::Null),
             "advised_at": chrono::Utc::now().to_rfc3339(),
@@ -353,14 +356,24 @@ fn require_student(actor: &CurrentUser) -> Result<(), AppError> {
 fn map_repo_error(err: RepoError) -> AppError {
     match err {
         RepoError::Unavailable => AppError::service_unavailable("数据库不可用"),
-        // 仓储用 Conflict 表达「状态不是 pending」，这里给出可读提示。
+        // 通用冲突：不能再套用「审核状态」文案，否则会把设默认等操作误导成审核失败。
         RepoError::Conflict => {
-            AppError::business_rule_violation("该简历当前状态不可审核，请刷新列表")
+            AppError::business_rule_violation("操作冲突，请刷新后重试")
         }
         RepoError::NotFound => AppError::not_found("简历不存在"),
         RepoError::Database(detail) => {
             tracing::error!(error = %detail, "resume database query failed");
             AppError::internal("服务内部错误")
         }
+    }
+}
+
+/// 审核专用：仓储用 `Conflict` 表达「状态已不是 pending」。
+fn map_review_error(err: RepoError) -> AppError {
+    match err {
+        RepoError::Conflict => {
+            AppError::business_rule_violation("该简历当前状态不可审核，请刷新列表")
+        }
+        other => map_repo_error(other),
     }
 }

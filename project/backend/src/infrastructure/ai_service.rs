@@ -197,6 +197,19 @@ impl AiServiceClient {
             .map_err(|err| err.message)
     }
 
+    /// 霍兰德测评的 AI 深度解读（非流式）：ai-service `/internal/assessment/report`。
+    ///
+    /// 入参 `{scores, code, major, grade, goal}`，返回画像 / 优势 / 匹配岗位与匹配度等。
+    /// 模型耗时明显长于普通问答，超时给到 120s。
+    pub async fn assessment_report(&self, payload: &Value) -> Result<Value, String> {
+        if !self.configured() {
+            return Err("未配置 AI_SERVICE_URL".to_string());
+        }
+        self.post_internal("/internal/assessment/report", payload, 120)
+            .await
+            .map_err(|err| err.message)
+    }
+
     /// 首页候选问题推荐（非流式）：ai-service `/internal/suggestions`。
     ///
     /// LLM 生成个性化问题；失败（未配置 / 模型故障）返回 `Err`，

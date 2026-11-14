@@ -1,12 +1,12 @@
 <template>
   <div class="admin-shell is-flow" v-loading="loading">
     <AdminHero
-      title="平台大盘"
-      subtitle="账号 / 职位 / 知识库 / 投递的实时聚合（热点缓存 60 秒，写操作即时失效）"
+      title="平台总览"
+      subtitle="账号、职位、投递、知识库与 AI 调用的实时数据，每分钟自动刷新"
     >
       <template #actions>
         <span class="update-time">{{ updatedAt ? `更新于 ${updatedAt}` : "尚未加载" }}</span>
-        <el-button :icon="Refresh" :loading="loading" @click="fetchOverview">刷新</el-button>
+        <el-button :icon="Refresh" :loading="loading" @click="fetchOverview()">刷新</el-button>
       </template>
     </AdminHero>
 
@@ -84,46 +84,44 @@
             <span class="stat-num">{{ data.applications.interview }}</span><span class="stat-label">面试中</span>
           </div>
           <div class="stat-row">
-            <span class="stat-num">{{ data.applications.offer }}</span><span class="stat-label">已发 Offer</span>
+            <span class="stat-num">{{ data.applications.offer }}</span><span class="stat-label">Offer 待答复</span>
           </div>
         </div>
         <p class="stat-foot">
-          {{ data.applications.total === 0 ? "投递功能尚未开放，暂无数据" : `初筛中 ${data.applications.screening}` }}
+          <template v-if="data.applications.total === 0">投递功能尚未开放，暂无数据</template>
+          <template v-else>
+            初筛 {{ data.applications.screening }} · 已接受 {{ data.applications.accepted }} · 已结束
+            {{ data.applications.rejected }}｜各项合计等于总投递
+          </template>
         </p>
       </article>
     </div>
 
-    <!-- 图表区：趋势 + 职位状态 -->
+    <!-- 去向构成 + 类目 Top -->
     <div class="chart-row">
       <article class="chart-card-wrap">
         <div class="chart-head">
-          <h2>近 6 个月新增账号与职位</h2>
+          <h2>学生去向构成</h2>
+          <el-tag size="small" effect="light">已填报 {{ data.outcomes.total }} / {{ data.users.students }}</el-tag>
         </div>
-        <p class="chart-tip">按 created_at 的月份归集，当天新增也会落在本月</p>
-        <ChartCard :option="trendOption" height="280px" />
+        <p class="chart-tip">
+          按 career_outcomes 的 kind 归集；未填报 {{ unfilled }} 人{{ data.outcomes.pending_review > 0 ? `，待教师确认 ${data.outcomes.pending_review} 条` : "" }}
+        </p>
+        <ChartCard :option="outcomeOption" height="280px" />
       </article>
-      <article class="chart-card-wrap">
-        <div class="chart-head">
-          <h2>职位状态分布</h2>
-          <el-tag size="small" effect="light">共 {{ data.jobs.total }} 条</el-tag>
-        </div>
-        <p class="chart-tip">草稿与已下架不会出现在学生端职位广场</p>
-        <ChartCard :option="jobStatusOption" height="280px" />
-      </article>
-    </div>
-
-    <!-- 类目 Top + 最近文档 -->
-    <div class="chart-row">
       <article class="chart-card-wrap">
         <div class="chart-head">
           <h2>职位类目分布 Top 10</h2>
           <el-tag size="small" effect="light">按职位数</el-tag>
         </div>
         <p class="chart-tip">来自 tags(kind=job_category) 与 job_tags 的实时关联</p>
-        <ChartCard v-if="data.job_categories.length" :option="categoryOption" height="300px" />
+        <ChartCard v-if="data.job_categories.length" :option="categoryOption" height="280px" />
         <el-empty v-else description="暂无职位分类数据" :image-size="72" />
       </article>
+    </div>
 
+    <!-- 最近入库文档（整行，两列排布） -->
+    <div class="chart-row is-docs">
       <article class="chart-card-wrap">
         <div class="chart-head">
           <h2>最近入库文档</h2>
@@ -148,7 +146,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from "vue";
+import { computed, onMounted, onUnmounted, reactive, ref } from "vue";
 import { useRouter } from "vue-router";
 import * as echarts from "echarts";
 import { Refresh } from "@element-plus/icons-vue";
@@ -165,8 +163,8 @@ const data = reactive<AdminOverview>({
   users: { total: 0, students: 0, teachers: 0, admins: 0, active: 0 },
   jobs: { total: 0, published: 0, draft: 0, closed: 0 },
   knowledge: { documents: 0, chunks: 0, pending_review: 0, embedded_chunks: 0 },
-  applications: { total: 0, submitted: 0, screening: 0, interview: 0, offer: 0 },
-  trend: [],
+  applications: { total: 0, submitted: 0, screening: 0, interview: 0, offer: 0, accepted: 0, rejected: 0 },
+  outcomes: { total: 0, employment: 0, further_study: 0, job_hunting: 0, pending_review: 0 },
   job_categories: [],
   recent_documents: []
 });
@@ -178,8 +176,9 @@ const formatTime = (iso: string) => {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 };
 
-const fetchOverview = async () => {
-  loading.value = true;
+/** silent=true 时用于 60s 轮询：不打断阅读（不显示全屏 loading 遮罩） */
+const fetchOverview = async (silent = false) => {
+  if (!silent) loading.value = true;
   try {
     const res = await adminOverviewApi.get();
     Object.assign(data, res);
@@ -188,7 +187,7 @@ const fetchOverview = async () => {
   } catch (e) {
     console.error("大盘数据加载失败", e);
   } finally {
-    loading.value = false;
+    if (!silent) loading.value = false;
   }
 };
 
@@ -207,50 +206,25 @@ const statusTagType = (status: string) => {
   return "info" as const;
 };
 
-/** 近 6 个月新增趋势 · 双折线 */
-const trendOption = computed<echarts.EChartsOption>(() => ({
-  tooltip: { trigger: "axis" },
-  legend: { top: 0, right: 0, data: ["新增账号", "新增职位"] },
-  grid: { left: 40, right: 16, top: 36, bottom: 28 },
-  xAxis: {
-    type: "category",
-    boundaryGap: false,
-    data: data.trend.map((p) => p.month)
-  },
-  yAxis: { type: "value", minInterval: 1 },
-  series: [
-    {
-      name: "新增账号",
-      type: "line",
-      smooth: true,
-      symbolSize: 6,
-      data: data.trend.map((p) => p.users)
-    },
-    {
-      name: "新增职位",
-      type: "line",
-      smooth: true,
-      symbolSize: 6,
-      data: data.trend.map((p) => p.jobs)
-    }
-  ]
-}));
+/** 未填报去向的学生数（students - 已填报，兜底不为负） */
+const unfilled = computed(() => Math.max(data.users.students - data.outcomes.total, 0));
 
-/** 职位状态分布 · 环形图 */
-const jobStatusOption = computed<echarts.EChartsOption>(() => ({
-  tooltip: { trigger: "item", formatter: "{b}: {c} 条 ({d}%)" },
-  legend: { bottom: 0, data: ["在招", "草稿", "已下架"] },
+/** 学生去向构成 · 环形图 */
+const outcomeOption = computed<echarts.EChartsOption>(() => ({
+  tooltip: { trigger: "item", formatter: "{b}: {c} 人 ({d}%)" },
+  legend: { bottom: 0, data: ["就业", "升学", "求职中", "未填报"] },
   series: [
     {
       type: "pie",
       radius: ["50%", "72%"],
       center: ["50%", "44%"],
       avoidLabelOverlap: false,
-      label: { show: true, formatter: "{b}\n{c} 条" },
+      label: { show: true, formatter: "{b}\n{c} 人" },
       data: [
-        { value: data.jobs.published, name: "在招" },
-        { value: data.jobs.draft, name: "草稿" },
-        { value: data.jobs.closed, name: "已下架" }
+        { value: data.outcomes.employment, name: "就业" },
+        { value: data.outcomes.further_study, name: "升学" },
+        { value: data.outcomes.job_hunting, name: "求职中" },
+        { value: unfilled.value, name: "未填报" }
       ]
     }
   ]
@@ -279,7 +253,15 @@ const categoryOption = computed<echarts.EChartsOption>(() => ({
 
 const goKnowledge = () => router.push("/admin/knowledge");
 
-onMounted(fetchOverview);
+/** 60s 静默轮询，兑现页头「每分钟自动刷新」的承诺 */
+let poller: number | undefined;
+onMounted(() => {
+  void fetchOverview();
+  poller = window.setInterval(() => void fetchOverview(true), 60_000);
+});
+onUnmounted(() => {
+  if (poller) window.clearInterval(poller);
+});
 </script>
 
 <style lang="scss" scoped>
@@ -317,10 +299,10 @@ onMounted(fetchOverview);
 /* 图表行 */
 .chart-row {
   display: grid;
-  grid-template-columns: 3fr 2fr;
+  grid-template-columns: 1fr 1fr;
   gap: 12px;
 }
-.chart-row:last-child { grid-template-columns: 1fr 1fr; }
+.chart-row.is-docs { grid-template-columns: 1fr; }
 .chart-card-wrap {
   padding: 18px 20px;
   background: color-mix(in srgb, var(--el-bg-color) 76%, transparent);
@@ -335,8 +317,8 @@ onMounted(fetchOverview);
 .chart-head h2 { margin: 0; font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
 .chart-tip { margin: 5px 0 12px; font-size: 11.5px; color: var(--el-text-color-secondary); }
 
-/* 最近文档 */
-.doc-list { display: flex; flex-direction: column; }
+/* 最近文档：整行宽度下两列排布 */
+.doc-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 24px; }
 .doc-row {
   display: flex;
   align-items: center;
@@ -345,7 +327,7 @@ onMounted(fetchOverview);
   padding: 10px 2px;
   border-bottom: 1px solid var(--el-border-color-lighter);
 }
-.doc-row:last-child { border-bottom: none; }
+.doc-row:nth-last-child(-n + 2) { border-bottom: none; }
 .doc-main { min-width: 0; }
 .doc-title {
   margin: 0;
@@ -362,5 +344,8 @@ onMounted(fetchOverview);
 @media (max-width: 960px) {
   .stats-grid { grid-template-columns: repeat(2, 1fr); }
   .chart-row { grid-template-columns: 1fr; }
+  .doc-list { grid-template-columns: 1fr; }
+  .doc-row:nth-last-child(-n + 2) { border-bottom: 1px solid var(--el-border-color-lighter); }
+  .doc-row:last-child { border-bottom: none; }
 }
 </style>

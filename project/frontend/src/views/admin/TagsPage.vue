@@ -2,7 +2,7 @@
   <div class="admin-shell">
     <AdminHero
       title="标签管理"
-      subtitle="统一维护院校标签、院校层级、文章分类与职位分类；招聘信息与学生职位广场的筛选栏实时同步。"
+      subtitle="维护院校标签、学籍年级与班级、文章与职位分类，学生端筛选实时同步"
     >
       <template #actions>
         <el-button type="primary" @click="openCreate">

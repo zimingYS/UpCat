@@ -417,7 +417,13 @@ impl KnowledgeService {
             .map_err(map_repo_error)?
             .ok_or_else(|| AppError::not_found("文档不存在"))?;
 
-        self.record_audit(actor, "document.publish", document.id, request_id, None)
+        // 归档后重新上线记独立审计事件，便于区分首次发布与恢复发布。
+        let audit_action = if document.publish_status == PublishStatus::Archived {
+            "document.restore"
+        } else {
+            "document.publish"
+        };
+        self.record_audit(actor, audit_action, document.id, request_id, None)
             .await;
 
         Ok(DocumentStatusView {
@@ -692,6 +698,105 @@ impl KnowledgeService {
         }
 
         // 剩余量：再查一次（上限 1000，超过则只是下界）；用于前端提示"是否还要再点一次"。
+        let remaining = self
+            .documents
+            .list_chunks_missing_embedding(1000)
+            .await
+            .map_err(map_repo_error)?
+            .len() as i64;
+
+        Ok(BackfillOutcome {
+            scanned,
+            embedded,
+            failed,
+            remaining,
+            model,
+            dimensions,
+        })
+    }
+
+    /// 单文档向量回填（「重新向量化」）：只给该文档缺失向量的活跃片段写 embedding，
+    /// 不重切分、不改文档状态，已发布语料也可安全执行。
+    ///
+    /// 与全局回填的差异仅在于片段筛选范围限定在单个文档内；返回结构复用 BackfillOutcome，
+    /// 其中 `remaining` 仍是全库剩余量（供前端提示是否继续）。
+    pub async fn embed_document(
+        &self,
+        document_id: Uuid,
+        actor: &CurrentUser,
+    ) -> Result<BackfillOutcome, AppError> {
+        require_admin(actor)?;
+
+        let document = self.visible_document(document_id, actor).await?;
+        let model = self.embedding.model_id().trim().to_string();
+        if model.is_empty() {
+            return Err(AppError::business_rule_violation(
+                "未配置 Embedding 模型（AI_BASE_URL / AI_API_KEY / AI_EMBEDDING_MODEL），无法向量化",
+            ));
+        }
+        let dimensions = self.embedding.dimensions();
+        if dimensions != PROCESSING_DIMENSIONS {
+            return Err(AppError::business_rule_violation(format!(
+                "Embedding 维度 {dimensions} 与向量列 {PROCESSING_DIMENSIONS} 不一致，请调整 AI_EMBEDDING_DIMENSIONS"
+            )));
+        }
+
+        const ROUND: i64 = 64;
+        const MAX_ROUNDS: usize = 40;
+
+        let mut scanned = 0i64;
+        let mut embedded = 0i64;
+        let mut failed = 0i64;
+
+        for _ in 0..MAX_ROUNDS {
+            let pending = self
+                .documents
+                .list_chunks_missing_embedding_in_document(document.id, ROUND)
+                .await
+                .map_err(map_repo_error)?;
+            if pending.is_empty() {
+                break;
+            }
+            scanned += pending.len() as i64;
+
+            let texts: Vec<String> = pending.iter().map(|item| item.content.clone()).collect();
+            let vectors = match self.embedding.embed(&texts).await {
+                Ok(vectors) if vectors.len() == pending.len() => vectors,
+                Ok(vectors) => {
+                    tracing::warn!(
+                        want = pending.len(),
+                        got = vectors.len(),
+                        "Embedding 返回条数与片段数不一致，终止回填"
+                    );
+                    failed += pending.len() as i64;
+                    break;
+                }
+                Err(err) => {
+                    tracing::warn!(error = ?err, document = %document.id, "Embedding 调用失败，终止回填");
+                    failed += pending.len() as i64;
+                    break;
+                }
+            };
+
+            for (item, vector) in pending.iter().zip(vectors.iter()) {
+                if vector.len() != dimensions {
+                    failed += 1;
+                    continue;
+                }
+                match self
+                    .documents
+                    .set_chunk_embedding(item.chunk_id, vector, &model, dimensions as i32)
+                    .await
+                {
+                    Ok(()) => embedded += 1,
+                    Err(err) => {
+                        tracing::warn!(error = ?err, chunk = %item.chunk_id, "单条向量回填失败");
+                        failed += 1;
+                    }
+                }
+            }
+        }
+
         let remaining = self
             .documents
             .list_chunks_missing_embedding(1000)

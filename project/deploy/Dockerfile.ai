@@ -2,7 +2,9 @@
 #
 # 构建：docker build -f project/deploy/Dockerfile.ai -t campuslife-ai:0.1.0 project/ai-service
 
-FROM python:3.15-slim
+# 依赖里有需要编译的包（zstandard 经 langgraph → langchain 引入）：
+# 固定在 3.11 以命中 manylinux 预编译 wheel，避免 3.15 无 wheel 时构建失败。
+FROM python:3.11-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \

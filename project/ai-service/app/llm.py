@@ -48,6 +48,7 @@ async def stream_chat(
     messages: list[dict[str, str]],
     usage_sink: dict[str, int],
     temperature: float = 0.3,
+    max_tokens: int | None = None,
 ) -> AsyncIterator[str]:
     """流式调用 `/chat/completions`，逐块 yield 文本增量。
 
@@ -55,6 +56,8 @@ async def stream_chat(
     （上游没给 usage 时按字符数估算，并在 `estimated` 标记）。
 
     `temperature` 默认 0.3（事实类任务求稳）；创意生成类（如问题推荐）调高以增加多样性。
+    `max_tokens` 为单次覆盖：结构化 JSON 任务（简历诊断/测评报告）需要更长输出，
+    不能被全局 1024 截断成非法 JSON。
     """
     if not settings.llm_configured:
         raise LlmError("NOT_CONFIGURED", "未配置模型密钥（LLM_API_KEY）")
@@ -68,7 +71,7 @@ async def stream_chat(
         "model": settings.llm_model,
         "messages": messages,
         "stream": True,
-        "max_tokens": settings.llm_max_tokens,
+        "max_tokens": max_tokens or settings.llm_max_tokens,
         "temperature": temperature,
         # DeepSeek 与 OpenAI 均支持：让最后一个 chunk 带上用量
         "stream_options": {"include_usage": True},

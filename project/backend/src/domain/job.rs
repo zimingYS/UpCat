@@ -32,6 +32,8 @@ pub struct JobRecord {
     pub id: Uuid,
     pub title: String,
     pub company: String,
+    /// 公司头像地址（同公司职位共享；None 时前端回退品牌图/首字占位）。
+    pub company_logo: Option<String>,
     pub employment_type: Option<String>,
     pub location: Option<String>,
     pub salary_min: Option<i32>,
@@ -151,6 +153,8 @@ pub fn salary_band_range(band: &str) -> Option<(i32, i32)> {
 pub struct JobInput {
     pub title: String,
     pub company: String,
+    /// 公司头像地址；写入时按公司名同步到同公司的其他职位。
+    pub company_logo: Option<String>,
     pub employment_type: Option<String>,
     pub location: Option<String>,
     pub salary_min: Option<i32>,

@@ -240,6 +240,35 @@ pub async fn backfill_embeddings(
     )))
 }
 
+/// `POST /api/v1/admin/documents/{document_id}/embeddings`
+/// 单文档「重新向量化」：只给该文档缺失向量的片段补 embedding。
+pub async fn embed_document(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    context: AuthContext,
+    Path(document_id): Path<String>,
+) -> Result<Json<ApiResponse<BackfillDto>>, ApiError> {
+    let document_id = parse_document_id(&document_id, &request_id)?;
+    let outcome = state
+        .knowledge
+        .embed_document(document_id, &context.user)
+        .await
+        .map_err(|err| err.into_api(request_id.clone()))?;
+
+    Ok(Json(ApiResponse::ok(
+        BackfillDto {
+            scanned: outcome.scanned,
+            embedded: outcome.embedded,
+            failed: outcome.failed,
+            remaining: outcome.remaining,
+            model: outcome.model,
+            dimensions: outcome.dimensions,
+        },
+        &request_id,
+        "向量化完成",
+    )))
+}
+
 /// `POST /api/v1/admin/documents` 上传（multipart）。
 pub async fn upload_document(
     State(state): State<AppState>,

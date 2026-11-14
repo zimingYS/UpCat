@@ -2,11 +2,14 @@
 //!
 //! 不依赖 Axum 请求对象；失败语义统一，不泄露账号存在性。
 
+pub mod ai_tools;
 pub mod api_key;
+pub mod assessment;
 pub mod article;
 pub mod assistant;
 pub mod auth;
 pub mod consultation;
+pub mod context_token;
 pub mod dashboard;
 pub mod destination;
 pub mod ingestion;

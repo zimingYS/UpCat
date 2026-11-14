@@ -409,7 +409,8 @@ impl KnowledgeRepo for SqlxKnowledgeRepo {
         let updated = sqlx::query(
             "UPDATE documents SET publish_status = 'published', published_by = $2, \
                     published_at = now(), archived_at = NULL, updated_at = now() \
-             WHERE id = $1 AND processing_status = 'succeeded' AND publish_status = 'pending_review'",
+             WHERE id = $1 AND processing_status = 'succeeded' \
+               AND publish_status IN ('pending_review', 'archived')",
         )
         .bind(document_id)
         .bind(actor_id)
@@ -685,6 +686,28 @@ impl KnowledgeRepo for SqlxKnowledgeRepo {
              WHERE superseded_at IS NULL AND embedding IS NULL \
              ORDER BY created_at, chunk_index LIMIT $1",
         )
+        .bind(limit)
+        .fetch_all(pool)
+        .await
+        .map_err(map_db_error)?;
+        Ok(rows
+            .into_iter()
+            .map(|(chunk_id, content)| PendingEmbedding { chunk_id, content })
+            .collect())
+    }
+
+    async fn list_chunks_missing_embedding_in_document(
+        &self,
+        document_id: Uuid,
+        limit: i64,
+    ) -> RepoResult<Vec<PendingEmbedding>> {
+        let pool = pool_or_unavailable(&self.pool)?;
+        let rows = sqlx::query_as::<_, (Uuid, String)>(
+            "SELECT id, content FROM document_chunks \
+             WHERE document_id = $1 AND superseded_at IS NULL AND embedding IS NULL \
+             ORDER BY chunk_index LIMIT $2",
+        )
+        .bind(document_id)
         .bind(limit)
         .fetch_all(pool)
         .await

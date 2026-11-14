@@ -130,13 +130,7 @@
         >
           <el-icon><Coin /></el-icon>
           <b>{{ $t("views.ai.studio.sourcesButton", { n: trace.citations.length }) }}</b>
-          <small>
-            <template v-if="kbCount">{{ kbCount }} KB</template>
-            <template v-if="kbCount && schoolCount"> · </template>
-            <template v-if="schoolCount">{{ schoolCount }} 校</template>
-            <template v-if="(kbCount || schoolCount) && webCount"> · </template>
-            <template v-if="webCount">{{ webCount }} web</template>
-          </small>
+          <small>{{ countParts.join(" · ") }}</small>
           <span class="trigger-hint">{{ $t("views.ai.studio.trace.sourcesHint") }}</span>
           <el-icon class="chevron"><ArrowRight /></el-icon>
         </button>
@@ -181,6 +175,47 @@
               <b>{{ scorePercent(item) }}%</b>
             </span>
           </div>
+          <!-- 岗位匹配命中：匹配分 + 命中/待补技能 -->
+          <div v-else-if="item.category === 'job'" class="citation job">
+            <span class="site-chip job-chip">
+              <el-icon><Briefcase /></el-icon>
+              {{ item.match_score ?? "—" }}%
+            </span>
+            <span class="citation-main">
+              <b class="citation-title">{{ item.title }}</b>
+              <small v-if="item.salary || item.location">
+                <template v-if="item.location">{{ item.location }}</template>
+                <template v-if="item.location && item.salary"> · </template>
+                <template v-if="item.salary">{{ item.salary }}</template>
+              </small>
+              <p>
+                命中：{{ (item.hit_skills ?? []).join("、") || "—" }}
+                <template v-if="(item.missing_skills ?? []).length"> · 待补：{{ (item.missing_skills ?? []).join("、") }}</template>
+              </p>
+            </span>
+            <button type="button" class="citation-go" @click="emit('navigate', '/jobs')">
+              <el-icon><ArrowRight /></el-icon>
+            </button>
+          </div>
+          <!-- 个人档案：画像字段作为一层"属于你的事实" -->
+          <div v-else-if="item.category === 'profile'" class="citation profile">
+            <span class="site-chip profile-chip">
+              <el-icon><User /></el-icon>
+              {{ $t("views.ai.studio.sourcesProfileTag") }}
+            </span>
+            <span class="citation-main">
+              <b class="citation-title">{{ item.title }}</b>
+              <small v-if="item.major || item.grade">
+                <template v-if="item.major">{{ item.major }}</template>
+                <template v-if="item.major && item.grade"> · </template>
+                <template v-if="item.grade">{{ item.grade }} 级</template>
+              </small>
+              <p>{{ item.snippet }}</p>
+              <div v-if="(item.skills ?? []).length" class="skill-chips">
+                <span v-for="skill in item.skills ?? []" :key="skill">{{ skill }}</span>
+              </div>
+            </span>
+          </div>
           <!-- 知识库片段：点击打开溯源抽屉 -->
           <button v-else type="button" class="citation" @click="emit('open', item)">
             <span class="score">
@@ -203,12 +238,12 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
-import { ArrowDown, ArrowRight, Check, Close, Coin, Opportunity, RefreshRight, School, Search, Share, TopRight } from "@element-plus/icons-vue";
-import type { ChatCitation, TraceNode } from "@/api/ai.ts";
+import { ArrowDown, ArrowRight, Briefcase, Check, Close, Coin, Opportunity, RefreshRight, School, Search, Share, TopRight, User } from "@element-plus/icons-vue";
+import type { ChatCitation, ChatTrace, TraceNode } from "@/api/ai.ts";
 import TraceGraph from "./TraceGraph.vue";
 
 const props = defineProps<{
-  trace: { nodes: TraceNode[]; citations: ChatCitation[]; intent?: string };
+  trace: ChatTrace;
   /** 流是否还在跑（真实事件尚未收尾） */
   running: boolean;
   /** 历史消息：节点直接展示终态，不按节拍重播动画 */
@@ -262,10 +297,26 @@ const scorePercent = (item: ChatCitation): number => {
   return Math.max(0, Math.min(100, Math.round(score * 100)));
 };
 
-/** 知识库片段数 / 院校库数 / 联网网页数（触发行上的分类计数） */
-const kbCount = computed(() => props.trace.citations.filter((item) => item.category !== "web" && item.category !== "school").length);
+/** 知识库片段数 / 院校库数 / 岗位命中数 / 档案卡数 / 联网网页数（触发行上的分类计数） */
+const PERSONAL_CATEGORIES = ["profile", "job"];
+const kbCount = computed(
+  () => props.trace.citations.filter((item) => item.category !== "web" && item.category !== "school" && !PERSONAL_CATEGORIES.includes(item.category ?? "")).length
+);
 const schoolCount = computed(() => props.trace.citations.filter((item) => item.category === "school").length);
+const jobCount = computed(() => props.trace.citations.filter((item) => item.category === "job").length);
+const profileCount = computed(() => props.trace.citations.filter((item) => item.category === "profile").length);
 const webCount = computed(() => props.trace.citations.filter((item) => item.category === "web").length);
+
+/** 触发行上的分类计数：只显示真实命中的来源类别 */
+const countParts = computed(() => {
+  const parts: string[] = [];
+  if (kbCount.value) parts.push(`${kbCount.value} KB`);
+  if (schoolCount.value) parts.push(`${schoolCount.value} 校`);
+  if (jobCount.value) parts.push(`${jobCount.value} 岗`);
+  if (profileCount.value) parts.push(`${profileCount.value} 档`);
+  if (webCount.value) parts.push(`${webCount.value} web`);
+  return parts;
+});
 
 /** 院校层次入库枚举 → 展示名（与后端 LEVEL_LABELS 对齐） */
 const LEVEL_LABELS: Record<string, string> = {
@@ -279,7 +330,7 @@ const LEVEL_LABELS: Record<string, string> = {
 const levelLabel = (level?: string): string => (level ? LEVEL_LABELS[level] ?? level : "");
 
 /** 意图 → Agent 显示名：优先 meta 帧的 intent，运行中回退 router 节点 detail.route */
-const AGENT_KEYS = ["study", "school", "career", "general", "chitchat"] as const;
+const AGENT_KEYS = ["study", "school", "career", "general", "chitchat", "job", "profile"] as const;
 const intentOf = computed(() => {
   if (props.trace.intent) return props.trace.intent;
   const route = latestOf("router")?.detail?.route;
@@ -295,7 +346,8 @@ const agentName = computed(() => {
 /** 工具链行只在意图明确时出现（历史消息同样能还原） */
 const agentLabel = computed(() => (intentOf.value ? agentName.value : ""));
 
-/** Agent 入口卡：随意图出现，替代原先挂在回答下方的常驻按钮 */
+/** Agent 入口卡：随意图出现，替代原先挂在回答下方的常驻按钮。
+    优先用后端 meta 帧下发的 actions（注册表驱动），没有时回退本表（历史消息）。 */
 const AGENT_LINKS: Record<string, { path: string; key: string }[]> = {
   study: [
     { path: "/plan", key: "views.ai.studio.actions.plan" },
@@ -309,11 +361,23 @@ const AGENT_LINKS: Record<string, { path: string; key: string }[]> = {
     { path: "/jobs", key: "views.ai.studio.actions.jobs" },
     { path: "/resume", key: "views.ai.studio.actions.resume" },
     { path: "/interview", key: "views.ai.studio.actions.interview" }
+  ],
+  job: [
+    { path: "/jobs", key: "views.ai.studio.actions.jobs" },
+    { path: "/resume", key: "views.ai.studio.actions.resume" }
+  ],
+  profile: [
+    { path: "/profile", key: "views.ai.studio.actions.profile" },
+    { path: "/resume", key: "views.ai.studio.actions.resume" }
   ]
 };
-const agentLinks = computed(() =>
-  (AGENT_LINKS[intentOf.value] ?? []).map((item) => ({ path: item.path, label: t(item.key) }))
-);
+const agentLinks = computed(() => {
+  const fromMeta = props.trace.actions ?? [];
+  if (fromMeta.length) {
+    return fromMeta.map((item) => ({ path: item.path, label: t(item.label_key) }));
+  }
+  return (AGENT_LINKS[intentOf.value] ?? []).map((item) => ({ path: item.path, label: t(item.key) }));
+});
 
 /** 院校库命中：学校节点卡与来源抽屉共用这份数据 */
 const schoolHits = computed(() => props.trace.citations.filter((item) => item.category === "school"));
@@ -352,6 +416,8 @@ const detailText = (node: TraceNode): string => {
   if (detail.mode) parts.push(`${t("views.ai.studio.trace.mode")}=${detail.mode}`);
   if (detail.provider) parts.push(engineText(detail.provider));
   if (detail.hits != null) parts.push(t("views.ai.studio.trace.hits", { n: detail.hits }));
+  // 工具失败但对话继续：标出「降级」，让用户知道这条来源不完整
+  if (detail.degraded) parts.push(t("views.ai.studio.trace.degraded"));
   return parts.join(" · ");
 };
 
@@ -988,6 +1054,57 @@ onBeforeUnmount(() => {
 
   .school-chip { color: var(--el-color-primary); }
   small { color: var(--el-text-color-secondary); font-size: 11.5px; display: block; }
+}
+
+/* 岗位匹配命中卡：匹配分做成徽标，命中/待补技能直接可读 */
+.citation.job {
+  cursor: default;
+  border-color: color-mix(in srgb, #e6a23c 32%, transparent);
+  background: color-mix(in srgb, #e6a23c 6%, transparent);
+
+  .job-chip {
+    color: #c8871f;
+    font-weight: 700;
+  }
+  small { color: var(--el-text-color-secondary); font-size: 11.5px; display: block; }
+  p { color: var(--el-text-color-regular); }
+  .citation-go {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    border: 0;
+    border-radius: 8px;
+    cursor: pointer;
+    color: var(--el-text-color-secondary);
+    background: color-mix(in srgb, #e6a23c 12%, transparent);
+    &:hover { color: #c8871f; }
+  }
+}
+
+/* 个人档案卡：技能做成 chip，一眼看清"AI 依据什么认识我" */
+.citation.profile {
+  cursor: default;
+  border-color: color-mix(in srgb, #30a46c 30%, transparent);
+  background: color-mix(in srgb, #30a46c 5%, transparent);
+
+  .profile-chip { color: #2c8f5a; }
+  small { color: var(--el-text-color-secondary); font-size: 11.5px; display: block; }
+  .skill-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-top: 6px;
+    span {
+      padding: 1px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      color: var(--el-text-color-regular);
+      background: color-mix(in srgb, #30a46c 10%, transparent);
+    }
+  }
 }
 
 .citation {

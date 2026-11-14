@@ -2,7 +2,7 @@
   <div class="admin-shell is-flow">
     <AdminHero
       title="我的简历"
-      subtitle="在线编辑与文件上传双通道，AI 自动解析为结构化简历，投递时一键引用。"
+      subtitle="在线编辑或上传文件创建简历，AI 自动解析为结构化内容，投递时一键引用"
     >
       <template #actions>
         <el-button type="primary" :icon="Plus" @click="handleCreate">新建在线简历</el-button>
@@ -107,8 +107,22 @@
                 <el-icon><Download /></el-icon>{{ pdfExporting ? "生成中…" : "下载 PDF" }}
               </button>
             </template>
-            <button v-if="current.status === 'draft'" type="button" class="tool-btn primary" @click="handleSubmit">
+            <button v-if="mode === 'edit'" type="button" class="tool-btn primary" :disabled="saving" @click="handleSave">
+              <el-icon><Check /></el-icon>{{ saving ? "保存中…" : "保存" }}
+            </button>
+            <button v-if="current.status === 'draft'" type="button" class="tool-btn" @click="handleSubmit">
               <el-icon><Promotion /></el-icon>提交审核
+            </button>
+            <button
+              type="button"
+              class="tool-btn ai-btn"
+              :class="{ 'has-report': typeof aiInfo?.score === 'number' }"
+              :disabled="!canRunAi"
+              :title="aiBtnTitle"
+              @click="openAiReport"
+            >
+              <el-icon><MagicStick /></el-icon>
+              {{ typeof aiInfo?.score === "number" ? `AI 诊断 · ${aiInfo.score} 分` : "AI 建议" }}
             </button>
             <button v-if="!current.isDefault" type="button" class="tool-btn" @click="handleSetPrimary">
               设为默认
@@ -166,14 +180,16 @@
           <p v-if="aiInfo.ocr && !aiInfo.parse_failed" class="ai-note">
             这是扫描件，已用视觉模型识别为文字，建议核对姓名、电话等关键信息。
           </p>
-          <p v-if="!aiInfo.parse_failed && aiInfo.summary" class="ai-summary">{{ aiInfo.summary }}</p>
-          <ul v-if="aiInfo.suggestions?.length" class="ai-suggestions">
-            <li v-for="(s, i) in aiInfo.suggestions" :key="i" class="ai-item" :class="s.severity">
-              <span class="sev-tag">{{ sevLabel(s.severity) }}</span>
-              <span class="sev-title">{{ s.title }}</span>
-              <span class="sev-detail">{{ s.detail }}</span>
-            </li>
-          </ul>
+          <template v-if="!aiInfo.parse_failed && aiInfo.summary">
+            <p class="ai-summary">{{ aiInfo.summary }}</p>
+            <div class="ai-panel-foot">
+              <span v-if="aiInfo.suggestions?.length" class="ai-count">
+                {{ aiInfo.suggestions.length }} 条改进建议
+                <i v-if="highCount">· {{ highCount }} 条优先处理</i>
+              </span>
+              <button type="button" class="inline-link" @click="reportVisible = true">查看完整诊断报告 →</button>
+            </div>
+          </template>
         </div>
 
         <!-- ===== 编辑模式 ===== -->
@@ -221,25 +237,142 @@
             </div>
           </div>
 
-          <!-- 内容顺序 -->
+          <!-- 内容顺序：支持拖拽 + 按钮 -->
           <div class="form-block">
             <div class="block-head-row">
               <label class="form-label">内容顺序</label>
               <button type="button" class="link-btn" @click="resetOrder">恢复默认顺序</button>
             </div>
-            <p class="form-hint">基本信息固定在顶部，其余分区可自由调整；无内容的分区不会显示在预览中。</p>
+            <p class="form-hint">基本信息固定在顶部；拖拽行或用按钮调整顺序，调整后点「保存」生效。</p>
             <div class="order-list">
-              <div v-for="(sec, idx) in sectionOrder" :key="sec" class="order-item">
+              <div
+                v-for="(sec, idx) in sectionOrder"
+                :key="sec"
+                class="order-item"
+                :class="{
+                  fixed: idx === 0,
+                  dragging: dragIdx === idx,
+                  'drag-over': overIdx === idx && dragIdx !== idx
+                }"
+                :draggable="idx > 0"
+                @dragstart="onOrderDragStart(idx, $event)"
+                @dragover.prevent="overIdx = idx"
+                @dragleave="overIdx = -1"
+                @drop.prevent="onOrderDrop(idx)"
+                @dragend="dragIdx = -1; overIdx = -1"
+              >
+                <el-icon class="order-grip"><Rank /></el-icon>
                 <span class="order-idx">{{ idx + 1 }}</span>
                 <span class="order-name">{{ sectionLabel(sec) }}</span>
                 <div class="order-btns">
-                  <button type="button" class="order-btn" :disabled="idx === 0" @click="moveSection(idx, -1)">置顶</button>
-                  <button type="button" class="order-btn" :disabled="idx === 0" @click="moveSection(idx, -1)">上移</button>
+                  <button type="button" class="order-btn" :disabled="idx <= 1" @click="moveTop(idx)">置顶</button>
+                  <button type="button" class="order-btn" :disabled="idx <= 1" @click="moveSection(idx, -1)">上移</button>
                   <button type="button" class="order-btn" :disabled="idx === sectionOrder.length - 1" @click="moveSection(idx, 1)">下移</button>
                 </div>
               </div>
             </div>
           </div>
+
+          <!-- 分区编辑：按「内容顺序」渲染，与预览一致 -->
+          <template v-for="(sec, sIdx) in movableSections" :key="sec">
+            <!-- 教育经历 -->
+            <div v-if="sec === 'edu'" class="form-block">
+              <div class="block-head-row">
+                <label class="form-label">{{ sectionLabel(sec) }}</label>
+                <div class="block-order-btns">
+                  <button type="button" class="order-btn" :disabled="sIdx + 1 <= 1" @click="moveSection(sIdx + 1, -1)">上移</button>
+                  <button type="button" class="order-btn" :disabled="sIdx + 1 >= sectionOrder.length - 1" @click="moveSection(sIdx + 1, 1)">下移</button>
+                  <button type="button" class="link-btn" @click="addEdu">+ 添加</button>
+                </div>
+              </div>
+              <p v-if="!current.education.length" class="form-hint">还没有内容，点右上角「+ 添加」开始填写。</p>
+              <div v-for="(edu, i) in current.education" :key="i" class="entry-editor">
+                <div class="entry-grid">
+                  <div class="basic-field"><span class="basic-label">学校</span><input v-model="edu.school" class="basic-input" placeholder="XX大学" /></div>
+                  <div class="basic-field"><span class="basic-label">专业</span><input v-model="edu.major" class="basic-input" placeholder="软件工程" /></div>
+                  <div class="basic-field"><span class="basic-label">学历</span><input v-model="edu.degree" class="basic-input" placeholder="本科 / 硕士" /></div>
+                  <div class="basic-field"><span class="basic-label">时间段</span><input v-model="edu.range" class="basic-input" placeholder="2023.09 - 2027.06" /></div>
+                  <div class="basic-field"><span class="basic-label">GPA（选填）</span><input v-model="edu.gpa" class="basic-input" placeholder="3.6 / 4.0" /></div>
+                </div>
+                <button type="button" class="entry-del" @click="removeEdu(i)">删除本条</button>
+              </div>
+            </div>
+
+            <!-- 实践与实习经历 -->
+            <div v-else-if="sec === 'practice'" class="form-block">
+              <div class="block-head-row">
+                <label class="form-label">{{ sectionLabel(sec) }}</label>
+                <div class="block-order-btns">
+                  <button type="button" class="order-btn" :disabled="sIdx + 1 <= 1" @click="moveSection(sIdx + 1, -1)">上移</button>
+                  <button type="button" class="order-btn" :disabled="sIdx + 1 >= sectionOrder.length - 1" @click="moveSection(sIdx + 1, 1)">下移</button>
+                  <button type="button" class="link-btn" @click="addPractice">+ 添加</button>
+                </div>
+              </div>
+              <p v-if="!current.practice.length" class="form-hint">还没有内容，点右上角「+ 添加」开始填写。</p>
+              <div v-for="(p, i) in current.practice" :key="i" class="entry-editor">
+                <div class="entry-grid">
+                  <div class="basic-field"><span class="basic-label">单位</span><input v-model="p.org" class="basic-input" placeholder="XX公司 / XX社团" /></div>
+                  <div class="basic-field"><span class="basic-label">角色</span><input v-model="p.role" class="basic-input" placeholder="实习生 / 部长" /></div>
+                  <div class="basic-field"><span class="basic-label">时间段</span><input v-model="p.range" class="basic-input" placeholder="2024.07 - 2024.09" /></div>
+                </div>
+                <textarea v-model="p.desc" class="entry-textarea" rows="3" placeholder="工作内容与成果（支持换行）"></textarea>
+                <button type="button" class="entry-del" @click="removePractice(i)">删除本条</button>
+              </div>
+            </div>
+
+            <!-- 项目经历 -->
+            <div v-else-if="sec === 'project'" class="form-block">
+              <div class="block-head-row">
+                <label class="form-label">{{ sectionLabel(sec) }}</label>
+                <div class="block-order-btns">
+                  <button type="button" class="order-btn" :disabled="sIdx + 1 <= 1" @click="moveSection(sIdx + 1, -1)">上移</button>
+                  <button type="button" class="order-btn" :disabled="sIdx + 1 >= sectionOrder.length - 1" @click="moveSection(sIdx + 1, 1)">下移</button>
+                  <button type="button" class="link-btn" @click="addProject">+ 添加</button>
+                </div>
+              </div>
+              <p v-if="!current.projects.length" class="form-hint">还没有内容，点右上角「+ 添加」开始填写。</p>
+              <div v-for="(proj, i) in current.projects" :key="i" class="entry-editor">
+                <div class="entry-grid">
+                  <div class="basic-field"><span class="basic-label">项目名称</span><input v-model="proj.name" class="basic-input" placeholder="校园二手交易平台" /></div>
+                  <div class="basic-field"><span class="basic-label">担任角色</span><input v-model="proj.role" class="basic-input" placeholder="前端负责人" /></div>
+                  <div class="basic-field"><span class="basic-label">时间段</span><input v-model="proj.range" class="basic-input" placeholder="2024.03 - 2024.06" /></div>
+                  <div class="basic-field"><span class="basic-label">技术栈（用 / 分隔）</span>
+                    <input
+                      class="basic-input"
+                      placeholder="Vue3 / TypeScript / Node"
+                      :value="proj.stack.join(' / ')"
+                      @input="proj.stack = ($event.target as HTMLInputElement).value.split(/\s*[/，,]\s*/).filter(Boolean)"
+                    />
+                  </div>
+                </div>
+                <textarea v-model="proj.desc" class="entry-textarea" rows="3" placeholder="项目描述与你的贡献、成果（支持换行）"></textarea>
+                <button type="button" class="entry-del" @click="removeProject(i)">删除本条</button>
+              </div>
+            </div>
+
+            <!-- 技能 -->
+            <div v-else-if="sec === 'skills'" class="form-block">
+              <div class="block-head-row">
+                <label class="form-label">{{ sectionLabel(sec) }}</label>
+                <div class="block-order-btns">
+                  <button type="button" class="order-btn" :disabled="sIdx + 1 <= 1" @click="moveSection(sIdx + 1, -1)">上移</button>
+                  <button type="button" class="order-btn" :disabled="sIdx + 1 >= sectionOrder.length - 1" @click="moveSection(sIdx + 1, 1)">下移</button>
+                </div>
+              </div>
+              <div class="skill-editor">
+                <span v-for="(s, i) in current.skills" :key="s" class="skill-chip">
+                  {{ s }}
+                  <button type="button" class="skill-x" @click="removeSkill(i)">×</button>
+                </span>
+                <input
+                  v-model="skillInput"
+                  class="basic-input skill-input"
+                  placeholder="输入技能后回车添加"
+                  @keydown.enter.prevent="addSkill"
+                />
+              </div>
+            </div>
+          </template>
         </template>
 
         <!-- ===== 预览模式（PDF 风格文档） ===== -->
@@ -255,61 +388,133 @@
               </div>
             </div>
 
-            <section v-if="current.education.length" class="paper-section">
-              <h2 class="paper-section-title">教育经历</h2>
-              <div v-for="edu in current.education" :key="edu.school" class="paper-entry">
-                <div class="paper-entry-head">
-                  <span class="paper-entry-title">{{ edu.school }} · {{ edu.major }} · {{ edu.degree }}</span>
-                  <span class="paper-entry-time">{{ edu.range }}</span>
+            <template v-for="sec in visibleSections" :key="sec">
+              <section v-if="sec === 'edu'" class="paper-section">
+                <h2 class="paper-section-title">教育经历</h2>
+                <div v-for="edu in current.education" :key="edu.school" class="paper-entry">
+                  <div class="paper-entry-head">
+                    <span class="paper-entry-title">{{ edu.school }} · {{ edu.major }} · {{ edu.degree }}</span>
+                    <span class="paper-entry-time">{{ edu.range }}</span>
+                  </div>
+                  <p v-if="edu.gpa" class="paper-entry-detail">GPA {{ edu.gpa }}</p>
                 </div>
-                <p v-if="edu.gpa" class="paper-entry-detail">GPA {{ edu.gpa }}</p>
-              </div>
-            </section>
+              </section>
 
-            <section v-if="current.practice.length" class="paper-section">
-              <h2 class="paper-section-title">实践与实习经历</h2>
-              <div v-for="p in current.practice" :key="p.org" class="paper-entry">
-                <div class="paper-entry-head">
-                  <span class="paper-entry-title">{{ p.org }}</span>
-                  <span class="paper-entry-time">{{ p.range }}</span>
+              <section v-else-if="sec === 'practice'" class="paper-section">
+                <h2 class="paper-section-title">实践与实习经历</h2>
+                <div v-for="p in current.practice" :key="p.org" class="paper-entry">
+                  <div class="paper-entry-head">
+                    <span class="paper-entry-title">{{ p.org }}</span>
+                    <span class="paper-entry-time">{{ p.range }}</span>
+                  </div>
+                  <p v-if="p.role" class="paper-entry-role">{{ p.role }}</p>
+                  <p v-if="p.desc" class="paper-entry-detail">{{ p.desc }}</p>
                 </div>
-                <p v-if="p.role" class="paper-entry-role">{{ p.role }}</p>
-                <p v-if="p.desc" class="paper-entry-detail">{{ p.desc }}</p>
-              </div>
-            </section>
+              </section>
 
-            <section v-if="current.projects.length" class="paper-section">
-              <h2 class="paper-section-title">项目经历</h2>
-              <div v-for="proj in current.projects" :key="proj.name" class="paper-entry">
-                <div class="paper-entry-head">
-                  <span class="paper-entry-title">{{ proj.name }}</span>
-                  <span class="paper-entry-time">{{ proj.range }}</span>
+              <section v-else-if="sec === 'project'" class="paper-section">
+                <h2 class="paper-section-title">项目经历</h2>
+                <div v-for="proj in current.projects" :key="proj.name" class="paper-entry">
+                  <div class="paper-entry-head">
+                    <span class="paper-entry-title">{{ proj.name }}</span>
+                    <span class="paper-entry-time">{{ proj.range }}</span>
+                  </div>
+                  <p v-if="proj.role" class="paper-entry-role">{{ proj.role }}</p>
+                  <p v-if="proj.desc" class="paper-entry-detail">{{ proj.desc }}</p>
+                  <div v-if="proj.stack.length" class="paper-stack">
+                    <span class="paper-stack-label">技术栈：</span>
+                    <span>{{ proj.stack.join(" / ") }}</span>
+                  </div>
                 </div>
-                <p v-if="proj.role" class="paper-entry-role">{{ proj.role }}</p>
-                <p v-if="proj.desc" class="paper-entry-detail">{{ proj.desc }}</p>
-                <div v-if="proj.stack.length" class="paper-stack">
-                  <span class="paper-stack-label">技术栈：</span>
-                  <span>{{ proj.stack.join(" / ") }}</span>
-                </div>
-              </div>
-            </section>
+              </section>
 
-            <section v-if="current.skills.length" class="paper-section">
-              <h2 class="paper-section-title">技能</h2>
-              <div class="paper-skills">
-                <span v-for="s in current.skills" :key="s" class="paper-skill-chip">{{ s }}</span>
-              </div>
-            </section>
+              <section v-else-if="sec === 'skills'" class="paper-section">
+                <h2 class="paper-section-title">技能</h2>
+                <div class="paper-skills">
+                  <span v-for="s in current.skills" :key="s" class="paper-skill-chip">{{ s }}</span>
+                </div>
+              </section>
+            </template>
           </div>
         </template>
       </section>
     </div>
+
+    <!-- AI 诊断报告：评分 / 维度 / 分级建议 / 缺失关键词 -->
+    <el-dialog v-model="reportVisible" width="820px" top="6vh" class="ai-report-dialog">
+      <template #header>
+        <div class="rd-head">
+          <span class="rd-title">AI 简历诊断</span>
+          <span v-if="aiInfo?.advised_at" class="rd-time">生成于 {{ aiInfo.advised_at.slice(0, 10) }}</span>
+        </div>
+      </template>
+
+      <div v-if="aiInfo" class="rd-body">
+        <div class="rd-top">
+          <div class="rd-score" :class="scoreClass">
+            <span class="rd-num">{{ typeof aiInfo.score === "number" ? aiInfo.score : "—" }}</span>
+            <span class="rd-unit">分</span>
+            <span class="rd-label">综合竞争力</span>
+          </div>
+          <div class="rd-summary">
+            <p>{{ aiInfo.summary }}</p>
+            <div v-if="dimensions.length" class="rd-dims">
+              <div v-for="d in dimensions" :key="d.key" class="rd-dim">
+                <span class="rd-dim-name">{{ d.label }}</span>
+                <div class="rd-dim-bar"><i :class="d.tone" :style="{ width: d.value + '%' }"></i></div>
+                <span class="rd-dim-val">{{ d.value }}</span>
+              </div>
+            </div>
+            <p v-else class="rd-dim-empty">本次诊断未返回分项评分，重新生成可获取更细的四维分析。</p>
+          </div>
+        </div>
+
+        <div v-if="aiInfo.highlights?.length" class="rd-block">
+          <h4>做得好的地方</h4>
+          <ul class="rd-highlights">
+            <li v-for="(item, i) in aiInfo.highlights" :key="i">{{ item }}</li>
+          </ul>
+        </div>
+
+        <div v-if="sortedSuggestions.length" class="rd-block">
+          <h4>改进建议 <span class="rd-sub">按优先级排序，先改「重点」</span></h4>
+          <ol class="rd-suggests">
+            <li v-for="(sg, i) in sortedSuggestions" :key="i" :class="sg.severity">
+              <span class="rd-sev">{{ sevLabel(sg.severity) }}</span>
+              <div class="rd-sg-body">
+                <strong>{{ sg.title }}</strong>
+                <p>{{ sg.detail }}</p>
+              </div>
+            </li>
+          </ol>
+        </div>
+
+        <div v-if="aiInfo.missing_keywords?.length" class="rd-block">
+          <h4>可能缺失的关键词 <span class="rd-sub">对照目标岗位自查，真实具备再写</span></h4>
+          <div class="rd-keywords">
+            <span v-for="k in aiInfo.missing_keywords" :key="k">{{ k }}</span>
+          </div>
+        </div>
+      </div>
+
+      <template #footer>
+        <div class="rd-foot">
+          <span class="rd-foot-tip">诊断基于当前正文；改完内容可重新生成。</span>
+          <div class="rd-foot-btns">
+            <el-button size="small" :loading="aiLoading" @click="refreshAi">重新诊断</el-button>
+            <el-button v-if="canApplyOptimize" size="small" type="primary" :loading="aiApplying" @click="applyOptimize">
+              应用 AI 优化稿
+            </el-button>
+          </div>
+        </div>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from "vue";
-import { Plus, Delete, CircleCheckFilled, WarningFilled, Clock, UploadFilled, Loading, Printer, Promotion, Download, MagicStick } from "@element-plus/icons-vue";
+import { ref, computed, onMounted, watch } from "vue";
+import { Plus, Delete, CircleCheckFilled, WarningFilled, Clock, UploadFilled, Loading, Printer, Promotion, Download, MagicStick, Check, Rank } from "@element-plus/icons-vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import AdminHero from "@/components/admin/AdminHero.vue";
 import AdminStat from "@/components/admin/AdminStat.vue";
@@ -331,6 +536,10 @@ interface AiSuggestion {
 interface AiInfo {
   score?: number | null;
   summary?: string;
+  /** 四维评分（0~100）：完整度 / 成果量化 / 岗位匹配 / 表达规范 */
+  dimensions?: Partial<Record<"complete" | "impact" | "match" | "clarity", number>> | null;
+  highlights?: string[];
+  missing_keywords?: string[];
   suggestions?: AiSuggestion[];
   optimized_sections?: Array<{ title: string; items: unknown[] }> | null;
   parsed_at?: string;
@@ -391,7 +600,7 @@ const mapResume = (r: MyResume): Resume => {
     name: r.student_name,
     phone: basicItems[1] ?? "",
     email: basicItems[2] ?? "",
-    intent: [basicItems[3] ?? ""].filter(Boolean),
+    intent: [basicItems[3] ?? ""].filter(Boolean).map(x => x.replace(/^求职意向[:：]\s*/, "")),
     education: (edu?.items as Array<{ school?: string; major?: string; degree?: string; range?: string; gpa?: string }> | undefined ?? []).map(e => ({
       school: e.school ?? "", major: e.major ?? "", degree: e.degree ?? "",
       range: e.range ?? "", gpa: e.gpa ?? "",
@@ -462,16 +671,94 @@ const sectionLabel = (sec: string) => {
   return map[sec] ?? sec;
 };
 
+/** 基本信息固定在首位，其余分区从索引 1 起排序 */
+const FIRST_MOVABLE = 1;
 const moveSection = (idx: number, dir: number) => {
   const target = idx + dir;
-  if (target < 0 || target >= sectionOrder.value.length) return;
+  if (target < FIRST_MOVABLE || target >= sectionOrder.value.length) return;
   const arr = sectionOrder.value;
   const tmp = arr[idx]!;
   arr[idx] = arr[target]!;
   arr[target] = tmp;
 };
 
+/** 置顶：移到「基本信息」之后，而不是排到它前面 */
+const moveTop = (idx: number) => {
+  if (idx <= FIRST_MOVABLE) return;
+  const arr = sectionOrder.value;
+  const [item] = arr.splice(idx, 1);
+  if (item) arr.splice(FIRST_MOVABLE, 0, item);
+};
+
 const resetOrder = () => { sectionOrder.value = [...defaultOrder]; };
+
+/** 除基本信息外的分区（编辑区按此顺序渲染，与预览一致） */
+const movableSections = computed(() => sectionOrder.value.filter(k => k !== "basic"));
+
+/* ---------- 内容顺序：拖拽排序 ---------- */
+const dragIdx = ref(-1);
+const overIdx = ref(-1);
+
+const onOrderDragStart = (idx: number, e: DragEvent) => {
+  dragIdx.value = idx;
+  e.dataTransfer?.setData("text/plain", String(idx));
+  if (e.dataTransfer) e.dataTransfer.effectAllowed = "move";
+};
+
+const onOrderDrop = (idx: number) => {
+  const from = dragIdx.value;
+  if (from >= FIRST_MOVABLE && idx >= FIRST_MOVABLE && from !== idx) {
+    const arr = sectionOrder.value;
+    const [item] = arr.splice(from, 1);
+    if (item) arr.splice(idx, 0, item);
+  }
+  dragIdx.value = -1;
+  overIdx.value = -1;
+};
+
+/* ---------- 分区编辑：条目增删 ---------- */
+const addEdu = () => current.value?.education.push({ school: "", major: "", degree: "", range: "", gpa: "" });
+const removeEdu = (i: number) => current.value?.education.splice(i, 1);
+const addPractice = () => current.value?.practice.push({ org: "", role: "", range: "", desc: "" });
+const removePractice = (i: number) => current.value?.practice.splice(i, 1);
+const addProject = () => current.value?.projects.push({ name: "", role: "", range: "", desc: "", stack: [] });
+const removeProject = (i: number) => current.value?.projects.splice(i, 1);
+
+const skillInput = ref("");
+const addSkill = () => {
+  const v = skillInput.value.trim();
+  if (v && current.value && !current.value.skills.includes(v)) current.value.skills.push(v);
+  skillInput.value = "";
+};
+const removeSkill = (i: number) => current.value?.skills.splice(i, 1);
+
+/** 各分区是否有内容（用于预览只渲染有内容的分区） */
+const sectionHasContent = (key: string) => {
+  const cur = current.value;
+  if (!cur) return false;
+  if (key === "edu") return cur.education.length > 0;
+  if (key === "practice") return cur.practice.length > 0;
+  if (key === "project") return cur.projects.length > 0;
+  if (key === "skills") return cur.skills.length > 0;
+  return false;
+};
+const visibleSections = computed(() =>
+  sectionOrder.value.filter(key => key !== "basic" && sectionHasContent(key))
+);
+
+/** 读回简历里保存的顺序；缺失的部分按默认顺序补齐 */
+const syncOrder = () => {
+  const id = current.value?.id;
+  const raw = id ? rawContentById.value[id] ?? {} : {};
+  const saved = Array.isArray(raw.section_order)
+    ? raw.section_order.filter((x): x is string => typeof x === "string" && defaultOrder.includes(x))
+    : [];
+  sectionOrder.value = saved.length
+    ? [...saved, ...defaultOrder.filter(k => !saved.includes(k))]
+    : [...defaultOrder];
+};
+
+watch(() => current.value?.id, syncOrder, { immediate: true });
 
 const handleCreate = async () => {
   try {
@@ -509,6 +796,52 @@ const handleSetPrimary = async () => {
   } catch { /* 拦截器已提示 */ }
 };
 
+/** 编辑区 → 结构化 sections（按「内容顺序」排序；标题与后端归一化的五个分区一致） */
+const buildSections = () => {
+  const cur = current.value;
+  if (!cur) return [];
+  const basic = [
+    cur.name ? `姓名：${cur.name}` : "",
+    cur.phone,
+    cur.email,
+    cur.intent[0] ? `求职意向：${cur.intent[0]}` : ""
+  ].filter((item, i) => (i === 0 ? item !== "" : !!item));
+  const byKey: Record<string, { title: string; items: unknown[] }> = {
+    basic: { title: "基本信息", items: basic },
+    edu: { title: "教育经历", items: cur.education },
+    practice: { title: "实践与实习经历", items: cur.practice },
+    project: { title: "项目经历", items: cur.projects },
+    skills: { title: "技能", items: cur.skills }
+  };
+  return sectionOrder.value
+    .map(key => byKey[key])
+    .filter(Boolean)
+    .filter(s => s!.title === "基本信息" || s!.items.length > 0);
+};
+
+const handleSave = async () => {
+  const cur = current.value;
+  if (!cur || saving.value) return;
+  saving.value = true;
+  try {
+    const raw = rawContentById.value[cur.id] ?? {};
+    const wasReviewed = cur.status === "pending" || cur.status === "approved";
+    const updated = await myResumeApi.update(cur.id, cur.title, {
+      ...raw,
+      sections: buildSections(),
+      section_order: sectionOrder.value
+    });
+    replaceCurrent(updated);
+    ElMessage.success(wasReviewed
+      ? "已保存；正文有改动，简历已回到草稿，需重新提交审核"
+      : "已保存");
+  } catch {
+    /* 拦截器已提示 */
+  } finally {
+    saving.value = false;
+  }
+};
+
 const handleSubmit = async () => {
   if (!current.value) return;
   try {
@@ -525,6 +858,43 @@ const handlePrint = () => window.print();
 const aiInfo = computed<AiInfo | null>(() => current.value?.ai ?? null);
 const aiLoading = ref(false);
 const aiApplying = ref(false);
+const reportVisible = ref(false);
+const saving = ref(false);
+
+/** 是否允许触发/重跑 AI 诊断：后端只接受草稿与需修改状态 */
+const canRunAi = computed(() => {
+  const cur = current.value;
+  if (!cur) return false;
+  if (typeof aiInfo.value?.score === "number") return true;
+  return cur.status === "draft" || cur.status === "needs_revision";
+});
+const aiBtnTitle = computed(() => {
+  if (typeof aiInfo.value?.score === "number") return "查看 AI 简历诊断报告";
+  if (canRunAi.value) return "让 AI 按 HR 视角诊断这份简历";
+  return "已提交审核的简历不能重新诊断：需要修改请等老师退回，或新建一份简历";
+});
+
+/** 四维评分 → 展示项（缺失的维度直接跳过，不显示 0 分） */
+const DIM_META: { key: "complete" | "impact" | "match" | "clarity"; label: string }[] = [
+  { key: "complete", label: "信息完整度" },
+  { key: "impact", label: "成果量化" },
+  { key: "match", label: "岗位匹配" },
+  { key: "clarity", label: "表达规范" }
+];
+const dimensions = computed(() => {
+  const src = aiInfo.value?.dimensions ?? {};
+  return DIM_META.flatMap(({ key, label }) => {
+    const value = src[key];
+    if (typeof value !== "number") return [];
+    return [{ key, label, value: Math.max(0, Math.min(100, Math.round(value))), tone: value >= 80 ? "good" : value >= 60 ? "mid" : "low" }];
+  });
+});
+
+const SEV_WEIGHT: Record<string, number> = { high: 0, medium: 1, low: 2 };
+const sortedSuggestions = computed(() =>
+  [...(aiInfo.value?.suggestions ?? [])].sort((a, b) => (SEV_WEIGHT[a.severity] ?? 1) - (SEV_WEIGHT[b.severity] ?? 1))
+);
+const highCount = computed(() => (aiInfo.value?.suggestions ?? []).filter(x => x.severity === "high").length);
 
 const scoreClass = computed(() => {
   const s = aiInfo.value?.score;
@@ -579,6 +949,21 @@ const refreshAi = async () => {
   } finally {
     aiLoading.value = false;
   }
+};
+
+/** 点「AI 建议」：已有报告直接打开，没有则先诊断再打开 */
+const openAiReport = async () => {
+  if (!current.value) return;
+  if (typeof aiInfo.value?.score === "number") {
+    reportVisible.value = true;
+    return;
+  }
+  if (!canRunAi.value) {
+    ElMessage.warning(aiBtnTitle.value);
+    return;
+  }
+  await refreshAi();
+  if (typeof aiInfo.value?.score === "number") reportVisible.value = true;
 };
 
 const applyOptimize = async () => {
@@ -1027,13 +1412,19 @@ const doUpload = async (file: File) => {
 .order-item {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   padding: 8px 12px;
   border-radius: 8px;
   background: var(--el-fill-color-light);
+  border: 1px dashed transparent;
   .order-idx { width: 22px; height: 22px; display: flex; align-items: center; justify-content: center; border-radius: 50%; background: var(--el-color-primary); color: #fff; font-size: 12px; flex-shrink: 0; }
   .order-name { flex: 1; font-size: 13px; color: var(--el-text-color-primary); }
   .order-btns { display: flex; gap: 4px; }
+  .order-grip { color: var(--el-text-color-placeholder); cursor: grab; flex-shrink: 0; }
+  &:not(.fixed) { cursor: grab; }
+  &.fixed .order-grip { visibility: hidden; }
+  &.dragging { opacity: 0.45; }
+  &.drag-over { border-color: var(--el-color-primary); background: color-mix(in srgb, var(--el-color-primary) 8%, var(--el-fill-color-light)); }
 }
 .order-btn {
   padding: 3px 10px;
@@ -1048,6 +1439,75 @@ const doUpload = async (file: File) => {
   &:hover:not(:disabled) { color: var(--el-color-primary); border-color: var(--el-color-primary); }
   &:disabled { opacity: 0.4; cursor: default; }
 }
+
+/* 分区编辑器：条目网格 + 删除按钮 */
+.block-order-btns { display: flex; align-items: center; gap: 6px; }
+.entry-editor {
+  position: relative;
+  padding: 12px;
+  margin-bottom: 10px;
+  border: 1px solid var(--el-border-color-light);
+  border-radius: 10px;
+  background: var(--el-fill-color-extra-light);
+}
+.entry-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px 16px; }
+.entry-textarea {
+  width: 100%;
+  margin-top: 10px;
+  padding: 8px 12px;
+  border: 1px solid var(--el-border-color);
+  border-radius: 8px;
+  background: var(--el-bg-color);
+  color: var(--el-text-color-primary);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.6;
+  resize: vertical;
+  outline: none;
+  transition: border-color 0.15s;
+  &:focus { border-color: var(--el-color-primary); }
+}
+.entry-del {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  padding: 2px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--el-text-color-placeholder);
+  font-size: 12px;
+  cursor: pointer;
+  transition: all 0.15s;
+  &:hover { color: var(--el-color-danger); background: color-mix(in srgb, var(--el-color-danger) 10%, transparent); }
+}
+.skill-editor {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.skill-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--el-color-primary) 10%, transparent);
+  color: var(--el-color-primary);
+  font-size: 12.5px;
+  .skill-x {
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font-size: 13px;
+    line-height: 1;
+    cursor: pointer;
+    opacity: 0.6;
+    &:hover { opacity: 1; }
+  }
+}
+.skill-input { width: 180px; }
 
 /* ---------- 预览模式：PDF 纸张文档 ---------- */
 .paper-sheet {
@@ -1114,5 +1574,226 @@ const doUpload = async (file: File) => {
 @media (max-width: 900px) {
   .resume-layout { grid-template-columns: 1fr; }
   .basic-grid { grid-template-columns: 1fr; }
+}
+
+/* AI 建议按钮：有报告时以主题色强调 */
+.tool-btn.ai-btn {
+  color: var(--el-color-primary);
+  border-color: color-mix(in srgb, var(--el-color-primary) 32%, transparent);
+  background: color-mix(in srgb, var(--el-color-primary) 6%, transparent);
+  &.has-report { font-weight: 600; }
+  &:disabled { color: var(--el-text-color-placeholder); border-color: var(--el-border-color); background: transparent; }
+}
+.ai-panel-foot {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  margin-top: 10px; font-size: 12px; color: var(--el-text-color-secondary);
+  .ai-count i { font-style: normal; color: var(--el-color-warning); }
+}
+
+/* AI 建议按钮：有报告时以主题色强调 */
+.tool-btn.ai-btn {
+  color: var(--el-color-primary);
+  border-color: color-mix(in srgb, var(--el-color-primary) 32%, transparent);
+  background: color-mix(in srgb, var(--el-color-primary) 6%, transparent);
+  &.has-report { font-weight: 600; }
+  &:disabled { color: var(--el-text-color-placeholder); border-color: var(--el-border-color); background: transparent; }
+}
+.ai-panel-foot {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  margin-top: 10px; font-size: 12px; color: var(--el-text-color-secondary);
+  .ai-count i { font-style: normal; color: var(--el-color-warning); }
+}
+</style>
+<style lang="scss">
+/* AI 诊断报告弹窗（dialog 挂到 body，故用全局样式并以类名限定） */
+.ai-report-dialog {
+  border-radius: 20px;
+  max-width: 92vw;
+
+  .rd-head { display: flex; align-items: baseline; gap: 10px; }
+  .rd-title { font-size: 16px; font-weight: 700; color: var(--el-text-color-primary); letter-spacing: -0.01em; }
+  .rd-time { font-size: 11.5px; color: var(--el-text-color-placeholder); }
+
+  .rd-body {
+    max-height: 68vh; overflow-y: auto; padding-right: 6px;
+    &::-webkit-scrollbar { width: 6px; }
+    &::-webkit-scrollbar-thumb { background: var(--el-border-color); border-radius: 999px; }
+  }
+
+  .rd-top { display: grid; grid-template-columns: 128px minmax(0, 1fr); gap: 20px; align-items: center; }
+
+  .rd-score {
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    padding: 16px 8px; border-radius: 18px;
+    background: color-mix(in srgb, var(--el-fill-color-light) 70%, transparent);
+    border: 1px solid var(--el-border-color-lighter);
+    .rd-num { font-size: 40px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+    .rd-unit { margin-top: 2px; font-size: 12px; color: var(--el-text-color-secondary); }
+    .rd-label { margin-top: 6px; font-size: 11.5px; color: var(--el-text-color-secondary); }
+    &.good .rd-num { color: var(--el-color-success); }
+    &.mid .rd-num { color: var(--el-color-warning); }
+    &.low .rd-num { color: var(--el-color-danger); }
+  }
+
+  .rd-summary p { margin: 0 0 12px; font-size: 13.5px; line-height: 1.75; color: var(--el-text-color-primary); }
+  .rd-dims { display: flex; flex-direction: column; gap: 8px; }
+  .rd-dim { display: grid; grid-template-columns: 78px minmax(0, 1fr) 30px; align-items: center; gap: 10px; }
+  .rd-dim-name { font-size: 12px; color: var(--el-text-color-secondary); }
+  .rd-dim-bar {
+    height: 7px; border-radius: 999px; background: var(--el-fill-color); overflow: hidden;
+    i { display: block; height: 100%; border-radius: 999px; }
+    i.good { background: var(--el-color-success); }
+    i.mid { background: var(--el-color-warning); }
+    i.low { background: var(--el-color-danger); }
+  }
+  .rd-dim-val { font-size: 12px; font-weight: 600; text-align: right; color: var(--el-text-color-primary); font-variant-numeric: tabular-nums; }
+  .rd-dim-empty { margin: 0; font-size: 12px; color: var(--el-text-color-placeholder); }
+
+  .rd-block { margin-top: 20px; }
+  .rd-block h4 {
+    margin: 0 0 10px; font-size: 13px; font-weight: 600; color: var(--el-text-color-primary);
+    .rd-sub { margin-left: 8px; font-size: 11.5px; font-weight: 400; color: var(--el-text-color-placeholder); }
+  }
+
+  .rd-highlights {
+    margin: 0; padding: 12px 14px 12px 30px; border-radius: 12px;
+    background: color-mix(in srgb, var(--el-color-success) 7%, transparent);
+    li { font-size: 12.5px; line-height: 1.75; color: var(--el-text-color-regular); }
+  }
+
+  .rd-suggests { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 10px; }
+  .rd-suggests li {
+    display: flex; gap: 10px; padding: 12px 14px; border-radius: 12px;
+    background: var(--el-fill-color-light);
+    border-left: 3px solid var(--el-border-color);
+    &.high { border-left-color: var(--el-color-danger); }
+    &.medium { border-left-color: var(--el-color-warning); }
+    &.low { border-left-color: var(--el-color-success); }
+  }
+  .rd-sev {
+    flex-shrink: 0; height: 20px; padding: 0 8px; border-radius: 6px;
+    display: inline-flex; align-items: center;
+    font-size: 11px; font-weight: 600;
+    background: var(--el-bg-color); color: var(--el-text-color-secondary);
+    .rd-suggests li.high & { color: var(--el-color-danger); }
+    .rd-suggests li.medium & { color: var(--el-color-warning); }
+    .rd-suggests li.low & { color: var(--el-color-success); }
+  }
+  .rd-sg-body {
+    min-width: 0;
+    strong { display: block; font-size: 13px; color: var(--el-text-color-primary); }
+    p { margin: 4px 0 0; font-size: 12px; line-height: 1.75; color: var(--el-text-color-secondary); }
+  }
+
+  .rd-keywords { display: flex; flex-wrap: wrap; gap: 8px; span {
+    padding: 4px 10px; border-radius: 999px; font-size: 11.5px;
+    color: var(--el-color-primary);
+    background: color-mix(in srgb, var(--el-color-primary) 9%, transparent);
+  } }
+
+  .rd-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .rd-foot-tip { font-size: 11.5px; color: var(--el-text-color-placeholder); }
+
+  @media (max-width: 720px) {
+    .rd-top { grid-template-columns: 1fr; }
+    .rd-score { flex-direction: row; gap: 8px; padding: 10px; }
+  }
+}
+</style>
+
+<style lang="scss">
+/* AI 诊断报告弹窗（dialog 挂到 body，故用全局样式并以类名限定） */
+.ai-report-dialog {
+  border-radius: 20px;
+  max-width: 92vw;
+
+  .rd-head { display: flex; align-items: baseline; gap: 10px; }
+  .rd-title { font-size: 16px; font-weight: 700; color: var(--el-text-color-primary); letter-spacing: -0.01em; }
+  .rd-time { font-size: 11.5px; color: var(--el-text-color-placeholder); }
+
+  .rd-body {
+    max-height: 68vh; overflow-y: auto; padding-right: 6px;
+    &::-webkit-scrollbar { width: 6px; }
+    &::-webkit-scrollbar-thumb { background: var(--el-border-color); border-radius: 999px; }
+  }
+
+  .rd-top { display: grid; grid-template-columns: 128px minmax(0, 1fr); gap: 20px; align-items: center; }
+
+  .rd-score {
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    padding: 16px 8px; border-radius: 18px;
+    background: color-mix(in srgb, var(--el-fill-color-light) 70%, transparent);
+    border: 1px solid var(--el-border-color-lighter);
+    .rd-num { font-size: 40px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+    .rd-unit { margin-top: 2px; font-size: 12px; color: var(--el-text-color-secondary); }
+    .rd-label { margin-top: 6px; font-size: 11.5px; color: var(--el-text-color-secondary); }
+    &.good .rd-num { color: var(--el-color-success); }
+    &.mid .rd-num { color: var(--el-color-warning); }
+    &.low .rd-num { color: var(--el-color-danger); }
+  }
+
+  .rd-summary p { margin: 0 0 12px; font-size: 13.5px; line-height: 1.75; color: var(--el-text-color-primary); }
+  .rd-dims { display: flex; flex-direction: column; gap: 8px; }
+  .rd-dim { display: grid; grid-template-columns: 78px minmax(0, 1fr) 30px; align-items: center; gap: 10px; }
+  .rd-dim-name { font-size: 12px; color: var(--el-text-color-secondary); }
+  .rd-dim-bar {
+    height: 7px; border-radius: 999px; background: var(--el-fill-color); overflow: hidden;
+    i { display: block; height: 100%; border-radius: 999px; }
+    i.good { background: var(--el-color-success); }
+    i.mid { background: var(--el-color-warning); }
+    i.low { background: var(--el-color-danger); }
+  }
+  .rd-dim-val { font-size: 12px; font-weight: 600; text-align: right; color: var(--el-text-color-primary); font-variant-numeric: tabular-nums; }
+  .rd-dim-empty { margin: 0; font-size: 12px; color: var(--el-text-color-placeholder); }
+
+  .rd-block { margin-top: 20px; }
+  .rd-block h4 {
+    margin: 0 0 10px; font-size: 13px; font-weight: 600; color: var(--el-text-color-primary);
+    .rd-sub { margin-left: 8px; font-size: 11.5px; font-weight: 400; color: var(--el-text-color-placeholder); }
+  }
+
+  .rd-highlights {
+    margin: 0; padding: 12px 14px 12px 30px; border-radius: 12px;
+    background: color-mix(in srgb, var(--el-color-success) 7%, transparent);
+    li { font-size: 12.5px; line-height: 1.75; color: var(--el-text-color-regular); }
+  }
+
+  .rd-suggests { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 10px; }
+  .rd-suggests li {
+    display: flex; gap: 10px; padding: 12px 14px; border-radius: 12px;
+    background: var(--el-fill-color-light);
+    border-left: 3px solid var(--el-border-color);
+    &.high { border-left-color: var(--el-color-danger); }
+    &.medium { border-left-color: var(--el-color-warning); }
+    &.low { border-left-color: var(--el-color-success); }
+  }
+  .rd-sev {
+    flex-shrink: 0; height: 20px; padding: 0 8px; border-radius: 6px;
+    display: inline-flex; align-items: center;
+    font-size: 11px; font-weight: 600;
+    background: var(--el-bg-color); color: var(--el-text-color-secondary);
+    .rd-suggests li.high & { color: var(--el-color-danger); }
+    .rd-suggests li.medium & { color: var(--el-color-warning); }
+    .rd-suggests li.low & { color: var(--el-color-success); }
+  }
+  .rd-sg-body {
+    min-width: 0;
+    strong { display: block; font-size: 13px; color: var(--el-text-color-primary); }
+    p { margin: 4px 0 0; font-size: 12px; line-height: 1.75; color: var(--el-text-color-secondary); }
+  }
+
+  .rd-keywords { display: flex; flex-wrap: wrap; gap: 8px; span {
+    padding: 4px 10px; border-radius: 999px; font-size: 11.5px;
+    color: var(--el-color-primary);
+    background: color-mix(in srgb, var(--el-color-primary) 9%, transparent);
+  } }
+
+  .rd-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .rd-foot-tip { font-size: 11.5px; color: var(--el-text-color-placeholder); }
+
+  @media (max-width: 720px) {
+    .rd-top { grid-template-columns: 1fr; }
+    .rd-score { flex-direction: row; gap: 8px; padding: 10px; }
+  }
 }
 </style>

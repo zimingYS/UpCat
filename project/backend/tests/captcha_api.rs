@@ -1,7 +1,7 @@
 //! 图形验证码 API HTTP 集成测试。
 //!
 //! - 无库降级用例（`test_state()` 指向本机未监听端口）验证发放形状、验证码缺失 400、
-//!   验证码错误 401（与密码错误同文案）、以及 `code_key` 一次性语义。
+//!   验证码错误 400（独立文案，不再与密码错误混淆）、以及 `code_key` 一次性语义。
 //! - 真实数据库端到端用例以 `#[ignore]` 标注，需 `DATABASE_URL` 指向运行中的 `campuslife-db`：
 //!   `DATABASE_URL=postgres://campuslife:change_me@127.0.0.1:5432/campuslife \
 //!    cargo test --locked --test captcha_api -- --ignored`
@@ -133,7 +133,7 @@ async fn login_without_security_code_returns_400() {
 }
 
 #[tokio::test]
-async fn wrong_security_code_returns_401_with_uniform_message() {
+async fn wrong_security_code_returns_400_with_captcha_message() {
     let base = spawn_server().await;
     let client = reqwest::Client::new();
     let captcha = fetch_code_key(&client, &base).await;
@@ -151,12 +151,12 @@ async fn wrong_security_code_returns_401_with_uniform_message() {
         .await
         .expect("request login");
 
-    assert_eq!(response.status(), 401);
+    assert_eq!(response.status(), 400);
     let body: Value = response.json().await.expect("json body");
-    assert_eq!(body["code"], 401);
-    assert_eq!(body["error_code"], "AUTH_INVALID_CREDENTIALS");
-    // 与"密码错误"完全一致的文案（防枚举）。
-    assert_eq!(body["message"], "用户名或密码错误");
+    assert_eq!(body["code"], 400);
+    assert_eq!(body["error_code"], "VALIDATION_ERROR");
+    // 验证码在账号查询之前校验，可独立提示且不泄露账号是否存在。
+    assert_eq!(body["message"], "验证码错误，请重新输入");
 }
 
 #[tokio::test]
@@ -184,7 +184,7 @@ async fn captcha_is_single_use() {
         .expect("first login");
     assert_eq!(first.status(), 503);
 
-    // 第二次：同一 code_key 已被消费 -> 验证码失败 -> 401（一次性语义）。
+    // 第二次：同一 code_key 已被消费 -> 验证码失败 -> 400（一次性语义）。
     let second = client
         .post(format!("{base}/auth/login"))
         .json(&serde_json::json!({
@@ -196,9 +196,9 @@ async fn captcha_is_single_use() {
         .send()
         .await
         .expect("second login");
-    assert_eq!(second.status(), 401);
+    assert_eq!(second.status(), 400);
     let body: Value = second.json().await.expect("json body");
-    assert_eq!(body["message"], "用户名或密码错误");
+    assert_eq!(body["message"], "验证码错误，请重新输入");
 }
 
 #[tokio::test]
@@ -326,7 +326,7 @@ async fn login_with_real_database_consumes_captcha_once() {
     assert_eq!(ok_body["code"], 200);
     assert!(ok_body["data"]["access_token"].is_string());
 
-    // 同码复用 -> 401（一次性）。
+    // 同码复用 -> 400（一次性）。
     let reuse = client
         .post(format!("{base}/auth/login"))
         .json(&serde_json::json!({
@@ -338,9 +338,9 @@ async fn login_with_real_database_consumes_captcha_once() {
         .send()
         .await
         .expect("reuse login");
-    assert_eq!(reuse.status(), 401);
+    assert_eq!(reuse.status(), 400);
     let reuse_body: Value = reuse.json().await.expect("reuse json");
-    assert_eq!(reuse_body["message"], "用户名或密码错误");
+    assert_eq!(reuse_body["message"], "验证码错误，请重新输入");
 
     purge_fixtures(&pool).await;
 }

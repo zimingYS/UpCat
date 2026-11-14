@@ -1,0 +1,718 @@
+/**
+ * 液态玻璃模式（Liquid Glass）
+ * 由 html.glass-mode 驱动，开关见 components/GlassToggle.vue
+ * 思路：接管 Element Plus 的表面变量让既有卡片自动半透明，
+ * 再对面板级容器叠加 blur / saturate / 高光描边，形成玻璃材质。
+ */
+
+html.glass-mode {
+  /* 表面：卡片、弹窗、抽屉、面板统一变半透明 */
+  --el-bg-color: rgba(255, 255, 255, 0.42);
+  --el-bg-color-overlay: rgba(255, 255, 255, 0.62);
+  --el-bg-color-page: rgba(255, 255, 255, 0.14);
+  --el-border-color: rgba(255, 255, 255, 0.55);
+  --el-border-color-light: rgba(255, 255, 255, 0.6);
+  --el-border-color-lighter: rgba(255, 255, 255, 0.45);
+
+  /* 表格：只给文字层薄薄一层白，主体透明度交给外层卡片，
+     否则 height:100% 的表格会把整张卡盖成白板（/admin/tags、/admin/knowledge） */
+  --el-table-bg-color: rgba(255, 255, 255, 0.16);
+  --el-table-tr-bg-color: rgba(255, 255, 255, 0.2);
+  --el-table-header-bg-color: rgba(255, 255, 255, 0.34);
+  --el-table-row-hover-bg-color: rgba(255, 255, 255, 0.3);
+  --el-table-border-color: rgba(255, 255, 255, 0.35);
+
+  /* 填充层：输入框、下拉、hover 底色统一玻璃化（否则输入类控件仍是白实心） */
+  --el-fill-color-blank: rgba(255, 255, 255, 0.34);
+  --el-fill-color: rgba(255, 255, 255, 0.3);
+  --el-fill-color-light: rgba(255, 255, 255, 0.28);
+  --el-fill-color-lighter: rgba(255, 255, 255, 0.22);
+  --el-fill-color-extra-light: rgba(255, 255, 255, 0.16);
+
+  /* 面板级容器：模糊 + 饱和度提升 */
+  .el-card,
+  .el-dialog,
+  .el-drawer,
+  .el-message-box,
+  .el-popper,
+  .el-table,
+  .el-table__inner-wrapper,
+  .el-input__wrapper,
+  .el-textarea__inner,
+  .el-select__wrapper,
+  article.panel,
+  [class$="-card"]:not(.card-title):not(.card-head):not(.card-tip) {
+    backdrop-filter: blur(26px) saturate(175%);
+    -webkit-backdrop-filter: blur(26px) saturate(175%);
+  }
+
+  /* Element 把表格变量定义在 .el-table 自身（var(--el-fill-color-blank)），
+     根级变量继承对它无效，必须在组件层覆写，否则表格是一块白板 */
+  .el-table {
+    --el-table-bg-color: rgba(255, 255, 255, 0.16);
+    --el-table-tr-bg-color: rgba(255, 255, 255, 0.2);
+    --el-table-header-bg-color: rgba(255, 255, 255, 0.34);
+    --el-table-row-hover-bg-color: rgba(255, 255, 255, 0.3);
+    --el-table-border-color: rgba(255, 255, 255, 0.35);
+  }
+
+  /* 输入类控件：高光描边 + 聚焦主题色 */
+  .el-input__wrapper,
+  .el-textarea__inner,
+  .el-select__wrapper {
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.6) inset !important;
+    transition: box-shadow 0.2s ease, background-color 0.2s ease;
+  }
+  .el-input__wrapper.is-focus,
+  .el-input__wrapper:focus-within,
+  .el-textarea__inner:focus,
+  .el-select__wrapper.is-focused {
+    box-shadow: 0 0 0 1px var(--el-color-primary) inset !important;
+  }
+
+  /* 原生 input/textarea（自定义表单）：浏览器默认白底 → 玻璃底。
+     排除 Element Plus 内部输入框（透明由 wrapper 负责，避免双层叠加） */
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not(.el-input__inner):not(.el-select__input):not(.el-range-input):not(.el-pagination__editor),
+  textarea:not(.el-textarea__inner) {
+    background-color: var(--el-fill-color-blank);
+    color: var(--el-text-color-regular);
+    backdrop-filter: blur(14px) saturate(150%);
+    -webkit-backdrop-filter: blur(14px) saturate(150%);
+  }
+
+  /* 玻璃高光：顶部内高光 + 柔和外阴影 */
+  .el-card,
+  .el-dialog,
+  .el-drawer,
+  .el-message-box {
+    border: 1px solid rgba(255, 255, 255, 0.55);
+    box-shadow:
+      0 24px 60px -32px rgba(15, 23, 42, 0.35),
+      inset 0 1px 0 rgba(255, 255, 255, 0.7);
+  }
+
+  article.panel,
+  [class$="-card"]:not(.card-title):not(.card-head):not(.card-tip) {
+    border-color: rgba(255, 255, 255, 0.5);
+    box-shadow:
+      0 18px 42px -30px rgba(15, 23, 42, 0.35),
+      inset 0 1px 0 rgba(255, 255, 255, 0.6);
+  }
+
+  /* ---------- 弹窗 / 抽屉 / 消息框：液态玻璃 ----------
+     弹层是 teleport 到 body 的，拿不到页面 lens 画布，所以「液态」靠材质本身：
+     强折射模糊(backdrop blur) + 斜向高光渐变 + 上下双层内高光 + 大圆角；遮罩调亮让风景透出来 */
+  .el-overlay {
+    background-color: rgba(20, 28, 40, 0.2) !important;
+    backdrop-filter: blur(3px) saturate(120%);
+    -webkit-backdrop-filter: blur(3px) saturate(120%);
+  }
+  .el-dialog,
+  .el-message-box,
+  .el-drawer {
+    background: linear-gradient(
+      152deg,
+      rgba(255, 255, 255, 0.6) 0%,
+      rgba(255, 255, 255, 0.3) 44%,
+      rgba(255, 255, 255, 0.46) 100%
+    ) !important;
+    backdrop-filter: blur(34px) saturate(190%) !important;
+    -webkit-backdrop-filter: blur(34px) saturate(190%) !important;
+    border: 1px solid rgba(255, 255, 255, 0.62) !important;
+    box-shadow:
+      0 40px 90px -38px rgba(15, 23, 42, 0.5),
+      inset 0 1px 0 rgba(255, 255, 255, 0.85),
+      inset 0 -1px 0 rgba(255, 255, 255, 0.3) !important;
+  }
+  .el-dialog {
+    border-radius: 20px !important;
+    overflow: hidden;
+    padding: 18px 20px 16px;
+  }
+  .el-dialog__header,
+  .el-drawer__header {
+    padding-bottom: 12px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.36);
+  }
+  .el-dialog__footer {
+    padding-top: 12px;
+    border-top: 1px solid rgba(255, 255, 255, 0.32);
+  }
+  .el-message-box {
+    border-radius: 20px !important;
+  }
+
+  /* ---------- 控件级液态玻璃：表单 / 按钮 / 悬浮球 / 开关 / 通知 ----------
+     这些控件不进 lens 折射（EXCLUDE），玻璃感全靠 CSS 材质；
+     配方与登录页 is-lens 一致：半透明白底 + backdrop blur + 白描边高光 */
+  .el-input__wrapper,
+  .el-textarea__inner,
+  .el-select__wrapper {
+    background: rgba(255, 255, 255, 0.2) !important;
+    border-radius: 10px;
+    backdrop-filter: blur(14px) saturate(160%);
+    -webkit-backdrop-filter: blur(14px) saturate(160%);
+  }
+
+  .el-button--primary {
+    background: color-mix(in srgb, var(--el-color-primary) 46%, transparent) !important;
+    border-color: rgba(255, 255, 255, 0.45) !important;
+    backdrop-filter: blur(6px) saturate(140%);
+    -webkit-backdrop-filter: blur(6px) saturate(140%);
+  }
+  .el-button--primary:hover,
+  .el-button--primary:focus {
+    background: color-mix(in srgb, var(--el-color-primary) 62%, transparent) !important;
+  }
+  .el-button--default,
+  .el-button.is-plain {
+    background: rgba(255, 255, 255, 0.34) !important;
+    border-color: rgba(255, 255, 255, 0.62) !important;
+    backdrop-filter: blur(10px) saturate(150%);
+    -webkit-backdrop-filter: blur(10px) saturate(150%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6);
+  }
+  .el-button--default:hover,
+  .el-button.is-plain:hover {
+    background: rgba(255, 255, 255, 0.52) !important;
+    border-color: color-mix(in srgb, var(--el-color-primary) 45%, rgba(255, 255, 255, 0.6)) !important;
+    color: var(--el-color-primary) !important;
+  }
+  /* 文字/链接按钮不铺底，避免玻璃上叠玻璃显脏 */
+  .el-button.is-text,
+  .el-button.is-link {
+    background: transparent !important;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    box-shadow: none !important;
+  }
+
+  /* AI 全局悬浮球：透明玻璃环包住 logo */
+  .fab {
+    background: rgba(255, 255, 255, 0.36) !important;
+    border: 1px solid rgba(255, 255, 255, 0.62) !important;
+    backdrop-filter: blur(16px) saturate(170%);
+    -webkit-backdrop-filter: blur(16px) saturate(170%);
+    box-shadow:
+      0 18px 42px -16px rgba(15, 23, 42, 0.45),
+      inset 0 1px 0 rgba(255, 255, 255, 0.75),
+      inset 0 -1px 0 rgba(255, 255, 255, 0.3) !important;
+  }
+
+  /* 状态开关：轨道玻璃化，滑块实心白带高光 */
+  .el-switch .el-switch__core {
+    background: rgba(255, 255, 255, 0.4) !important;
+    border: 1px solid rgba(255, 255, 255, 0.62);
+    backdrop-filter: blur(8px) saturate(150%);
+    -webkit-backdrop-filter: blur(8px) saturate(150%);
+    box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.5);
+  }
+  .el-switch.is-checked .el-switch__core {
+    background: color-mix(in srgb, var(--el-color-primary) 52%, transparent) !important;
+  }
+  .el-switch .el-switch__action {
+    background: #fff;
+    box-shadow: 0 1px 4px rgba(15, 23, 42, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  }
+
+  /* 玻璃通知 / 全局消息（teleport 到 body，同弹层配方） */
+  .el-notification,
+  .el-message {
+    background: linear-gradient(
+      152deg,
+      rgba(255, 255, 255, 0.66) 0%,
+      rgba(255, 255, 255, 0.4) 46%,
+      rgba(255, 255, 255, 0.52) 100%
+    ) !important;
+    backdrop-filter: blur(28px) saturate(180%) !important;
+    -webkit-backdrop-filter: blur(28px) saturate(180%) !important;
+    border: 1px solid rgba(255, 255, 255, 0.62) !important;
+    box-shadow:
+      0 24px 60px -28px rgba(15, 23, 42, 0.45),
+      inset 0 1px 0 rgba(255, 255, 255, 0.8) !important;
+  }
+  .el-notification {
+    border-radius: 14px !important;
+  }
+  .el-message {
+    border-radius: 999px !important;
+  }
+
+  /* 测评页解读卡的蓝色左边线：JS 扫描清底有先后，先渲染的蓝线会闪现
+     一条竖条又消失——玻璃模式下从第一帧就透明（状态由右上角标签传达） */
+  .as-section.intro-card,
+  .as-section.ai-report {
+    border-left-color: transparent !important;
+  }
+
+  /* 骨架：顶栏 / 侧栏 / 内容区 / 登录表单 */
+  .layout-header {
+    background: rgba(255, 255, 255, 0.46) !important;
+    border-bottom-color: rgba(255, 255, 255, 0.55) !important;
+    backdrop-filter: blur(28px) saturate(180%);
+    -webkit-backdrop-filter: blur(28px) saturate(180%);
+  }
+
+  .layout-aside {
+    background: rgba(255, 255, 255, 0.32) !important;
+    border-right-color: rgba(255, 255, 255, 0.5) !important;
+    backdrop-filter: blur(30px) saturate(180%);
+    -webkit-backdrop-filter: blur(30px) saturate(180%);
+  }
+
+  .layout-main {
+    background: transparent !important;
+  }
+
+  /* 玻璃模式下降雾化遮罩，让风景背景更明确地透出来 */
+  .layout-wrapper::after {
+    background: rgba(255, 255, 255, 0.2) !important;
+  }
+
+  /* 毕业去向登记卡的状态左边线：玻璃折射高光叠在实色竖线上读起来像多余的「绿线」，
+     状态色已由卡片右上角的状态标签传达，玻璃模式下隐藏 */
+  .outcome-card::before {
+    opacity: 0;
+  }
+
+  .login-toolbar {
+    background: rgba(255, 255, 255, 0.42) !important;
+    border-color: rgba(255, 255, 255, 0.6) !important;
+    backdrop-filter: blur(20px) saturate(170%);
+    -webkit-backdrop-filter: blur(20px) saturate(170%);
+  }
+
+  /* 登录页右侧：交给 lens 舞台透视，容器本身必须完全透明 */
+  .login-form-side {
+    background: transparent !important;
+    border-left: 0 !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+
+  /* 液体手感：按压轻微回弹（仅此模式） */
+  .el-button:not(.is-disabled):active,
+  .demo-btn:active,
+  .side-item:active {
+    transform: scale(0.965);
+  }
+  .el-button,
+  .demo-btn,
+  .side-item {
+    transition: transform 0.22s cubic-bezier(0.34, 1.4, 0.64, 1), background-color 0.2s ease, color 0.2s ease;
+  }
+}
+
+/* 深色玻璃 */
+html.dark.glass-mode {
+  --el-bg-color: rgba(26, 28, 34, 0.5);
+  --el-bg-color-overlay: rgba(32, 34, 42, 0.68);
+  --el-bg-color-page: rgba(10, 12, 16, 0.26);
+  --el-border-color: rgba(255, 255, 255, 0.14);
+  --el-border-color-light: rgba(255, 255, 255, 0.12);
+  --el-border-color-lighter: rgba(255, 255, 255, 0.09);
+  --el-table-bg-color: rgba(26, 28, 34, 0.4);
+  --el-table-tr-bg-color: rgba(30, 32, 38, 0.42);
+  --el-table-header-bg-color: rgba(36, 38, 46, 0.55);
+  --el-table-row-hover-bg-color: rgba(48, 52, 62, 0.55);
+  --el-table-border-color: rgba(255, 255, 255, 0.12);
+
+  .el-table {
+    --el-table-bg-color: rgba(26, 28, 34, 0.4);
+    --el-table-tr-bg-color: rgba(30, 32, 38, 0.42);
+    --el-table-header-bg-color: rgba(36, 38, 46, 0.55);
+    --el-table-row-hover-bg-color: rgba(48, 52, 62, 0.55);
+    --el-table-border-color: rgba(255, 255, 255, 0.12);
+  }
+  --el-fill-color-blank: rgba(255, 255, 255, 0.07);
+  --el-fill-color: rgba(255, 255, 255, 0.08);
+  --el-fill-color-light: rgba(255, 255, 255, 0.07);
+  --el-fill-color-lighter: rgba(255, 255, 255, 0.05);
+  --el-fill-color-extra-light: rgba(255, 255, 255, 0.04);
+
+  .el-input__wrapper,
+  .el-textarea__inner,
+  .el-select__wrapper {
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.16) inset !important;
+  }
+  .el-input__wrapper.is-focus,
+  .el-input__wrapper:focus-within,
+  .el-textarea__inner:focus,
+  .el-select__wrapper.is-focused {
+    box-shadow: 0 0 0 1px var(--el-color-primary) inset !important;
+  }
+
+  .layout-header {
+    background: rgba(24, 26, 32, 0.6) !important;
+    border-bottom-color: rgba(255, 255, 255, 0.1) !important;
+  }
+
+  .layout-aside {
+    background: rgba(20, 22, 28, 0.5) !important;
+    border-right-color: rgba(255, 255, 255, 0.09) !important;
+  }
+
+  .layout-wrapper::after {
+    background: rgba(8, 10, 14, 0.4) !important;
+  }
+
+  .login-toolbar {
+    background: rgba(26, 28, 34, 0.52) !important;
+    border-color: rgba(255, 255, 255, 0.14) !important;
+  }
+
+  .login-form-side {
+    background: transparent !important;
+    border-left: 0 !important;
+    backdrop-filter: none !important;
+  }
+
+  .el-card,
+  .el-dialog,
+  .el-drawer,
+  .el-message-box,
+  article.panel,
+  [class$="-card"]:not(.card-title):not(.card-head):not(.card-tip) {
+    border-color: rgba(255, 255, 255, 0.13);
+    box-shadow:
+      0 24px 60px -32px rgba(0, 0, 0, 0.6),
+      inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  }
+
+  /* 深色弹层：同一套液态材质，只是底色换成深玻璃 */
+  .el-overlay {
+    background-color: rgba(4, 6, 10, 0.5) !important;
+  }
+  .el-dialog,
+  .el-message-box,
+  .el-drawer {
+    background: linear-gradient(
+      152deg,
+      rgba(46, 50, 60, 0.68) 0%,
+      rgba(22, 25, 32, 0.52) 46%,
+      rgba(38, 42, 52, 0.62) 100%
+    ) !important;
+    border-color: rgba(255, 255, 255, 0.15) !important;
+    box-shadow:
+      0 40px 90px -38px rgba(0, 0, 0, 0.72),
+      inset 0 1px 0 rgba(255, 255, 255, 0.13) !important;
+  }
+  .el-dialog__header,
+  .el-drawer__header {
+    border-bottom-color: rgba(255, 255, 255, 0.09);
+  }
+  .el-dialog__footer {
+    border-top-color: rgba(255, 255, 255, 0.08);
+  }
+
+  /* 深色控件玻璃：同一套材质，底色换深玻璃 */
+  .el-input__wrapper,
+  .el-textarea__inner,
+  .el-select__wrapper {
+    background: rgba(255, 255, 255, 0.09) !important;
+  }
+  .el-button--primary {
+    background: color-mix(in srgb, var(--el-color-primary) 52%, transparent) !important;
+  }
+  .el-button--default,
+  .el-button.is-plain {
+    background: rgba(255, 255, 255, 0.1) !important;
+    border-color: rgba(255, 255, 255, 0.18) !important;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  }
+  .el-button--default:hover,
+  .el-button.is-plain:hover {
+    background: rgba(255, 255, 255, 0.18) !important;
+    color: var(--el-color-primary-light-3) !important;
+  }
+  .fab {
+    background: rgba(30, 34, 44, 0.55) !important;
+    border-color: rgba(255, 255, 255, 0.2) !important;
+    box-shadow:
+      0 18px 42px -16px rgba(0, 0, 0, 0.6),
+      inset 0 1px 0 rgba(255, 255, 255, 0.14) !important;
+  }
+  .el-switch .el-switch__core {
+    background: rgba(255, 255, 255, 0.14) !important;
+    border-color: rgba(255, 255, 255, 0.2);
+  }
+  .el-notification,
+  .el-message {
+    background: linear-gradient(
+      152deg,
+      rgba(46, 50, 60, 0.72) 0%,
+      rgba(22, 25, 32, 0.58) 46%,
+      rgba(38, 42, 52, 0.66) 100%
+    ) !important;
+    border-color: rgba(255, 255, 255, 0.16) !important;
+    box-shadow:
+      0 24px 60px -28px rgba(0, 0, 0, 0.7),
+      inset 0 1px 0 rgba(255, 255, 255, 0.12) !important;
+  }
+
+  /* 标签 / 上传 / 分页 / 顶栏工具条：深色玻璃变体 */
+  .el-tag {
+    border-color: rgba(255, 255, 255, 0.12);
+
+    &.el-tag--primary {
+      background: color-mix(in srgb, var(--el-color-primary) 24%, rgba(20, 22, 28, 0.4));
+    }
+    &.el-tag--success {
+      background: color-mix(in srgb, var(--el-color-success) 24%, rgba(20, 22, 28, 0.4));
+    }
+    &.el-tag--warning {
+      background: color-mix(in srgb, var(--el-color-warning) 26%, rgba(20, 22, 28, 0.4));
+    }
+    &.el-tag--danger {
+      background: color-mix(in srgb, var(--el-color-danger) 24%, rgba(20, 22, 28, 0.4));
+    }
+    &.el-tag--info {
+      background: color-mix(in srgb, var(--el-color-info) 22%, rgba(20, 22, 28, 0.4));
+    }
+  }
+
+  .el-upload-dragger {
+    background: rgba(255, 255, 255, 0.08);
+    border-color: rgba(255, 255, 255, 0.2);
+
+    &:hover {
+      background: rgba(255, 255, 255, 0.14);
+    }
+  }
+
+  .el-pagination {
+    button,
+    .el-pager li {
+      background: rgba(255, 255, 255, 0.1) !important;
+    }
+  }
+
+  [class*="bg-#F4F4F5"] {
+    background: rgba(30, 32, 40, 0.6) !important;
+    border-color: rgba(255, 255, 255, 0.14) !important;
+  }
+}
+
+/* ---------- 自定义组件玻璃化：聊天 / 会话列表 / 工具按钮 ----------
+   AI 工作台、咨询消息、教师沟通、简历编辑器、个人档案等页面大量使用
+   非 Element Plus 的自定义组件，白底在这里统一接管；
+   配方与控件级一致：低白底 + backdrop blur + 白描边高光 */
+html.glass-mode {
+  /* Element 默认按钮（未写 type 时没有 --default 修饰类，如职位管理表格上方） */
+  .el-button:not(.el-button--primary):not(.is-text):not(.is-link) {
+    background: rgba(255, 255, 255, 0.28) !important;
+    border-color: rgba(255, 255, 255, 0.62) !important;
+    backdrop-filter: blur(10px) saturate(150%);
+    -webkit-backdrop-filter: blur(10px) saturate(150%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6);
+
+    &:hover {
+      background: rgba(255, 255, 255, 0.46) !important;
+      border-color: color-mix(in srgb, var(--el-color-primary) 45%, rgba(255, 255, 255, 0.6)) !important;
+      color: var(--el-color-primary) !important;
+    }
+  }
+
+  /* ---------- 标签 / 上传 / 分页 / 顶栏工具条 ----------
+     /admin/tags、/admin/knowledge 的白底来源：彩色标签实底、上传拖拽区白块、
+     分页按钮白底、顶栏右侧 bg-#F4F4F5 写死的工具条胶囊 */
+  .el-tag {
+    border-color: transparent;
+
+    &.el-tag--primary {
+      background: color-mix(in srgb, var(--el-color-primary) 16%, transparent);
+    }
+    &.el-tag--success {
+      background: color-mix(in srgb, var(--el-color-success) 16%, transparent);
+    }
+    &.el-tag--warning {
+      background: color-mix(in srgb, var(--el-color-warning) 18%, transparent);
+    }
+    &.el-tag--danger {
+      background: color-mix(in srgb, var(--el-color-danger) 16%, transparent);
+    }
+    &.el-tag--info {
+      background: color-mix(in srgb, var(--el-color-info) 14%, transparent);
+    }
+    &.el-tag--dark,
+    &.el-tag--plain {
+      opacity: 0.92;
+    }
+  }
+
+  .el-upload-dragger {
+    background: rgba(255, 255, 255, 0.22);
+    border: 1.5px dashed rgba(255, 255, 255, 0.6);
+    backdrop-filter: blur(12px) saturate(160%);
+    -webkit-backdrop-filter: blur(12px) saturate(160%);
+    transition: background 0.2s ease, border-color 0.2s ease;
+
+    &:hover {
+      background: rgba(255, 255, 255, 0.34);
+      border-color: color-mix(in srgb, var(--el-color-primary) 50%, rgba(255, 255, 255, 0.6));
+    }
+  }
+
+  .el-pagination {
+    --el-pagination-bg-color: rgba(255, 255, 255, 0.24);
+    --el-pagination-button-disabled-bg-color: rgba(255, 255, 255, 0.14);
+
+    button,
+    .el-pager li {
+      background: rgba(255, 255, 255, 0.24) !important;
+      border-radius: 8px;
+      backdrop-filter: blur(8px) saturate(150%);
+      -webkit-backdrop-filter: blur(8px) saturate(150%);
+
+      &.is-active {
+        background: color-mix(in srgb, var(--el-color-primary) 52%, transparent) !important;
+        color: #fff;
+      }
+    }
+  }
+
+  /* 顶栏右侧功能胶囊（ThemeColor/Language/GlassToggle/Dark 的容器） */
+  [class*="bg-#F4F4F5"] {
+    background: rgba(255, 255, 255, 0.28) !important;
+    border-color: rgba(255, 255, 255, 0.5) !important;
+    backdrop-filter: blur(14px) saturate(160%);
+    -webkit-backdrop-filter: blur(14px) saturate(160%);
+  }
+
+  /* 主题色 CTA：个人中心 / 教师档案「保存全部更改」、简历「保存」 */
+  .primary-btn,
+  .tool-btn.primary,
+  .tab-group button.active {
+    background: color-mix(in srgb, var(--el-color-primary) 46%, transparent) !important;
+    border: 1px solid rgba(255, 255, 255, 0.45) !important;
+    color: #fff !important;
+    backdrop-filter: blur(8px) saturate(150%);
+    -webkit-backdrop-filter: blur(8px) saturate(150%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4);
+
+    &:hover {
+      background: color-mix(in srgb, var(--el-color-primary) 62%, transparent) !important;
+    }
+  }
+
+  /* 次级工具按钮：简历 编辑/预览 切换、提交审核、设为默认、AI 建议、删除 */
+  .tool-btn,
+  .tab-group button,
+  .del-btn {
+    background: rgba(255, 255, 255, 0.24) !important;
+    border: 1px solid rgba(255, 255, 255, 0.55) !important;
+    backdrop-filter: blur(10px) saturate(150%);
+    -webkit-backdrop-filter: blur(10px) saturate(150%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55);
+
+    &:hover {
+      background: rgba(255, 255, 255, 0.4) !important;
+    }
+
+    &.active {
+      background: color-mix(in srgb, var(--el-color-primary) 30%, rgba(255, 255, 255, 0.2)) !important;
+      color: var(--el-color-primary) !important;
+    }
+  }
+  .tool-btn.ai-btn {
+    background: color-mix(in srgb, var(--el-color-primary) 24%, rgba(255, 255, 255, 0.22)) !important;
+  }
+  .del-btn:hover {
+    background: color-mix(in srgb, var(--el-color-danger) 42%, transparent) !important;
+    color: #fff !important;
+  }
+
+  /* 会话列表列：AI 工作台 .history / 咨询 .cs-list / 教师沟通 .tc-list / 简历 .resume-list */
+  .history,
+  .cs-list,
+  .tc-list,
+  .resume-list {
+    background: rgba(255, 255, 255, 0.14) !important;
+    backdrop-filter: blur(18px) saturate(170%);
+    -webkit-backdrop-filter: blur(18px) saturate(170%);
+  }
+
+  /* 消息气泡：AI 工作台 / 咨询 / 教师沟通（对方消息） */
+  .ai-bubble-assistant,
+  .cs-bubble:not(.cs-bubble--mine),
+  .tc-bubble:not(.tc-bubble--mine) {
+    background: rgba(255, 255, 255, 0.22) !important;
+    backdrop-filter: blur(12px) saturate(160%);
+    -webkit-backdrop-filter: blur(12px) saturate(160%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4);
+  }
+
+  /* 自己发出的消息：主题色玻璃 */
+  .cs-bubble-wrap.mine .cs-bubble,
+  .tc-bubble-wrap.mine .tc-bubble,
+  .ai-bubble-user {
+    background: color-mix(in srgb, var(--el-color-primary) 55%, transparent) !important;
+    backdrop-filter: blur(8px) saturate(150%);
+    -webkit-backdrop-filter: blur(8px) saturate(150%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  }
+
+  /* AI 输入区与建议芯片 */
+  .composer {
+    background: rgba(255, 255, 255, 0.16) !important;
+    backdrop-filter: blur(16px) saturate(165%);
+    -webkit-backdrop-filter: blur(16px) saturate(165%);
+
+    textarea {
+      background: transparent !important;
+      backdrop-filter: none;
+      -webkit-backdrop-filter: none;
+    }
+  }
+  .chips button,
+  .cards button,
+  .new-chat,
+  .tail-chip {
+    background: rgba(255, 255, 255, 0.22) !important;
+    border: 1px solid rgba(255, 255, 255, 0.5) !important;
+    backdrop-filter: blur(10px) saturate(150%);
+    -webkit-backdrop-filter: blur(10px) saturate(150%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5);
+  }
+}
+
+/* 深色下的自定义组件玻璃 */
+html.dark.glass-mode {
+  .el-button:not(.el-button--primary):not(.is-text):not(.is-link),
+  .tool-btn,
+  .tab-group button,
+  .del-btn,
+  .new-chat,
+  .chips button,
+  .cards button,
+  .tail-chip {
+    background: rgba(255, 255, 255, 0.08) !important;
+    border-color: rgba(255, 255, 255, 0.16) !important;
+  }
+  .history,
+  .cs-list,
+  .tc-list,
+  .resume-list,
+  .composer {
+    background: rgba(16, 20, 28, 0.4) !important;
+  }
+  .ai-bubble-assistant,
+  .cs-bubble:not(.cs-bubble--mine),
+  .tc-bubble:not(.tc-bubble--mine) {
+    background: rgba(30, 36, 48, 0.5) !important;
+  }
+}
+
+/* 减弱动态时不做按压回弹 */
+@media (prefers-reduced-motion: reduce) {
+  html.glass-mode .el-button,
+  html.glass-mode .demo-btn,
+  html.glass-mode .side-item {
+    transition: none;
+  }
+  html.glass-mode .el-button:active,
+  html.glass-mode .demo-btn:active,
+  html.glass-mode .side-item:active {
+    transform: none;
+  }
+}

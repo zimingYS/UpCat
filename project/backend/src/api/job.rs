@@ -17,7 +17,10 @@
 //! 写操作始终受 `publisher_id` 约束：教师改不了别人的职位，管理员不受限制。
 
 use axum::Json;
-use axum::extract::{Extension, Path, Query, State};
+use axum::extract::multipart::MultipartRejection;
+use axum::extract::{Extension, Multipart, Path, Query, State};
+use axum::http::header;
+use axum::response::{IntoResponse, Response};
 use axum::http::StatusCode;
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
@@ -83,6 +86,8 @@ pub struct JobDto {
     pub id: Uuid,
     pub title: String,
     pub company: String,
+    /// 公司头像地址（同公司共享；前端缺省时回退品牌图/首字占位）。
+    pub company_logo: Option<String>,
     pub employment_type: Option<String>,
     pub location: Option<String>,
     pub salary_min: Option<i32>,
@@ -190,6 +195,9 @@ pub struct JobStatsQuery {
 pub struct JobBody {
     pub title: String,
     pub company: String,
+    /// 公司头像地址；不传表示沿用同公司已有头像，传空串表示清除。
+    #[serde(default)]
+    pub company_logo: Option<String>,
     #[serde(default)]
     pub employment_type: Option<String>,
     #[serde(default)]
@@ -226,6 +234,7 @@ fn to_dto(job: JobRecord) -> JobDto {
         id: job.id,
         title: job.title,
         company: job.company,
+        company_logo: job.company_logo,
         employment_type: job.employment_type,
         location: job.location,
         salary_min: job.salary_min,
@@ -303,6 +312,10 @@ fn body_into_input(body: JobBody, request_id: &RequestId) -> Result<JobInput, Ap
     Ok(JobInput {
         title: body.title,
         company: body.company,
+        company_logo: body
+            .company_logo
+            .map(|v| v.trim().to_string())
+            .filter(|v| !v.is_empty()),
         employment_type: body.employment_type,
         location: body.location,
         salary_min: body.salary_min,
@@ -573,6 +586,7 @@ pub async fn set_job_tags(
     let input = JobInput {
         title: current.title,
         company: current.company,
+        company_logo: current.company_logo,
         employment_type: current.employment_type,
         location: current.location,
         salary_min: current.salary_min,
@@ -590,4 +604,108 @@ pub async fn set_job_tags(
         .map_err(|e| e.into_api(request_id.clone()))?;
     invalidate_job_caches(&state).await;
     Ok(Json(ApiResponse::ok((), &request_id, "标签已更新")))
+}
+
+// ---- 公司头像 ----
+
+/// 公司头像上限（与用户头像一致：2MB）。
+const MAX_COMPANY_LOGO_BYTES: usize = 2 * 1024 * 1024;
+
+/// 允许的图片扩展名（读取时按扩展名回 content-type）。
+const COMPANY_LOGO_EXTS: [&str; 3] = ["jpg", "png", "webp"];
+
+#[derive(Serialize)]
+pub struct CompanyLogoData {
+    pub logo_url: String,
+}
+
+/// `POST /api/v1/admin/company-logos`（教师 / 管理员）：上传公司头像（multipart 字段 `file`）。
+///
+/// 只上传文件并返回地址，不改职位；调用方随后在职位保存时把 `company_logo`
+/// 一起提交，服务层再同步到同公司的所有职位。
+pub async fn upload_company_logo(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    context: AuthContext,
+    multipart: Result<Multipart, MultipartRejection>,
+) -> Result<Json<ApiResponse<CompanyLogoData>>, ApiError> {
+    if !(context.user.is_admin() || context.user.is_teacher()) {
+        return Err(AppError::forbidden("仅教师或管理员可维护公司头像").into_api(request_id));
+    }
+    let mut multipart = multipart.map_err(|_| {
+        AppError::validation("请以 multipart 表单上传图片文件").into_api(request_id.clone())
+    })?;
+    let mut file_bytes: Option<Vec<u8>> = None;
+    let mut ext = "png";
+    while let Some(field) = multipart.next_field().await.map_err(|_| {
+        AppError::validation("图片文件读取失败").into_api(request_id.clone())
+    })? {
+        if field.name() == Some("file") {
+            if let Some(name) = field.file_name() {
+                let suffix = name.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
+                if COMPANY_LOGO_EXTS.contains(&suffix.as_str()) {
+                    ext = match suffix.as_str() {
+                        "jpg" => "jpg",
+                        "webp" => "webp",
+                        _ => "png",
+                    };
+                }
+            }
+            let bytes = field.bytes().await.map_err(|_| {
+                AppError::validation("图片文件读取失败").into_api(request_id.clone())
+            })?;
+            file_bytes = Some(bytes.to_vec());
+            break;
+        }
+    }
+    let bytes = file_bytes.ok_or_else(|| {
+        AppError::validation("缺少图片文件字段 file").into_api(request_id.clone())
+    })?;
+    if bytes.is_empty() {
+        return Err(AppError::validation("图片文件为空").into_api(request_id));
+    }
+    if bytes.len() > MAX_COMPANY_LOGO_BYTES {
+        return Err(AppError::validation("公司头像超过 2MB 上限").into_api(request_id));
+    }
+
+    let file_name = format!("{}.{}", Uuid::new_v4(), ext);
+    let key = format!("companies/{file_name}");
+    state
+        .storage
+        .put(&key, &bytes)
+        .await
+        .map_err(|_| AppError::internal("公司头像存储失败").into_api(request_id.clone()))?;
+
+    Ok(Json(ApiResponse::ok(
+        CompanyLogoData {
+            logo_url: format!("/api/v1/company-logos/{file_name}"),
+        },
+        &request_id,
+        "公司头像已上传",
+    )))
+}
+
+/// `GET /api/v1/company-logos/{file}`（公开）：读取公司头像。
+pub async fn company_logo_file(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    Path(file): Path<String>,
+) -> Result<Response, ApiError> {
+    let Some((stem, ext)) = file.rsplit_once('.') else {
+        return Err(AppError::not_found("公司头像不存在").into_api(request_id));
+    };
+    if Uuid::parse_str(stem).is_err() || !COMPANY_LOGO_EXTS.contains(&ext) {
+        return Err(AppError::not_found("公司头像不存在").into_api(request_id));
+    }
+    let content_type = match ext {
+        "png" => "image/png",
+        "webp" => "image/webp",
+        _ => "image/jpeg",
+    };
+    let bytes = state
+        .storage
+        .read(&format!("companies/{file}"))
+        .await
+        .map_err(|_| AppError::not_found("公司头像不存在").into_api(request_id))?;
+    Ok(([(header::CONTENT_TYPE, content_type)], bytes).into_response())
 }

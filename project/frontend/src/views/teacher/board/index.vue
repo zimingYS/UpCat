@@ -6,6 +6,29 @@
       </template>
     </AdminHero>
 
+    <!-- 待办：学生端承诺「等老师确认」，这里必须接得住 -->
+    <article v-if="pendingReview || resumePending || reschedulePending" class="todo-strip">
+      <el-icon class="todo-icon"><Bell /></el-icon>
+      <span class="todo-lead">等你处理</span>
+      <button v-if="pendingReview" type="button" class="todo-chip" @click="router.push('/teacher/students')">
+        去向登记待确认 <b>{{ pendingReview }}</b> 条
+        <el-icon><ArrowRight /></el-icon>
+      </button>
+      <button v-if="resumePending" type="button" class="todo-chip" @click="router.push('/teacher/resumes')">
+        简历待审核 <b>{{ resumePending }}</b> 篇
+        <el-icon><ArrowRight /></el-icon>
+      </button>
+      <button
+        v-if="reschedulePending"
+        type="button"
+        class="todo-chip"
+        @click="router.push('/teacher/applications')"
+      >
+        面试改期申请 <b>{{ reschedulePending }}</b> 条
+        <el-icon><ArrowRight /></el-icon>
+      </button>
+    </article>
+
     <!-- 图表 2x2 -->
     <div class="board-grid">
       <article class="chart-card-wrap">
@@ -35,16 +58,20 @@
           <el-tag size="small" type="success" effect="light">{{ $t("views.teacher.board.schoolLevel.study", { n: summary.further_study }) }}</el-tag>
         </div>
         <p class="chart-tip">{{ $t("views.teacher.board.schoolLevel.tip") }}</p>
-        <ChartCard :option="schoolLevelOption" height="240px" />
+        <ChartCard v-if="summary.further_study > 0" :option="schoolLevelOption" height="240px" />
+        <p v-else class="chart-empty">{{ $t("views.teacher.board.schoolLevel.empty") }}</p>
       </article>
 
       <article class="chart-card-wrap">
         <div class="chart-head">
-          <h2>职位发布概览</h2>
-          <el-tag size="small" effect="light">在招 {{ jobStats.published }}</el-tag>
+          <h2>职位热度：浏览与投递</h2>
+          <el-tag size="small" effect="light">我的在招 {{ jobStats.published }}</el-tag>
         </div>
-        <p class="chart-tip">本人发布的职位状态分布</p>
-        <ChartCard :option="jobOption" height="240px" />
+        <p class="chart-tip">
+          按浏览量取前 6 个职位；浏览高但投递为 0，说明 JD 或要求需要调整
+        </p>
+        <ChartCard v-if="myJobs.length" :option="jobTrafficOption" height="240px" />
+        <p v-else class="chart-empty">还没有发布职位，去「招聘信息」新建一条试试</p>
       </article>
     </div>
   </div>
@@ -52,17 +79,39 @@
 
 <script setup lang="ts">
 import { ref, computed, onMounted, reactive } from "vue";
+import { useRouter } from "vue-router";
+import { Bell, ArrowRight } from "@element-plus/icons-vue";
 import * as echarts from "echarts";
 import ChartCard from "@/components/ChartCard.vue";
 import AdminHero from "@/components/admin/AdminHero.vue";
 import AdminStat from "@/components/admin/AdminStat.vue";
 import { getTeacherDestinationsApi, type DestinationTeacherItem } from "@/api/destination.ts";
-import { jobApi, type JobStats } from "@/api/job.ts";
+import { jobApi, type FlowInterview, type FlowOffer, type Job, type JobStats } from "@/api/job.ts";
+import { resumeApi } from "@/api/resume.ts";
 
+const router = useRouter();
 const loading = ref(false);
+/** 待审核简历数（教师可见范围） */
+const resumePending = ref(0);
 const students = ref<DestinationTeacherItem[]>([]);
 const summary = reactive({ further_study: 0, employment: 0, job_hunting: 0, pending: 0 });
+/** 待确认去向数：summary.pending 来自 /teacher/destinations */
+const pendingReview = computed(() => summary.pending);
 const jobStats = reactive<JobStats>({ total: 0, published: 0, draft: 0, closed: 0, expired: 0, total_applications: 0, total_views: 0 });
+const flowInterviews = ref<FlowInterview[]>([]);
+const flowOffers = ref<FlowOffer[]>([]);
+/** 本人发布的职位（含浏览 / 投递计数），用于职位热度图 */
+const myJobs = ref<Job[]>([]);
+
+/** 学生提交的面试改期申请（待老师协调） */
+const reschedulePending = computed(
+  () => flowInterviews.value.filter((i) => !!i.reschedule_note && (i.status === "scheduled" || i.status === "confirmed")).length
+);
+
+/** 进行中面试：已安排待进行（scheduled / confirmed） */
+const ongoingInterviews = computed(() => flowInterviews.value.filter((i) => i.status === "scheduled" || i.status === "confirmed").length);
+/** 已接受 Offer */
+const acceptedOffers = computed(() => flowOffers.value.filter((o) => o.status === "accepted").length);
 
 const confirmedCount = computed(() => students.value.filter(s => s.status === "confirmed").length);
 const total = computed(() => summary.further_study + summary.employment + summary.job_hunting || students.value.length);
@@ -78,8 +127,8 @@ const studyRate = computed(() => {
 const stats = computed(() => [
   { key: "cover", value: students.value.length, label: "views.teacher.board.stats.cover" },
   { key: "logged", value: confirmedCount.value, label: "views.teacher.board.stats.logged" },
-  { key: "interview", value: jobStats.published, label: "views.teacher.board.stats.interview" },
-  { key: "offer", value: summary.employment, label: "views.teacher.board.stats.offer" }
+  { key: "interview", value: ongoingInterviews.value, label: "views.teacher.board.stats.interview" },
+  { key: "offer", value: acceptedOffers.value, label: "views.teacher.board.stats.offer" }
 ]);
 
 /** 毕业去向分布 · 环形图 */
@@ -110,7 +159,7 @@ const industryOption = computed<echarts.EChartsOption>(() => {
   return {
     tooltip: { trigger: "axis", axisPointer: { type: "shadow" } },
     grid: { left: 100, right: 24, top: 10, bottom: 24 },
-    xAxis: { type: "value", max: Math.max(...entries.map(e => e[1]), 1) },
+    xAxis: { type: "value", minInterval: 1, max: Math.max(...entries.map(e => e[1]), 1) },
     yAxis: { type: "category", data: entries.map(e => e[0]) },
     series: [{
       type: "bar",
@@ -132,7 +181,7 @@ const schoolLevelOption = computed<echarts.EChartsOption>(() => {
   return {
     tooltip: { trigger: "axis", axisPointer: { type: "shadow" } },
     grid: { left: 120, right: 24, top: 10, bottom: 24 },
-    xAxis: { type: "value", max: Math.max(...entries.map(e => e[1]), 1) },
+    xAxis: { type: "value", minInterval: 1, max: Math.max(...entries.map(e => e[1]), 1) },
     yAxis: { type: "category", data: entries.map(e => e[0]) },
     series: [{
       type: "bar",
@@ -144,36 +193,60 @@ const schoolLevelOption = computed<echarts.EChartsOption>(() => {
   };
 });
 
-/** 职位发布概览 · 环形图 */
-const jobOption = computed<echarts.EChartsOption>(() => ({
-  tooltip: { trigger: "item", formatter: "{b}: {c} ({d}%)" },
-  legend: { bottom: 0, data: ["已发布", "草稿", "已关闭"] },
-  series: [{
-    type: "pie",
-    radius: ["45%", "70%"],
-    center: ["50%", "44%"],
-    avoidLabelOverlap: false,
-    label: { show: true, formatter: "{b}\n{d}%" },
-    data: [
-      { value: jobStats.published, name: "已发布" },
-      { value: jobStats.draft, name: "草稿" },
-      { value: jobStats.closed, name: "已关闭" }
+/** 职位热度：浏览 / 投递 · 双系列横向条形（取浏览量前 6） */
+const jobTrafficOption = computed<echarts.EChartsOption>(() => {
+  const rows = myJobs.value
+    .slice()
+    .sort((a, b) => b.view_count - a.view_count)
+    .slice(0, 6);
+  const titles = rows.map((j) => (j.title.length > 10 ? `${j.title.slice(0, 10)}…` : j.title));
+  return {
+    tooltip: { trigger: "axis", axisPointer: { type: "shadow" } },
+    legend: { bottom: 0, data: ["浏览", "投递"] },
+    grid: { left: 4, right: 28, top: 6, bottom: 34, containLabel: true },
+    xAxis: { type: "value", minInterval: 1 },
+    yAxis: { type: "category", inverse: true, data: titles, axisLabel: { width: 96, overflow: "truncate" } },
+    series: [
+      {
+        name: "浏览",
+        type: "bar",
+        barWidth: 9,
+        barGap: "30%",
+        itemStyle: { borderRadius: [0, 4, 4, 0], color: "#a8c7fa" },
+        data: rows.map((j) => j.view_count)
+      },
+      {
+        name: "投递",
+        type: "bar",
+        barWidth: 9,
+        itemStyle: { borderRadius: [0, 4, 4, 0] },
+        label: { show: true, position: "right", formatter: "{c}" },
+        data: rows.map((j) => j.application_count)
+      }
     ]
-  }]
-}));
+  };
+});
 
 onMounted(async () => {
   loading.value = true;
   try {
-    const [destRes, jobRes] = await Promise.all([
+    const [destRes, jobRes, interviews, offers, jobs, resumeStats] = await Promise.all([
       getTeacherDestinationsApi().catch(() => null),
-      jobApi.managedStats("teacher", true).catch(() => null)
+      jobApi.managedStats("teacher", true).catch(() => null),
+      jobApi.flowInterviews(200).catch(() => null),
+      jobApi.flowOffers(200).catch(() => null),
+      jobApi.managedList("teacher", { mine: true, page: 1, page_size: 100 }).catch(() => null),
+      resumeApi.stats("teacher").catch(() => null)
     ]);
     if (destRes) {
       students.value = destRes.items ?? [];
       Object.assign(summary, destRes.summary ?? {});
     }
     if (jobRes) Object.assign(jobStats, jobRes);
+    if (interviews) flowInterviews.value = interviews;
+    if (offers) flowOffers.value = offers;
+    if (jobs) myJobs.value = jobs.items ?? [];
+    if (resumeStats) resumePending.value = resumeStats.pending ?? 0;
   } finally {
     loading.value = false;
   }
@@ -196,6 +269,30 @@ onMounted(async () => {
 .chart-head h2 { margin: 0; font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
 .chart-tags { display: inline-flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
 .chart-tip { margin: 5px 0 12px; font-size: 11.5px; color: var(--el-text-color-secondary); }
+.chart-empty { padding: 90px 0; text-align: center; font-size: 12.5px; color: var(--el-text-color-placeholder); }
+
+/* 待办条 */
+.todo-strip {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 10px;
+  margin-bottom: 12px; padding: 11px 14px;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--el-color-warning) 9%, var(--el-bg-color));
+  border: 1px solid color-mix(in srgb, var(--el-color-warning) 28%, transparent);
+  .todo-icon { color: var(--el-color-warning); font-size: 16px; }
+  .todo-lead { font-size: 12.5px; font-weight: 600; color: var(--el-text-color-primary); }
+  .todo-chip {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 5px 11px; border-radius: 999px; cursor: pointer;
+    font-size: 12px; color: var(--el-text-color-regular);
+    background: var(--el-bg-color);
+    border: 1px solid color-mix(in srgb, var(--el-color-warning) 30%, transparent);
+    transition: border-color 0.18s ease, color 0.18s ease;
+    b { color: var(--el-color-warning); font-variant-numeric: tabular-nums; }
+    .el-icon { color: var(--el-color-warning); }
+    &:hover { border-color: var(--el-color-warning); color: var(--el-text-color-primary); }
+    &.is-static { cursor: default; &:hover { border-color: color-mix(in srgb, var(--el-color-warning) 30%, transparent); color: var(--el-text-color-regular); } }
+  }
+}
 
 @media (max-width: 1200px) {
   .board-grid { grid-template-columns: 1fr; }

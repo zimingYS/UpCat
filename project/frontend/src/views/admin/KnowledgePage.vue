@@ -101,7 +101,7 @@
             <template #default="{ row }">{{ row.chunk_count }}</template>
           </el-table-column>
 
-          <el-table-column :label="$t('views.admin.knowledgeManage.table.status')" width="150" align="center">
+          <el-table-column :label="$t('views.admin.knowledgeManage.table.status')" width="140" align="center">
             <template #default="{ row }">
               <el-tag size="small" :type="statusTagType(row.status)" effect="light">
                 {{ $t(`views.admin.knowledgeManage.status.${row.status}`) }}
@@ -113,43 +113,36 @@
             </template>
           </el-table-column>
 
-          <el-table-column :label="$t('views.admin.knowledgeManage.table.operation')" width="210" align="center">
+          <el-table-column :label="$t('views.admin.knowledgeManage.table.vector')" width="96" align="center">
             <template #default="{ row }">
-              <el-button text size="small" type="primary" @click="openChunks(row)">
-                {{ $t("views.admin.knowledgeManage.op.chunks") }}
+              <el-tag size="small" :type="vectorDone(row) ? 'success' : 'warning'" effect="light">
+                {{
+                  vectorDone(row)
+                    ? $t("views.admin.knowledgeManage.vectorStatus.done")
+                    : $t("views.admin.knowledgeManage.vectorStatus.pending")
+                }}
+              </el-tag>
+            </template>
+          </el-table-column>
+
+          <el-table-column :label="$t('views.admin.knowledgeManage.table.operation')" width="196" align="center" fixed="right">
+            <template #default="{ row }">
+              <el-button text size="small" type="primary" @click="openEdit(row)">
+                {{ $t("views.admin.knowledgeManage.op.edit") }}
               </el-button>
               <el-button
-                v-if="row.status === 'pending_review'"
-                text
-                size="small"
-                type="success"
-                @click="doPublish(row)"
-              >
-                {{ $t("views.admin.knowledgeManage.op.publish") }}
-              </el-button>
-              <el-button
-                v-if="row.status === 'published'"
                 text
                 size="small"
                 type="warning"
-                @click="doArchive(row)"
+                :loading="embeddingId === row.id"
+                :disabled="isBusy(row)"
+                @click="doReembed(row)"
               >
-                {{ $t("views.admin.knowledgeManage.op.archive") }}
+                {{ $t("views.admin.knowledgeManage.op.reembed") }}
               </el-button>
-              <el-dropdown trigger="click" @command="(cmd: string | number | object) => onCommand(cmd, row)">
-                <el-button text size="small" type="primary">
-                  {{ $t("views.admin.knowledgeManage.op.more") }}<el-icon><ArrowDown /></el-icon>
-                </el-button>
-                <template #dropdown>
-                  <el-dropdown-menu>
-                    <el-dropdown-item command="edit">{{ $t("views.admin.knowledgeManage.op.edit") }}</el-dropdown-item>
-                    <el-dropdown-item command="reprocess" :disabled="isBusy(row)">
-                      {{ $t("views.admin.knowledgeManage.op.reprocess") }}
-                    </el-dropdown-item>
-                    <el-dropdown-item command="delete" divided>{{ $t("views.admin.knowledgeManage.op.delete") }}</el-dropdown-item>
-                  </el-dropdown-menu>
-                </template>
-              </el-dropdown>
+              <el-button text size="small" type="danger" @click="doDelete(row)">
+                {{ $t("views.admin.knowledgeManage.op.delete") }}
+              </el-button>
             </template>
           </el-table-column>
 
@@ -336,85 +329,125 @@
       </template>
     </el-dialog>
 
-    <!-- 编辑对话框 -->
-    <el-dialog
+    <!-- 编辑抽屉：元数据表单 + 状态操作 + 片段卡片 -->
+    <el-drawer
       v-model="editVisible"
       :title="$t('views.admin.knowledgeManage.edit.title')"
-      width="520px"
+      size="620px"
       destroy-on-close
     >
-      <el-form :model="editForm" label-width="88px" size="small">
-        <el-form-item :label="$t('views.admin.knowledgeManage.upload.docTitle')">
-          <el-input v-model="editForm.title" maxlength="200" show-word-limit />
-        </el-form-item>
-        <el-form-item :label="$t('views.admin.knowledgeManage.upload.category')">
-          <el-select v-model="editForm.category" class="w-100%">
-            <el-option
-              v-for="cat in CATEGORY_KEYS"
-              :key="cat"
-              :label="$t(`views.admin.knowledgeManage.cat.${cat}`)"
-              :value="cat"
-            />
-          </el-select>
-        </el-form-item>
-        <el-form-item :label="$t('views.admin.knowledgeManage.upload.authority')">
-          <el-input v-model="editForm.issuing_authority" maxlength="200" />
-        </el-form-item>
-        <el-form-item :label="$t('views.admin.knowledgeManage.upload.docNo')">
-          <el-input v-model="editForm.document_no" maxlength="100" />
-        </el-form-item>
-        <el-form-item :label="$t('views.admin.knowledgeManage.upload.version')">
-          <el-input v-model="editForm.version_label" maxlength="50" />
-        </el-form-item>
-        <el-form-item :label="$t('views.admin.knowledgeManage.upload.range')">
-          <el-date-picker
-            v-model="editRange"
-            type="daterange"
-            value-format="YYYY-MM-DD"
-            :start-placeholder="$t('views.admin.knowledgeManage.upload.from')"
-            :end-placeholder="$t('views.admin.knowledgeManage.upload.to')"
-            class="w-100%"
-          />
-        </el-form-item>
-      </el-form>
-      <template #footer>
-        <el-button size="small" @click="editVisible = false">
-          {{ $t("views.admin.knowledgeManage.upload.cancel") }}
-        </el-button>
-        <el-button type="primary" size="small" :loading="submitting" @click="submitEdit">
-          {{ $t("views.admin.knowledgeManage.edit.submit") }}
-        </el-button>
-      </template>
-    </el-dialog>
-
-    <!-- 片段抽屉 -->
-    <el-drawer v-model="chunkVisible" size="520px" :title="$t('views.admin.knowledgeManage.chunkDrawer.title')">
-      <div v-if="chunkDoc" class="chunk-head">
-        <h3>{{ chunkDoc.title }}</h3>
-        <p class="card-meta">
-          {{ $t("views.admin.knowledgeManage.chunkDrawer.tip", { n: chunks.length }) }}
-        </p>
-      </div>
-      <el-skeleton v-if="chunkLoading" :rows="6" animated />
-      <ul v-else class="chunk-list">
-        <li v-if="!chunks.length" class="hit-empty">
-          {{ $t("views.admin.knowledgeManage.chunkDrawer.empty") }}
-        </li>
-        <li v-for="chunk in chunks" :key="chunk.id" class="chunk-item">
-          <div class="chunk-meta">
-            <span class="chunk-index">#{{ chunk.chunk_index + 1 }}</span>
-            <span v-if="chunk.heading_path" class="chunk-heading">{{ chunk.heading_path }}</span>
-            <el-tag size="small" :type="chunk.embedding_model ? 'success' : 'info'" effect="plain">
-              {{
-                chunk.embedding_model
-                  ? $t("views.admin.knowledgeManage.chunkDrawer.embedded")
-                  : $t("views.admin.knowledgeManage.chunkDrawer.notEmbedded")
-              }}
+      <div v-if="editTarget" class="edit-drawer">
+        <!-- 文档信息卡 -->
+        <section class="edit-card">
+          <div class="doc-head">
+            <h3>{{ editTarget.title }}</h3>
+            <el-tag size="small" :type="statusTagType(editTarget.status)" effect="light">
+              {{ $t(`views.admin.knowledgeManage.status.${editTarget.status}`) }}
             </el-tag>
           </div>
-          <p class="chunk-text">{{ chunk.excerpt }}</p>
-        </li>
-      </ul>
+          <p class="card-meta">
+            {{ editTarget.issuing_authority }}
+            <template v-if="editTarget.document_no"> · {{ editTarget.document_no }}</template>
+            · {{ editTarget.original_file_name }}
+          </p>
+          <div class="doc-stats">
+            <span>{{ $t("views.admin.knowledgeManage.table.words") }} {{ editTarget.char_count }}</span>
+            <span>{{ $t("views.admin.knowledgeManage.table.chunks") }} {{ editTarget.chunk_count }}</span>
+            <span>
+              {{ $t("views.admin.knowledgeManage.stats.vectorized") }}
+              {{ editTarget.embedded_count }}/{{ editTarget.chunk_count }}
+            </span>
+          </div>
+          <div v-if="canPublish || canArchive" class="doc-actions">
+            <el-button v-if="canPublish" type="success" size="small" :loading="submitting" @click="doPublish(editTarget)">
+              {{ editTarget.status === "archived"
+                ? $t("views.admin.knowledgeManage.op.restore")
+                : $t("views.admin.knowledgeManage.op.publish") }}
+            </el-button>
+            <el-button v-if="canArchive" type="warning" size="small" :loading="submitting" @click="doArchive(editTarget)">
+              {{ $t("views.admin.knowledgeManage.op.archive") }}
+            </el-button>
+          </div>
+        </section>
+
+        <!-- 元数据表单卡 -->
+        <section class="edit-card">
+          <h4 class="card-heading">{{ $t("views.admin.knowledgeManage.drawer.meta") }}</h4>
+          <el-form :model="editForm" label-width="88px" size="small">
+            <el-form-item :label="$t('views.admin.knowledgeManage.upload.docTitle')">
+              <el-input v-model="editForm.title" maxlength="200" show-word-limit />
+            </el-form-item>
+            <el-form-item :label="$t('views.admin.knowledgeManage.upload.category')">
+              <el-select v-model="editForm.category" class="w-100%">
+                <el-option
+                  v-for="cat in CATEGORY_KEYS"
+                  :key="cat"
+                  :label="$t(`views.admin.knowledgeManage.cat.${cat}`)"
+                  :value="cat"
+                />
+              </el-select>
+            </el-form-item>
+            <el-form-item :label="$t('views.admin.knowledgeManage.upload.authority')">
+              <el-input v-model="editForm.issuing_authority" maxlength="200" />
+            </el-form-item>
+            <el-form-item :label="$t('views.admin.knowledgeManage.upload.docNo')">
+              <el-input v-model="editForm.document_no" maxlength="100" />
+            </el-form-item>
+            <el-form-item :label="$t('views.admin.knowledgeManage.upload.version')">
+              <el-input v-model="editForm.version_label" maxlength="50" />
+            </el-form-item>
+            <el-form-item :label="$t('views.admin.knowledgeManage.upload.range')">
+              <el-date-picker
+                v-model="editRange"
+                type="daterange"
+                value-format="YYYY-MM-DD"
+                :start-placeholder="$t('views.admin.knowledgeManage.upload.from')"
+                :end-placeholder="$t('views.admin.knowledgeManage.upload.to')"
+                class="w-100%"
+              />
+            </el-form-item>
+          </el-form>
+          <el-button
+            type="primary"
+            size="small"
+            class="save-btn"
+            :loading="submitting"
+            @click="submitEdit"
+          >
+            {{ $t("views.admin.knowledgeManage.edit.submit") }}
+          </el-button>
+        </section>
+
+        <!-- 片段卡片 -->
+        <section class="edit-card">
+          <div class="card-head">
+            <h4 class="card-heading">
+              {{ $t("views.admin.knowledgeManage.chunkDrawer.title") }}
+            </h4>
+            <el-tag size="small" effect="plain">{{ chunks.length }}</el-tag>
+          </div>
+          <el-skeleton v-if="chunkLoading" :rows="4" animated />
+          <p v-else-if="!chunks.length" class="card-tip">
+            {{ $t("views.admin.knowledgeManage.chunkDrawer.empty") }}
+          </p>
+          <ul v-else class="chunk-list">
+            <li v-for="chunk in chunks" :key="chunk.id" class="chunk-item">
+              <div class="chunk-meta">
+                <span class="chunk-index">#{{ chunk.chunk_index + 1 }}</span>
+                <span v-if="chunk.heading_path" class="chunk-heading">{{ chunk.heading_path }}</span>
+                <el-tag size="small" :type="chunk.embedding_model ? 'success' : 'info'" effect="plain">
+                  {{
+                    chunk.embedding_model
+                      ? $t("views.admin.knowledgeManage.chunkDrawer.embedded")
+                      : $t("views.admin.knowledgeManage.chunkDrawer.notEmbedded")
+                  }}
+                </el-tag>
+              </div>
+              <p class="chunk-text">{{ chunk.excerpt }}</p>
+            </li>
+          </ul>
+        </section>
+      </div>
     </el-drawer>
   </div>
 </template>
@@ -423,7 +456,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import * as echarts from "echarts";
 import { ElMessage, ElMessageBox, type UploadFile, type UploadUserFile } from "element-plus";
-import { ArrowDown, Search, Upload, UploadFilled } from "@element-plus/icons-vue";
+import { Search, Upload, UploadFilled } from "@element-plus/icons-vue";
 import ChartCard from "@/components/ChartCard.vue";
 import AdminHero from "@/components/admin/AdminHero.vue";
 import AdminStat from "@/components/admin/AdminStat.vue";
@@ -497,10 +530,18 @@ const editForm = ref({
   version_label: ""
 });
 
-const chunkVisible = ref(false);
+/** 单文档向量化进行中的文档 id（按钮 loading） */
+const embeddingId = ref<string | null>(null);
+
 const chunkLoading = ref(false);
-const chunkDoc = ref<KnowledgeDocument | null>(null);
 const chunks = ref<KnowledgeChunk[]>([]);
+
+/** 抽屉内可执行的状态操作：待发布可发布、已发布可归档 */
+/** 待审核可发布；已归档可恢复发布（重新进入学生端检索池）。 */
+const canPublish = computed(
+  () => editTarget.value?.status === "pending_review" || editTarget.value?.status === "archived"
+);
+const canArchive = computed(() => editTarget.value?.status === "published");
 
 let pollTimer: ReturnType<typeof setTimeout> | null = null;
 let searchTimer: ReturnType<typeof setTimeout> | null = null;
@@ -528,6 +569,10 @@ const statusTagType = (status: string): "primary" | "success" | "warning" | "dan
 
 const isBusy = (row: KnowledgeDocument): boolean =>
   row.status === "uploaded" || row.status === "processing" || row.job?.status === "queued" || row.job?.status === "processing";
+
+/** 向量状态：片段全部带向量即「已量化」 */
+const vectorDone = (row: KnowledgeDocument): boolean =>
+  row.chunk_count > 0 && row.embedded_count >= row.chunk_count;
 
 /** 入库阶段文案：仅处理中显示 */
 const stageLabel = (row: KnowledgeDocument): string => {
@@ -660,7 +705,7 @@ const submitUpload = async (): Promise<void> => {
   }
 };
 
-const openEdit = (row: KnowledgeDocument): void => {
+const openEdit = async (row: KnowledgeDocument): Promise<void> => {
   editTarget.value = row;
   editForm.value = {
     title: row.title,
@@ -672,6 +717,14 @@ const openEdit = (row: KnowledgeDocument): void => {
   editRange.value =
     row.effective_from && row.effective_to ? [row.effective_from, row.effective_to] : null;
   editVisible.value = true;
+  chunkLoading.value = true;
+  chunks.value = [];
+  try {
+    const result = await knowledgeApi.chunks(row.id);
+    chunks.value = result.items;
+  } finally {
+    chunkLoading.value = false;
+  }
 };
 
 const submitEdit = async (): Promise<void> => {
@@ -699,23 +752,31 @@ const submitEdit = async (): Promise<void> => {
   }
 };
 
-const openChunks = async (row: KnowledgeDocument): Promise<void> => {
-  chunkDoc.value = row;
-  chunkVisible.value = true;
-  chunkLoading.value = true;
-  chunks.value = [];
-  try {
-    const result = await knowledgeApi.chunks(row.id);
-    chunks.value = result.items;
-  } finally {
-    chunkLoading.value = false;
-  }
+/** 状态变更后同步抽屉数据；文档被当前筛选/分页排除时直接关闭抽屉。 */
+const syncEditTarget = (id: string): void => {
+  if (editTarget.value?.id !== id) return;
+  const next = documents.value.find((d) => d.id === id) ?? null;
+  editTarget.value = next;
+  if (!next) editVisible.value = false;
 };
 
 const doPublish = async (row: KnowledgeDocument): Promise<void> => {
+  const restoring = row.status === "archived";
+  if (restoring) {
+    await ElMessageBox.confirm(
+      t("views.admin.knowledgeManage.confirm.restore"),
+      t("views.admin.knowledgeManage.op.restore"),
+      { type: "warning" }
+    );
+  }
   await knowledgeApi.publish(row.id);
-  ElMessage.success(t("views.admin.knowledgeManage.op.published"));
+  ElMessage.success(
+    restoring
+      ? t("views.admin.knowledgeManage.op.restored")
+      : t("views.admin.knowledgeManage.op.published")
+  );
   await Promise.all([loadDocs(), loadStats()]);
+  syncEditTarget(row.id);
 };
 
 const doArchive = async (row: KnowledgeDocument): Promise<void> => {
@@ -727,12 +788,29 @@ const doArchive = async (row: KnowledgeDocument): Promise<void> => {
   await knowledgeApi.archive(row.id);
   ElMessage.success(t("views.admin.knowledgeManage.op.archived"));
   await Promise.all([loadDocs(), loadStats()]);
+  // 抽屉内状态同步刷新，避免归档后仍显示「归档」按钮
+  syncEditTarget(row.id);
 };
 
-const doReprocess = async (row: KnowledgeDocument): Promise<void> => {
-  await knowledgeApi.reprocess(row.id);
-  ElMessage.success(t("views.admin.knowledgeManage.op.requeued"));
-  await Promise.all([loadDocs(), loadStats()]);
+const doReembed = async (row: KnowledgeDocument): Promise<void> => {
+  embeddingId.value = row.id;
+  try {
+    const result = await knowledgeApi.embedDocument(row.id);
+    if (result.embedded > 0) {
+      ElMessage.success(t("views.admin.knowledgeManage.op.reembedDone", { n: result.embedded }));
+    } else {
+      ElMessage.info(t("views.admin.knowledgeManage.op.reembedNone"));
+    }
+    await Promise.all([loadDocs(), loadStats()]);
+    if (editVisible.value && editTarget.value?.id === row.id) {
+      const result2 = await knowledgeApi.chunks(row.id);
+      chunks.value = result2.items;
+    }
+  } catch {
+    ElMessage.error(t("views.admin.knowledgeManage.op.reembedFailed"));
+  } finally {
+    embeddingId.value = null;
+  }
 };
 
 const doDelete = async (row: KnowledgeDocument): Promise<void> => {
@@ -744,13 +822,6 @@ const doDelete = async (row: KnowledgeDocument): Promise<void> => {
   await knowledgeApi.remove(row.id);
   ElMessage.success(t("views.admin.knowledgeManage.op.deleted"));
   await reload();
-};
-
-const onCommand = (command: string | number | object, row: KnowledgeDocument): void => {
-  const action = String(command);
-  if (action === "edit") openEdit(row);
-  else if (action === "reprocess") void doReprocess(row);
-  else if (action === "delete") void doDelete(row);
 };
 
 /** 补向量：只给存量片段写 embedding，不重切分、不改文档状态 */
@@ -898,6 +969,22 @@ onBeforeUnmount(() => {
 
 /* 片段抽屉 */
 .chunk-head h3 { margin: 0 0 4px; font-size: 16px; }
+
+/* 编辑抽屉 */
+.edit-drawer { display: flex; flex-direction: column; gap: 12px; }
+.edit-card {
+  padding: 16px 18px;
+  background: var(--el-fill-color-lighter);
+  border: 1px solid color-mix(in srgb, var(--el-border-color) 60%, transparent);
+  border-radius: 14px;
+}
+.doc-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.doc-head h3 { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.4; }
+.doc-stats { display: flex; gap: 14px; margin-top: 8px; font-size: 12px; color: var(--el-text-color-secondary); }
+.doc-actions { display: flex; gap: 8px; margin-top: 12px; }
+.card-heading { margin: 0 0 8px; font-size: 14px; font-weight: 600; }
+.save-btn { margin-top: 4px; width: 100%; }
+.card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .chunk-list { list-style: none; margin: 12px 0 0; padding: 0; }
 .chunk-item {
   padding: 10px 12px;

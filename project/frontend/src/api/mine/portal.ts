@@ -20,6 +20,8 @@ export interface MyApplication {
   job_id: string;
   job_title: string;
   company: string;
+  /** 公司头像（同公司共享，未设置时为 null） */
+  company_logo: string | null;
   status: ApplicationStatus;
   cover_letter: string | null;
   /** 最近一次状态推进的备注 */
@@ -33,12 +35,17 @@ export interface MyInterview {
   application_id: string;
   job_title: string;
   company: string;
+  /** 公司头像（同公司共享，未设置时为 null） */
+  company_logo: string | null;
   round: number;
   scheduled_at: string | null;
   mode: "online" | "onsite" | null;
   location: string | null;
   meeting_url: string | null;
   status: string;
+  /** 已提交的改期 / 无法参加原因（null = 无待处理申请） */
+  reschedule_note: string | null;
+  reschedule_requested_at: string | null;
 }
 
 export interface MyOffer {
@@ -46,6 +53,8 @@ export interface MyOffer {
   application_id: string;
   job_title: string;
   company: string;
+  /** 公司头像（同公司共享，未设置时为 null） */
+  company_logo: string | null;
   position: string | null;
   salary: string | null;
   status: string;
@@ -64,12 +73,25 @@ export interface HollandScores {
   C: number;
 }
 
+/** AI 深度解读（后端 /me/holland/report 落库的结构） */
+export interface HollandAiReport {
+  profile: string;
+  strengths: { name: string; evidence: string }[];
+  fit_roles: { title: string; match: number; reason: string }[];
+  fit_majors: { name: string; reason: string }[];
+  development: string[];
+  interview_angles: string[];
+  risks: string[];
+}
+
 export interface HollandResult {
   id: string;
   code: string;
   scores: HollandScores;
   answers: Record<string, number>;
   created_at: string;
+  /** 为空表示尚未生成深度解读 */
+  ai_report: HollandAiReport | null;
 }
 
 export const HOLLAND_KEYS: (keyof HollandScores)[] = ["R", "I", "A", "S", "E", "C"];
@@ -86,6 +108,14 @@ export const listMyInterviews = (limit = 50) =>
 export const confirmMyInterview = (id: string) =>
   request<void>({ url: `/me/interviews/${id}/confirm`, method: "post" });
 
+/** 学生撤回投递（仅「已投递 / 初筛中」可撤回，记录保留为「已撤回」） */
+export const withdrawMyApplication = (id: string) =>
+  request<void>({ url: `/me/applications/${id}/withdraw`, method: "post" });
+
+/** 申请面试改期 / 说明无法参加（原因必填） */
+export const rescheduleMyInterview = (id: string, note: string) =>
+  request<void>({ url: `/me/interviews/${id}/reschedule`, method: "post", data: { note } });
+
 export const listMyOffers = (limit = 50) =>
   request<MyOffer[]>({ url: "/me/offers", method: "get", params: { limit } });
 
@@ -98,3 +128,7 @@ export const getMyHolland = () =>
 
 export const submitMyHolland = (data: { answers: HollandAnswers; scores: HollandScores }) =>
   request<HollandResult>({ url: "/me/holland", method: "post", data });
+
+/** 为最近一次测评生成 AI 深度解读（模型耗时较长，超时放宽） */
+export const generateMyHollandReport = () =>
+  request<HollandResult>({ url: "/me/holland/report", method: "post", timeout: 150000 });

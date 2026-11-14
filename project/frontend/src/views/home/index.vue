@@ -52,7 +52,7 @@
           <header class="p-head">
             <div>
               <h3>{{ $t("views.portal.board.scoreTrend") }}</h3>
-              <p v-if="board.plan">{{ board.plan.title }} v{{ board.plan.version }}</p>
+              <p v-if="board.plan">{{ board.plan.title }}</p>
             </div>
             <div v-if="scoreStats" class="p-meta">
               <span>{{ $t("views.portal.board.latest", { n: scoreStats.latest }) }}</span>
@@ -114,7 +114,7 @@
                 :stroke-width="8"
                 :show-text="false"
               />
-              <span class="pct">{{ board.plan.progress }}% <small>v{{ board.plan.version }}</small></span>
+              <span class="pct">{{ board.plan.progress }}%</span>
             </div>
           </template>
           <div v-else class="p-empty slim">

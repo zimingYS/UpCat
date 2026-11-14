@@ -396,6 +396,12 @@ pub trait KnowledgeRepo: Send + Sync {
     async fn count_embedded_chunks(&self) -> RepoResult<i64>;
     /// 列出尚无向量的活跃片段（只取 id 与正文），最多 `limit` 条。
     async fn list_chunks_missing_embedding(&self, limit: i64) -> RepoResult<Vec<PendingEmbedding>>;
+    /// 列出指定文档内尚无向量的活跃片段（单文档回填用），最多 `limit` 条。
+    async fn list_chunks_missing_embedding_in_document(
+        &self,
+        document_id: Uuid,
+        limit: i64,
+    ) -> RepoResult<Vec<PendingEmbedding>>;
     /// 只回填向量三列；片段正文与文档状态一概不动。
     async fn set_chunk_embedding(
         &self,

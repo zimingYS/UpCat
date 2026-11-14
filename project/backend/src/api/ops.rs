@@ -451,7 +451,12 @@ pub async fn system_info(
             cache_ttl_seconds: state.cache.ttl_seconds(),
             ai_configured: state.config.ai_configured(),
             ai_provider: state.config.ai_provider.clone(),
-            ai_chat_model: state.config.ai_chat_model.clone(),
+            ai_chat_model: if state.config.ai_chat_model.is_empty() {
+                // Rust 侧未配置 chat 模型名时回退 Python 服务侧的 LLM_MODEL
+                state.config.llm_chat_model.clone()
+            } else {
+                state.config.ai_chat_model.clone()
+            },
             ai_embedding_model: state.config.ai_embedding_model.clone(),
             ingestion_worker_enabled: state.config.ingestion_worker_enabled,
         },
@@ -460,7 +465,7 @@ pub async fn system_info(
     )))
 }
 
-fn require_admin(context: &AuthContext) -> Result<(), AppError> {
+pub(crate) fn require_admin(context: &AuthContext) -> Result<(), AppError> {
     if context.user.is_admin() {
         Ok(())
     } else {

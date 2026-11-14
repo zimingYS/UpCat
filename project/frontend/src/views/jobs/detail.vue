@@ -328,7 +328,8 @@ const submitApply = async () => {
 const closeSuccess = () => { successDialog.value = false; };
 const viewProgress = () => {
   successDialog.value = false;
-  void router.push("/portal");
+  // 跳学生端「投递进度」页（/portal 路由不存在，会被兜底重定向回首页）
+  void router.push("/applications");
 };
 
 const match = computed<MatchResult>(() =>

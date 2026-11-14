@@ -39,6 +39,8 @@ pub struct StudyPlan {
     pub id: Uuid,
     pub version: i32,
     pub is_current: bool,
+    /// 绑定的升学目标（生成时指定；手动/兜底规划为空）。
+    pub target_id: Option<Uuid>,
     pub title: String,
     /// 阶段/任务内容，结构由生成方约定（AI 产出：`{phases:[...], advice:[...]}`）。
     pub content: Value,
@@ -58,9 +60,60 @@ pub struct PlanCheckin {
     pub note: Option<String>,
 }
 
+/// 学生水平基准：把目标院校位次换算成「冲 / 稳 / 保」的比较尺。
+///
+/// 位次的两种来源按优先级排列：手填位次 > 分数插值估算。
+/// 分数同样两种来源：手填分数 > 最近一次带模考分的打卡。
+#[derive(Debug, Clone, Serialize)]
+pub struct PlanBaseline {
+    /// 基准位次（越小越好）。
+    pub rank: Option<i32>,
+    /// 位次来源：`manual`（手填）/ `estimated`（按分数插值）/ `none`。
+    pub rank_source: String,
+    /// 基准分数（考研初试量纲，0-500）。
+    pub score: Option<i32>,
+    /// 分数来源：`manual`（手填）/ `mock`（最近一次模考打卡）/ `none`。
+    pub score_source: String,
+    /// 模考分对应的打卡日期。
+    pub score_date: Option<NaiveDate>,
+    /// 插值估算时用到的「分数-位次」样本数（0 表示无法估算）。
+    pub sample_size: i64,
+}
+
+impl PlanBaseline {
+    /// 空基准：没有任何可用数据，前端回退到院校库三分位粗分。
+    pub fn empty() -> Self {
+        Self {
+            rank: None,
+            rank_source: "none".to_string(),
+            score: None,
+            score_source: "none".to_string(),
+            score_date: None,
+            sample_size: 0,
+        }
+    }
+}
+
 /// 规划仓储。
 #[async_trait]
 pub trait PlanRepo: Send + Sync {
+    /// 读取手填基准（分数, 位次）。
+    async fn baseline(&self, student_id: Uuid) -> RepoResult<(Option<i32>, Option<i32>)>;
+
+    /// 写入手填基准；两个值都为 `None` 时清除。
+    async fn set_baseline(
+        &self,
+        student_id: Uuid,
+        score: Option<i32>,
+        rank: Option<i32>,
+    ) -> RepoResult<()>;
+
+    /// 最近一次带模考分的打卡（日期, 分数）。
+    async fn latest_mock(&self, student_id: Uuid) -> RepoResult<Option<(NaiveDate, f64)>>;
+
+    /// 「分数 → 位次」样本曲线（按分数降序），供插值估算基准位次。
+    async fn score_rank_curve(&self) -> RepoResult<Vec<(i32, i32)>>;
+
     /// 目标列表（带院校/专业名与录取登记锁定标记）。
     async fn list_targets(&self, student_id: Uuid) -> RepoResult<Vec<StudyTarget>>;
 

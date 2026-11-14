@@ -106,6 +106,7 @@ type PlanRow = (
     String,
     String,
     chrono::DateTime<chrono::Utc>,
+    Option<Uuid>,
 );
 
 fn map_plan(row: PlanRow) -> StudyPlan {
@@ -113,6 +114,7 @@ fn map_plan(row: PlanRow) -> StudyPlan {
         id: row.0,
         version: row.1,
         is_current: row.2,
+        target_id: row.8,
         title: row.3,
         content: row.4,
         generated_by: row.5,
@@ -123,6 +125,74 @@ fn map_plan(row: PlanRow) -> StudyPlan {
 
 #[async_trait]
 impl PlanRepo for SqlxPlanRepo {
+    async fn baseline(&self, student_id: Uuid) -> RepoResult<(Option<i32>, Option<i32>)> {
+        let pool = self.pool()?;
+        let row = sqlx::query_as::<_, (Option<i32>, Option<i32>)>(
+            "SELECT baseline_score, baseline_rank FROM student_profiles WHERE user_id = $1",
+        )
+        .bind(student_id)
+        .fetch_optional(pool)
+        .await
+        .map_err(map_db_error)?;
+        Ok(row.unwrap_or((None, None)))
+    }
+
+    async fn set_baseline(
+        &self,
+        student_id: Uuid,
+        score: Option<i32>,
+        rank: Option<i32>,
+    ) -> RepoResult<()> {
+        let pool = self.pool()?;
+        // 学生档案可能在注册后才补建，用 upsert 兜底（student_no 空串不参与唯一约束）。
+        sqlx::query(
+            "INSERT INTO student_profiles (user_id, student_no, baseline_score, baseline_rank) \
+             VALUES ($1, '', $2, $3) \
+             ON CONFLICT (user_id) DO UPDATE SET \
+                baseline_score = EXCLUDED.baseline_score, \
+                baseline_rank = EXCLUDED.baseline_rank, \
+                updated_at = now()",
+        )
+        .bind(student_id)
+        .bind(score)
+        .bind(rank)
+        .execute(pool)
+        .await
+        .map_err(map_db_error)?;
+        Ok(())
+    }
+
+    async fn latest_mock(&self, student_id: Uuid) -> RepoResult<Option<(NaiveDate, f64)>> {
+        let pool = self.pool()?;
+        let row = sqlx::query_as::<_, (NaiveDate, f64)>(
+            "SELECT log_date, mock_score::float8 FROM plan_checkins \
+             WHERE student_id = $1 AND mock_score IS NOT NULL \
+             ORDER BY log_date DESC, created_at DESC LIMIT 1",
+        )
+        .bind(student_id)
+        .fetch_optional(pool)
+        .await
+        .map_err(map_db_error)?;
+        Ok(row)
+    }
+
+    async fn score_rank_curve(&self) -> RepoResult<Vec<(i32, i32)>> {
+        let pool = self.pool()?;
+        // 同一分数取平均位次：招生规模不同的院校会让单个样本抖动很大，
+        // 聚合后曲线才单调，插值结果不会出现「分数高反而位次低」的荒谬值。
+        let rows = sqlx::query_as::<_, (i32, i32)>(
+            "SELECT min_score, round(avg(min_rank))::int \
+             FROM admission_records \
+             WHERE min_rank IS NOT NULL AND min_score IS NOT NULL \
+               AND year = (SELECT max(year) FROM admission_records WHERE min_rank IS NOT NULL) \
+             GROUP BY min_score ORDER BY min_score DESC",
+        )
+        .fetch_all(pool)
+        .await
+        .map_err(map_db_error)?;
+        Ok(rows)
+    }
+
     async fn list_targets(&self, student_id: Uuid) -> RepoResult<Vec<StudyTarget>> {
         let pool = self.pool()?;
         let rows = sqlx::query_as::<_, TargetRow>(TARGET_SQL)
@@ -209,7 +279,7 @@ impl PlanRepo for SqlxPlanRepo {
     async fn current_plan(&self, student_id: Uuid) -> RepoResult<Option<StudyPlan>> {
         let pool = self.pool()?;
         let row = sqlx::query_as::<_, PlanRow>(
-            "SELECT id, version, is_current, title, content, generated_by, status, created_at \
+            "SELECT id, version, is_current, title, content, generated_by, status, created_at, target_id \
              FROM study_plans WHERE student_id = $1 AND is_current",
         )
         .bind(student_id)
@@ -248,7 +318,7 @@ impl PlanRepo for SqlxPlanRepo {
         let row = sqlx::query_as::<_, PlanRow>(
             "INSERT INTO study_plans (student_id, target_id, version, is_current, title, content, generated_by) \
              VALUES ($1, $2, $3, true, $4, $5, $6) \
-             RETURNING id, version, is_current, title, content, generated_by, status, created_at",
+             RETURNING id, version, is_current, title, content, generated_by, status, created_at, target_id",
         )
         .bind(student_id)
         .bind(target_id)

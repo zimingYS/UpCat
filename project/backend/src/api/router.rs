@@ -13,9 +13,10 @@ use tower_http::trace::TraceLayer;
 use crate::api::auth_middleware::auth_guard;
 use crate::api::middleware::request_id;
 use crate::api::{
-    api_key, article, assistant, auth, avatar, consultation, dashboard, destination, health,
-    institution, internal, job, job_flow, knowledge, monitor, notification, ops, plan, prompt,
-    realtime, report, resume, stats, tag, user_manage,
+    api_key, article, assessment, assistant, auth, avatar, consultation, dashboard, destination,
+    health, institution, internal,
+    job, job_flow, knowledge, monitor, notification, ops, plan, prompt, realtime, report, resume,
+    site, stats, tag, user_manage,
 };
 use crate::error::{ApiError, AppError, ErrorCode, RequestId};
 use crate::state::AppState;
@@ -37,6 +38,34 @@ pub fn build_router(state: AppState) -> Router {
         )
         .route("/me/feedbacks", get(assistant::my_feedbacks))
         .route("/me/applications", post(job_flow::apply_job))
+        // 学生本人求职进展（投递 / 面试 / Offer，均为本人视角）
+        .route("/me/applications", get(job_flow::my_applications))
+        // 学生撤回投递（仅已投递 / 初筛中）
+        .route(
+            "/me/applications/{id}/withdraw",
+            post(job_flow::withdraw_my_application),
+        )
+        .route("/me/interviews", get(job_flow::my_interviews))
+        .route(
+            "/me/interviews/{id}/confirm",
+            post(job_flow::confirm_my_interview),
+        )
+        // 学生申请面试改期 / 说明无法参加
+        .route(
+            "/me/interviews/{id}/reschedule",
+            post(job_flow::reschedule_my_interview),
+        )
+        .route("/me/offers", get(job_flow::my_offers))
+        .route("/me/offers/{id}/respond", post(job_flow::respond_my_offer))
+        // 职业测评（霍兰德 RIASEC）：读取最近一次 / 提交一次测评 / 生成 AI 深度解读
+        .route(
+            "/me/holland",
+            get(assessment::my_holland).post(assessment::submit_holland),
+        )
+        .route(
+            "/me/holland/report",
+            post(assessment::my_holland_report),
+        )
         .route(
             "/me/resumes",
             get(resume::list_my_resumes).post(resume::create_my_resume),
@@ -70,6 +99,10 @@ pub fn build_router(state: AppState) -> Router {
             patch(plan::update_target).delete(plan::delete_target),
         )
         .route("/plan/current", get(plan::current_plan))
+        .route(
+            "/plan/baseline",
+            get(plan::get_baseline).put(plan::update_baseline),
+        )
         .route("/plan/generate", post(plan::generate_plan))
         .route(
             "/plan/checkins",
@@ -106,17 +139,26 @@ pub fn build_router(state: AppState) -> Router {
         .route("/avatars/presets", get(avatar::presets))
         .route("/avatars/presets/{key}", get(avatar::preset_file))
         .route("/avatars/uploads/{file}", get(avatar::upload_file))
+        // 公司头像静态资源（公开）：职位卡片、投递与面试页用 `<img>` 直读
+        .route("/company-logos/{file}", get(job::company_logo_file))
         .route("/health/database", get(health::health_database))
         .route("/health/cache", get(health::health_cache))
         // WebSocket 自查鉴权（票据由 `POST /ws/ticket` 签发，建连即作废）
         .route("/ws/notifications", get(realtime::notifications_ws))
         .route("/auth/login", post(auth::login))
+        // 站点外观配置（公开读）：登录页未登录就要取壁纸分配；菜单/页面开关非敏感
+        .route("/site/config", get(site::get_config))
+        // 上传壁纸图片（公开）：登录页背景用 `<img>`/CSS 直读，无法携带 Bearer
+        .route("/site/wallpapers/{file}", get(site::wallpaper_file))
         .route("/auth/captcha", get(auth::captcha))
         .route("/auth/register", post(auth::register))
         // 内网工具接口：服务令牌鉴权（不走用户令牌），未配置 INTERNAL_TOKEN 时 503
         .route("/internal/tools/rag", post(internal::rag_search))
         // 院校库检索：AI 的 school_search 节点回调（分数线/位次/层次对比类问题）
         .route("/internal/tools/schools", post(internal::school_search))
+        // L2 个人上下文工具（Wave A）：必须带 X-Context-Token，uid 只取令牌声明
+        .route("/internal/tools/profile_context", post(internal::profile_context))
+        .route("/internal/tools/job_match", post(internal::job_match))
         // 运行时密钥回查：管理端为准，Python/Rust 各自带 TTL 缓存调用
         .route("/internal/tools/api-key", get(internal::api_key))
         // 兼容旧路径（等价于 ?kind=search），便于滚动升级时不中断
@@ -170,6 +212,10 @@ pub fn build_router(state: AppState) -> Router {
             post(knowledge::reprocess_document),
         )
         .route(
+            "/admin/documents/{document_id}/embeddings",
+            post(knowledge::embed_document),
+        )
+        .route(
             "/admin/documents/{document_id}/publish",
             post(knowledge::publish_document),
         )
@@ -200,6 +246,14 @@ pub fn build_router(state: AppState) -> Router {
         .route(
             "/admin/notifications/broadcast",
             post(realtime::broadcast_notification),
+        )
+        // 站点管理配置：仅管理员可写
+        .route("/admin/site/config", put(site::put_config))
+        // 壁纸库：上传 / 删除（仅管理员，权限在 handler 内校验）
+        .route("/admin/site/wallpapers", post(site::upload_wallpaper))
+        .route(
+            "/admin/site/wallpapers/{id}",
+            delete(site::delete_wallpaper),
         )
         .route_layer(axum::middleware::from_fn_with_state(
             state.clone(),
@@ -286,6 +340,7 @@ fn content_routes(state: AppState) -> Router<AppState> {
         )
         // 学生端资讯中心：登录即可读（服务层强制只出 published）
         .route("/articles", get(article::list_published_articles))
+        .route("/articles/{id}", get(article::get_article))
         .route("/articles/{id}/read", post(article::record_article_view))
         .route("/teacher/resumes", get(resume::list_resumes))
         .route("/teacher/resumes/stats", get(resume::resume_stats))
@@ -496,6 +551,8 @@ fn job_routes(state: AppState) -> Router<AppState> {
             "/admin/jobs/{id}/tags",
             axum::routing::put(job::set_job_tags),
         )
+        // 公司头像上传（教师 / 管理员，权限在 handler 内校验）
+        .route("/admin/company-logos", post(job::upload_company_logo))
         // 教师端：同一组 handler，服务层按角色把范围收窄到「本人发布的职位」
         .route(
             "/teacher/jobs",
@@ -520,7 +577,25 @@ fn job_routes(state: AppState) -> Router<AppState> {
             patch(job_flow::update_application_status),
         )
         .route("/admin/interviews", get(job_flow::list_interviews))
+        // 处理学生改期申请（教师 / 管理员，教师只能处理本人职位的面试）
+        .route(
+            "/admin/interviews/{id}/reschedule",
+            patch(job_flow::resolve_interview_reschedule),
+        )
         .route("/admin/offers", get(job_flow::list_offers))
+        // 教师端：同一组 handler，服务层按角色把范围收窄到「本人发布的职位」
+        .route("/teacher/applications", get(job_flow::list_applications))
+        .route("/teacher/applications/summary", get(job_flow::flow_summary))
+        .route(
+            "/teacher/applications/{id}/status",
+            patch(job_flow::update_application_status),
+        )
+        .route("/teacher/interviews", get(job_flow::list_interviews))
+        .route(
+            "/teacher/interviews/{id}/reschedule",
+            patch(job_flow::resolve_interview_reschedule),
+        )
+        .route("/teacher/offers", get(job_flow::list_offers))
         .route_layer(axum::middleware::from_fn_with_state(
             state.clone(),
             auth_guard,

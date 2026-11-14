@@ -50,6 +50,8 @@ services:
       # 对话侧密钥（透传给 backend 用于 API Key 管理自动导入；对话请求仍由 Python 服务发起）
       LLM_BASE_URL: "${LLM_BASE_URL:-}"
       LLM_API_KEY: "${LLM_API_KEY:-}"
+      # 对话模型名（系统信息页展示用；真实调用方是 Python 服务）
+      LLM_MODEL: "${LLM_MODEL:-deepseek-chat}"
       # 联网搜索密钥（火山豆包）：启动时若管理端没有记录则用它播种，之后以后台为准。
       # 真正的调用方是 Python 服务（它经 /internal/tools/search-key 回查管理端）。
       DOUBAO_SEARCH_API_KEY: "${DOUBAO_SEARCH_API_KEY:-}"
@@ -97,6 +99,9 @@ services:
       LLM_API_KEY: "${LLM_API_KEY:-}"
       LLM_MODEL: "${LLM_MODEL:-deepseek-chat}"
       LLM_TIMEOUT_SECONDS: "60"
+      # 输出上限：结构化任务（简历诊断 / 测评报告 / 规划）需要长 JSON，
+      # 1024 会在 2000 字符左右截断成非法 JSON；单次调用还可在代码里覆盖。
+      LLM_MAX_TOKENS: "${LLM_MAX_TOKENS:-4096}"
       # 扫描件 OCR（可选增强）：扫描版 PDF 无文字层时，用视觉模型逐页识别
       # 复用 AI_API_KEY（硅基流动 embedding 那套）；不填 VLM_MODEL 即关闭，退化为提示换格式
       AI_API_KEY: "${AI_API_KEY:-}"

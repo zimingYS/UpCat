@@ -2,7 +2,7 @@
   <div class="admin-shell">
     <AdminHero
       title="招聘信息"
-      subtitle="发布与维护面向学生的招聘职位，集中处理投递并跟进面试与 Offer 直至签约。"
+      subtitle="发布并维护面向学生的职位，集中处理投递、面试与签约全流程"
     >
       <template #actions>
         <el-button v-if="view === 'manage'" type="primary" @click="openCreate">
@@ -75,6 +75,7 @@
             :class="{ active: selectedId === job.id }"
             @click="selectedId = job.id"
           >
+            <CompanyAvatar :company="job.company" :logo="job.company_logo" :size="34" :radius="8" class="job-row-logo" />
             <div class="job-row-main">
               <p class="job-row-title">
                 {{ job.title }}
@@ -121,7 +122,7 @@
       <aside class="detail-card">
         <template v-if="selected">
           <div class="detail-head">
-            <span class="company-logo">{{ selected.company.charAt(0) }}</span>
+            <CompanyAvatar :company="selected.company" :logo="selected.company_logo" :size="46" :radius="12" />
             <div class="detail-title">
               <p class="detail-name">{{ selected.title }}</p>
               <p class="detail-company">
@@ -178,130 +179,22 @@
       </aside>
     </div>
 
-    <!-- ========== 投递处理 ========== -->
-    <div v-else-if="view === 'applications'" class="table-card">
-      <div class="flow-summary">
-        <span>待筛选 <b>{{ flow.submitted }}</b></span>
-        <span>筛选中 <b>{{ flow.screening }}</b></span>
-        <span>面试中 <b>{{ flow.interview }}</b></span>
-        <span>已发 Offer <b>{{ flow.offer }}</b></span>
-        <span>已接受 <b>{{ flow.accepted }}</b></span>
-        <span>已拒绝 <b>{{ flow.rejected }}</b></span>
-      </div>
-      <div class="filter-row">
-        <input
-          v-model="appKeyword"
-          type="text"
-          class="filter-search"
-          placeholder="搜索学生 / 职位 / 公司"
-          @input="onAppSearchInput"
-        />
-        <select v-model="appStatusFilter" class="filter-select" @change="onAppFilterChange">
-          <option value="">全部状态</option>
-          <option value="submitted">待筛选</option>
-          <option value="screening">筛选中</option>
-          <option value="interview">面试中</option>
-          <option value="offer">已发 Offer</option>
-          <option value="accepted">已接受</option>
-          <option value="rejected">已拒绝</option>
-        </select>
-      </div>
-      <el-table v-loading="appLoading" :data="applications" size="default" height="100%" class="app-table">
-        <el-table-column label="学生" min-width="140">
-          <template #default="{ row }">
-            <p class="cell-name">{{ row.student_name }}</p>
-            <p class="cell-sub">{{ row.student_no || row.major || "—" }}</p>
-          </template>
-        </el-table-column>
-        <el-table-column label="投递职位" min-width="200">
-          <template #default="{ row }">
-            <p class="cell-name">{{ row.job_title }}</p>
-            <p class="cell-sub">{{ row.company }}</p>
-          </template>
-        </el-table-column>
-        <el-table-column label="简历" min-width="160">
-          <template #default="{ row }">{{ row.resume_title || "无简历" }}</template>
-        </el-table-column>
-        <el-table-column label="状态" width="110">
-          <template #default="{ row }">
-            <span class="app-badge" :class="row.status">{{ appStatusLabel(row.status) }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column label="最近备注" min-width="150">
-          <template #default="{ row }">{{ row.last_remark || "—" }}</template>
-        </el-table-column>
-        <el-table-column label="更新时间" width="120">
-          <template #default="{ row }">{{ formatTime(row.updated_at) }}</template>
-        </el-table-column>
-        <el-table-column label="操作" width="210" fixed="right">
-          <template #default="{ row }">
-            <div class="advance-group">
-              <button
-                v-for="s in nextStatuses(row.status)"
-                :key="s"
-                type="button"
-                class="advance-btn"
-                :class="s"
-                @click="advance(row, s)"
-              >{{ appStatusLabel(s) }}</button>
-            </div>
-          </template>
-        </el-table-column>
-      </el-table>
-      <div class="list-pager">
-        <el-pagination
-          v-model:current-page="appPage"
-          v-model:page-size="appPageSize"
-          :total="appTotal"
-          :page-sizes="[10, 20, 50]"
-          layout="total, sizes, prev, pager, next"
-          small
-          background
-          @current-change="fetchApplications"
-          @size-change="onAppSizeChange"
-        />
-      </div>
-    </div>
+    <!-- ========== 投递处理 / 面试与 Offer（与教师端共用 FlowBoard） ========== -->
+    <FlowBoard
+      v-else-if="view === 'applications'"
+      scope="admin"
+      view="applications"
+      :job-id="flowJobId"
+      @clear-job="flowJobId = ''"
+    />
+    <FlowBoard v-else scope="admin" view="interview" />
 
-    <!-- ========== 面试与 Offer ========== -->
-    <div v-else class="interview-grid">
-      <div class="table-card">
-        <div class="panel-title">面试安排</div>
-        <div v-if="!interviews.length" class="rows-empty">暂无面试安排记录</div>
-        <div v-for="iv in interviews" :key="iv.id" class="flow-item">
-          <div>
-            <p class="cell-name">{{ iv.student_name }} · {{ iv.job_title }}</p>
-            <p class="cell-sub">
-              第 {{ iv.round }} 轮 · {{ iv.mode === "online" ? "线上" : "现场" }}
-              <template v-if="iv.scheduled_at"> · {{ formatTime(iv.scheduled_at) }}</template>
-              <template v-if="iv.location"> · {{ iv.location }}</template>
-              <template v-if="iv.meeting_url"> · 会议链接已建</template>
-            </p>
-          </div>
-          <span class="iv-status">{{ ivStatusLabel(iv.status) }}</span>
-        </div>
-      </div>
-      <div class="table-card">
-        <div class="panel-title">Offer 记录</div>
-        <div v-if="!offers.length" class="rows-empty">暂无 Offer 记录</div>
-        <div v-for="o in offers" :key="o.id" class="flow-item">
-          <div>
-            <p class="cell-name">{{ o.student_name }} · {{ o.job_title }}</p>
-            <p class="cell-sub">
-              {{ o.company }} · {{ o.position || "—" }} · {{ o.salary || "薪资面议" }}
-              <template v-if="o.expires_at"> · 有效期至 {{ formatTime(o.expires_at) }}</template>
-            </p>
-          </div>
-          <span class="iv-status" :class="o.status">{{ offerStatusLabel(o.status) }}</span>
-        </div>
-      </div>
-    </div>
-
-    <!-- 新建 / 编辑职位弹窗 -->
-    <el-dialog
+    <!-- 新建 / 编辑职位抽屉（右侧滑出） -->
+    <el-drawer
       v-model="jobDialog.visible"
       :title="jobDialog.mode === 'create' ? '发布职位' : `编辑 ${jobDialog.originalTitle}`"
-      width="640px"
+      direction="rtl"
+      size="620px"
       destroy-on-close
     >
       <el-form label-width="90px">
@@ -310,6 +203,26 @@
         </el-form-item>
         <el-form-item label="公司名称" required>
           <el-input v-model="jobDialog.company" maxlength="60" placeholder="如 字节跳动" />
+        </el-form-item>
+        <el-form-item label="公司头像">
+          <div class="logo-field">
+            <CompanyAvatar :company="jobDialog.company" :logo="jobDialog.company_logo || null" :size="56" :radius="14" />
+            <div class="logo-field-main">
+              <div class="logo-field-actions">
+                <el-upload
+                  :show-file-list="false"
+                  accept="image/png,image/jpeg,image/webp"
+                  :before-upload="onLogoPick"
+                >
+                  <el-button size="small" :loading="logoUploading">上传图片</el-button>
+                </el-upload>
+                <el-button v-if="jobDialog.company_logo" size="small" link type="danger" @click="jobDialog.company_logo = ''">
+                  恢复默认
+                </el-button>
+              </div>
+              <p class="logo-hint">png / jpg / webp，≤ 2MB。头像按公司名共享，该公司下所有职位同步显示。</p>
+            </div>
+          </div>
         </el-form-item>
         <el-form-item label="类型">
           <div class="form-inline">
@@ -362,13 +275,14 @@
           {{ jobDialog.mode === "create" ? (jobDialog.publishNow ? "发布" : "保存草稿") : "保存并生效" }}
         </el-button>
       </template>
-    </el-dialog>
+    </el-drawer>
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from "vue";
 import { Plus } from "@element-plus/icons-vue";
+import CompanyAvatar from "@/components/jobs/CompanyAvatar.vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import {
   jobApi,
@@ -376,14 +290,7 @@ import {
   type JobStats,
   type JobStatus,
 } from "@/api/job.ts";
-import {
-  jobFlowApi,
-  type ApplicationItem,
-  type ApplicationStatus,
-  type FlowSummary,
-  type InterviewItem,
-  type OfferItem,
-} from "@/api/admin/jobFlow.ts";
+import FlowBoard from "@/components/jobs/FlowBoard.vue";
 import { tagApi, type Tag } from "@/api/tag.ts";
 import AdminHero from "@/components/admin/AdminHero.vue";
 import AdminStat from "@/components/admin/AdminStat.vue";
@@ -394,6 +301,8 @@ const viewTabs = [
   { key: "flow", label: "面试与 Offer" },
 ] as const;
 const view = ref<"manage" | "applications" | "flow">("manage");
+/** 从职位详情「查看投递」进入时，把投递列表过滤到该职位 */
+const flowJobId = ref("");
 
 const jobsLoading = ref(false);
 
@@ -491,9 +400,9 @@ const onSearchInput = (): void => {
 };
 
 const switchView = (key: "manage" | "applications" | "flow"): void => {
+  // 切到职位管理时清掉职位过滤，避免下次进入投递页仍只看单个职位
+  if (key === "manage") flowJobId.value = "";
   view.value = key;
-  if (key === "applications") fetchApplications();
-  if (key === "flow") fetchFlow();
 };
 
 const publishJob = async (job: Job): Promise<void> => {
@@ -524,8 +433,8 @@ const removeJob = async (job: Job): Promise<void> => {
 };
 
 const goApplicants = (): void => {
+  flowJobId.value = selected.value?.id ?? "";
   view.value = "applications";
-  fetchApplications();
 };
 
 // ---- 新建 / 编辑弹窗 ----
@@ -537,6 +446,8 @@ const jobDialog = reactive({
   originalTitle: "",
   title: "",
   company: "",
+  /** 公司头像地址；空串表示恢复默认 */
+  company_logo: "",
   employment_type: "全职",
   location: "",
   salary_min: null as number | null,
@@ -557,6 +468,7 @@ const openCreate = async (): Promise<void> => {
     originalTitle: "",
     title: "",
     company: "",
+    company_logo: "",
     employment_type: "全职",
     location: "",
     salary_min: null,
@@ -580,6 +492,7 @@ const openEdit = async (job: Job): Promise<void> => {
     originalTitle: job.title,
     title: job.title,
     company: job.company,
+    company_logo: job.company_logo ?? "",
     employment_type: job.employment_type || "全职",
     location: job.location || "",
     salary_min: job.salary_min,
@@ -594,6 +507,26 @@ const openEdit = async (job: Job): Promise<void> => {
     visible: true,
   });
   await ensureTags();
+};
+
+const logoUploading = ref(false);
+/** 选图即上传，地址暂存在表单里，保存职位时写入（后端按公司名同步） */
+const onLogoPick = async (file: File): Promise<boolean> => {
+  if (file.size > 2 * 1024 * 1024) {
+    ElMessage.warning("图片不能超过 2MB");
+    return false;
+  }
+  logoUploading.value = true;
+  try {
+    const res = await jobApi.uploadCompanyLogo(file);
+    jobDialog.company_logo = res.logo_url;
+    ElMessage.success("头像已上传，保存职位后生效");
+  } catch {
+    // 请求层已统一提示
+  } finally {
+    logoUploading.value = false;
+  }
+  return false;
 };
 
 const ensureTags = async (): Promise<void> => {
@@ -620,6 +553,7 @@ const saveJob = async (): Promise<void> => {
   const payload = {
     title,
     company,
+    company_logo: jobDialog.company_logo.trim() || null,
     employment_type: jobDialog.employment_type || null,
     location: jobDialog.location.trim() || null,
     salary_min: jobDialog.salary_min,
@@ -654,151 +588,10 @@ const saveJob = async (): Promise<void> => {
   }
 };
 
-// ---- 投递处理 ----
-const applications = ref<ApplicationItem[]>([]);
-const flow = ref<FlowSummary>({
-  submitted: 0,
-  screening: 0,
-  interview: 0,
-  offer: 0,
-  accepted: 0,
-  rejected: 0,
-});
-const appKeyword = ref("");
-const appStatusFilter = ref<ApplicationStatus | "">("");
-const appPage = ref(1);
-const appPageSize = ref(10);
-const appTotal = ref(0);
-const appLoading = ref(false);
-let appSearchTimer: number | undefined;
-
-const fetchApplications = async (): Promise<void> => {
-  appLoading.value = true;
-  try {
-    const [list, summary] = await Promise.all([
-      jobFlowApi.listApplications({
-        keyword: appKeyword.value.trim() || undefined,
-        status: appStatusFilter.value || undefined,
-        page: appPage.value,
-        page_size: appPageSize.value,
-      }),
-      jobFlowApi.summary(),
-    ]);
-    if (!list.items.length && appPage.value > 1) {
-      appPage.value -= 1;
-      appLoading.value = false;
-      await fetchApplications();
-      return;
-    }
-    applications.value = list.items;
-    appTotal.value = list.total;
-    flow.value = summary;
-  } catch {
-    // 保留上一次数据
-  } finally {
-    appLoading.value = false;
-  }
-};
-
-/** 修改每页条数后回到第一页 */
-const onAppSizeChange = (): void => {
-  appPage.value = 1;
-  void fetchApplications();
-};
-
-const onAppSearchInput = (): void => {
-  window.clearTimeout(appSearchTimer);
-  appSearchTimer = window.setTimeout(() => {
-    appPage.value = 1;
-    void fetchApplications();
-  }, 300);
-};
-
-const onAppFilterChange = (): void => {
-  appPage.value = 1;
-  void fetchApplications();
-};
-
-const nextStatuses = (status: ApplicationStatus): string[] => {
-  switch (status) {
-    case "submitted":
-      return ["screening", "rejected"];
-    case "screening":
-      return ["interview", "rejected"];
-    case "interview":
-      return ["offer", "rejected"];
-    case "offer":
-      return ["accepted", "rejected"];
-    default:
-      return [];
-  }
-};
-
-const advance = async (row: ApplicationItem, status: string): Promise<void> => {
-  try {
-    const { value } = await ElMessageBox.prompt(
-      `将 ${row.student_name} 在「${row.job_title}」的投递推进为「${appStatusLabel(status)}」`,
-      "推进投递",
-      {
-        confirmButtonText: "确认推进",
-        cancelButtonText: "取消",
-        inputType: "textarea",
-        inputPlaceholder: "备注可选（学生将收到站内通知）",
-      },
-    );
-    await jobFlowApi.updateApplicationStatus(row.id, {
-      status: status as "screening" | "interview" | "offer" | "accepted" | "rejected",
-      remark: (value ?? "").trim() || undefined,
-    });
-    ElMessage.success("投递状态已更新并通知学生");
-    await fetchApplications();
-  } catch {
-    // 用户取消
-  }
-};
-
-// ---- 面试与 Offer ----
-const interviews = ref<InterviewItem[]>([]);
-const offers = ref<OfferItem[]>([]);
-
-const fetchFlow = async (): Promise<void> => {
-  try {
-    const [iv, of] = await Promise.all([jobFlowApi.listInterviews(), jobFlowApi.listOffers()]);
-    interviews.value = iv;
-    offers.value = of;
-  } catch {
-    // 保留上一次数据
-  }
-};
-
 // ---- 展示辅助 ----
 
 const statusLabel = (status: JobStatus): string =>
   ({ draft: "草稿", published: "发布中", closed: "已关闭" })[status] ?? status;
-
-const appStatusLabel = (status: string): string =>
-  ({
-    submitted: "待筛选",
-    screening: "筛选中",
-    interview: "面试中",
-    offer: "已发 Offer",
-    accepted: "已接受",
-    rejected: "已拒绝",
-    withdrawn: "已撤回",
-  })[status] ?? status;
-
-const ivStatusLabel = (status: string): string =>
-  ({
-    scheduled: "已排期",
-    confirmed: "已确认",
-    reschedule_requested: "申请改期",
-    completed: "已完成",
-    cancelled: "已取消",
-    no_show: "未出席",
-  })[status] ?? status;
-
-const offerStatusLabel = (status: string): string =>
-  ({ issued: "待响应", accepted: "已接受", rejected: "已拒绝", expired: "已过期" })[status] ?? status;
 
 const formatTime = (iso: string | null): string => {
   if (!iso) return "—";
@@ -870,7 +663,8 @@ onMounted(() => fetchJobs());
   &:hover { background: var(--el-fill-color-light); }
   &.active { background: var(--el-color-primary-light-9); }
 }
-.job-row-main { min-width: 0; }
+.job-row-main { min-width: 0; flex: 1; }
+.job-row-logo { flex: none; }
 .job-row-title { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; color: var(--el-text-color-primary); }
 .job-row-sub { margin-top: 3px; font-size: 11.5px; color: var(--el-text-color-secondary); }
 .job-row-meta { display: flex; align-items: center; gap: 14px; flex-shrink: 0; }
@@ -885,6 +679,11 @@ onMounted(() => fetchJobs());
   &.muted { color: var(--el-text-color-secondary); background: var(--el-fill-color); } }
 
 .detail-head { display: flex; align-items: center; gap: 12px; }
+
+.logo-field { display: flex; align-items: center; gap: 12px; width: 100%; }
+.logo-field-main { min-width: 0; flex: 1; }
+.logo-field-actions { display: flex; align-items: center; gap: 10px; }
+.logo-hint { margin: 4px 0 0; font-size: 12px; line-height: 1.5; color: var(--el-text-color-secondary); }
 .company-logo {
   flex-shrink: 0; width: 44px; height: 44px; border-radius: 12px; display: inline-flex; align-items: center;
   justify-content: center; font-size: 19px; font-weight: 800; color: #fff; background: var(--el-color-primary);
@@ -958,6 +757,11 @@ onMounted(() => fetchJobs());
   display: flex; justify-content: space-between; align-items: center; gap: 10px;
   padding: 10px 12px; border-radius: 10px; background: var(--el-fill-color-lighter); margin-bottom: 8px;
 }
+.iv-reschedule-note {
+  margin: 4px 0 0; font-size: 11.5px; line-height: 1.5;
+  color: var(--el-color-warning-dark-2);
+}
+.iv-status.requested { color: var(--el-color-warning-dark-2); background: var(--el-color-warning-light-9); }
 .iv-status { flex-shrink: 0; font-size: 12px; font-weight: 700; color: var(--el-text-color-regular);
   &.accepted { color: var(--el-color-success); }
   &.rejected, &.cancelled, &.no_show { color: var(--el-color-danger); } }

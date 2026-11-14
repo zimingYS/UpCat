@@ -10,8 +10,8 @@ use uuid::Uuid;
 
 use crate::domain::ports::{RepoError, RepoResult};
 use crate::domain::stats::{
-    AdminOverview, ApplicationStats, CategoryCount, JobStats, KnowledgeStats, RecentDocument,
-    StatsRepo, TrendPoint, UserStats,
+    AdminOverview, ApplicationStats, CategoryCount, JobStats, KnowledgeStats, OutcomeStats,
+    RecentDocument, StatsRepo, UserStats,
 };
 
 fn pool_or_unavailable(pool: &Option<PgPool>) -> RepoResult<&PgPool> {
@@ -78,33 +78,41 @@ impl StatsRepo for SqlxStatsRepo {
         .await
         .map_err(map_db_error)?;
 
-        let (a_total, a_submitted, a_screening, a_interview, a_offer): (i64, i64, i64, i64, i64) =
+        let (a_total, a_submitted, a_screening, a_interview, a_offer, a_accepted, a_rejected): (
+            i64,
+            i64,
+            i64,
+            i64,
+            i64,
+            i64,
+            i64,
+        ) = sqlx::query_as(
+            "SELECT COUNT(*),
+                    COUNT(*) FILTER (WHERE status = 'submitted'),
+                    COUNT(*) FILTER (WHERE status = 'screening'),
+                    COUNT(*) FILTER (WHERE status = 'interview'),
+                    COUNT(*) FILTER (WHERE status = 'offer'),
+                    COUNT(*) FILTER (WHERE status = 'accepted'),
+                    COUNT(*) FILTER (WHERE status IN ('rejected', 'withdrawn'))
+             FROM applications",
+        )
+        .fetch_one(pool)
+        .await
+        .map_err(map_db_error)?;
+
+        // 去向构成：career_outcomes 每个学生最多一条（student_id 唯一）
+        let (o_total, o_employment, o_study, o_hunting, o_pending): (i64, i64, i64, i64, i64) =
             sqlx::query_as(
                 "SELECT COUNT(*),
-                        COUNT(*) FILTER (WHERE status = 'submitted'),
-                        COUNT(*) FILTER (WHERE status = 'screening'),
-                        COUNT(*) FILTER (WHERE status = 'interview'),
-                        COUNT(*) FILTER (WHERE status IN ('offer', 'accepted'))
-                 FROM applications",
+                        COUNT(*) FILTER (WHERE kind = 'employment'),
+                        COUNT(*) FILTER (WHERE kind = 'further_study'),
+                        COUNT(*) FILTER (WHERE kind = 'job_hunting'),
+                        COUNT(*) FILTER (WHERE status = 'pending')
+                 FROM career_outcomes",
             )
             .fetch_one(pool)
             .await
             .map_err(map_db_error)?;
-
-        let trend: Vec<(String, i64, i64)> = sqlx::query_as(
-            "SELECT to_char(m, 'YYYY-MM') AS month,
-                    (SELECT COUNT(*) FROM users u WHERE date_trunc('month', u.created_at) = m),
-                    (SELECT COUNT(*) FROM jobs j WHERE date_trunc('month', j.created_at) = m)
-             FROM generate_series(
-                    date_trunc('month', now()) - interval '5 months',
-                    date_trunc('month', now()),
-                    interval '1 month'
-                  ) AS m
-             ORDER BY m",
-        )
-        .fetch_all(pool)
-        .await
-        .map_err(map_db_error)?;
 
         let categories: Vec<(String, i64)> = sqlx::query_as(
             "SELECT t.name, COUNT(DISTINCT j.id) AS job_count
@@ -156,11 +164,16 @@ impl StatsRepo for SqlxStatsRepo {
                 screening: a_screening,
                 interview: a_interview,
                 offer: a_offer,
+                accepted: a_accepted,
+                rejected: a_rejected,
             },
-            trend: trend
-                .into_iter()
-                .map(|(month, users, jobs)| TrendPoint { month, users, jobs })
-                .collect(),
+            outcomes: OutcomeStats {
+                total: o_total,
+                employment: o_employment,
+                further_study: o_study,
+                job_hunting: o_hunting,
+                pending_review: o_pending,
+            },
             job_categories: categories
                 .into_iter()
                 .map(|(name, count)| CategoryCount { name, count })

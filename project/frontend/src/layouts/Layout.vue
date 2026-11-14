@@ -1,5 +1,5 @@
 <template>
-  <el-container class="layout-wrapper">
+  <el-container ref="lensStageRef" class="layout-wrapper">
     <!-- Header -->
     <el-header class="layout-header">
       <div class="flex flex-items-center h-100% gap-8px">
@@ -17,6 +17,7 @@
         <div class="flex flex-items-center h-40px p-y-2px p-x-12px bg-#F4F4F5 dark:bg-#141414 border-1px border-solid border-#E4E7ED dark:border-#4C4D4F rounded-20px">
           <ThemeColor></ThemeColor>
           <Language></Language>
+          <GlassToggle></GlassToggle>
           <Dark></Dark>
         </div>
         <el-dropdown @command="handleUserCommand">
@@ -41,19 +42,18 @@
           <nav class="side-nav" :aria-label="$t('menu.portal.side.product')">
             <section v-for="group in menuGroups" :key="group.label">
               <p v-show="!globalStore.isCollapse" class="side-label">{{ $t(group.label) }}</p>
-              <button
+              <router-link
                 v-for="item in group.items"
                 :key="item.title"
-                type="button"
+                :to="item.path"
                 class="side-item"
                 :class="{ active: activeMenu === item.path }"
                 :title="$t(item.title)"
                 :aria-current="activeMenu === item.path ? 'page' : undefined"
-                @click="router.push(item.path)"
               >
                 <el-icon><component :is="item.icon" /></el-icon>
                 <span v-show="!globalStore.isCollapse">{{ $t(item.title) }}</span>
-              </button>
+              </router-link>
             </section>
           </nav>
         </el-scrollbar>
@@ -78,14 +78,10 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, ref } from "vue";
 import { useRouter, useRoute } from "vue-router";
 import { useI18n } from "vue-i18n";
-import {
-  Fold, Expand,
-  HomeFilled, School, Calendar, Promotion, DataAnalysis, User, Opportunity,
-  Briefcase, Document, ChatDotRound, TrendCharts, Notification, ChatLineRound
-} from "@element-plus/icons-vue";
+import { Fold, Expand } from "@element-plus/icons-vue";
 import useGlobalStore from "@/stores/modules/global.ts";
 import useUserStore from "@/stores/modules/user.ts";
 import { LOGIN_URL } from "@/config/index.ts";
@@ -95,11 +91,18 @@ import avatar from "@/assets/images/logo/UpCat.jpg";
 import Dark from "@/layouts/components/Header/components/Dark.vue";
 import Language from "@/layouts/components/Header/components/Language.vue";
 import ThemeColor from "@/views/login/components/ThemeColor.vue";
+import GlassToggle from "@/components/GlassToggle.vue";
 import FloatingAiChat from "@/components/FloatingAiChat.vue";
+import { usePageLens } from "@/composables/usePageLens.ts";
+import { usePortalMenu } from "@/composables/usePortalMenu.ts";
 
 const PROFILE_URL = "/profile";
 
 const globalStore = useGlobalStore();
+
+/** 页面级液态玻璃舞台 */
+const lensStageRef = ref<HTMLElement | null>(null);
+usePageLens(lensStageRef);
 const userStore = useUserStore();
 /** 顶栏头像：用户已设置头像优先，未设置回退 logo 占位 */
 const headerAvatar = computed(() => userStore.avatarUrl || avatar);
@@ -107,47 +110,8 @@ const router = useRouter();
 const route = useRoute();
 const { t } = useI18n();
 
-/** 侧栏分组，路径与学生端路由一一对应。 */
-const menuGroups = computed(() => [
-  {
-    label: "menu.portal.side.brand",
-    items: [
-      { path: "/ai", title: "menu.portal.side.product", icon: Opportunity }
-    ]
-  },
-  {
-    label: "menu.portal.side.study",
-    items: [
-      { path: "/home", title: "menu.portal.side.board", icon: HomeFilled },
-      { path: "/schools", title: "menu.portal.side.schools", icon: School },
-      { path: "/plan", title: "menu.portal.side.plan", icon: Calendar },
-      { path: "/jobs", title: "menu.portal.side.jobs", icon: Briefcase },
-      { path: "/resume", title: "menu.portal.side.resume", icon: Document },
-      { path: "/applications", title: "menu.portal.side.progress", icon: Promotion },
-      { path: "/interview", title: "menu.portal.side.interview", icon: ChatDotRound }
-    ]
-  },
-  {
-    label: "menu.portal.side.assess",
-    items: [
-      { path: "/assessment", title: "menu.portal.side.test", icon: DataAnalysis },
-      { path: "/direction", title: "menu.portal.side.direction", icon: TrendCharts }
-    ]
-  },
-  {
-    label: "menu.portal.side.news",
-    items: [
-      { path: "/news", title: "menu.portal.side.newsCenter", icon: Notification },
-      { path: "/consult", title: "menu.portal.side.consult", icon: ChatLineRound }
-    ]
-  },
-  {
-    label: "menu.portal.side.account",
-    items: [
-      { path: "/profile", title: "menu.portal.side.profile", icon: User }
-    ]
-  }
-]);
+/** 侧栏菜单：来自站点配置（网站管理），支持排序/显隐/自定义项与页面开关联动 */
+const { menuGroups } = usePortalMenu("student");
 
 const menuPaths = computed(() => menuGroups.value.flatMap((group) => group.items.map((item) => item.path)));
 
@@ -180,9 +144,64 @@ void t;
 </script>
 
 <style lang="scss" scoped>
+/* lens 舞台：canvas 垫在内容之下折射风景，玻璃模式隐藏 CSS 背景层避免重影 */
+.layout-wrapper.webgl-ready::before,
+.layout-wrapper.webgl-ready::after {
+  opacity: 0;
+  transition: opacity 0.45s ease;
+}
+.layout-wrapper :deep(canvas.lg-canvas) {
+  z-index: 0;
+  border-radius: 0;
+}
+/* 已交给 lens 折射的表面：清掉自身底色/边框/阴影，
+   折射、色散、边缘高光与投影全部由 lens 的 WebGL 画布绘制，
+   否则半透明白底会盖在 canvas 上把折射冲淡成「只是模糊」 */
+.layout-wrapper.webgl-ready :deep([data-lens-owned]),
+.layout-wrapper.webgl-ready :deep([data-lens-support]) {
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
 .layout-wrapper {
   height: 100vh;
   width: 100vw;
+  position: relative;
+}
+
+/* 环境背景：书法风景重度模糊垫底，营造氛围而不干扰内容 */
+.layout-wrapper::before {
+  content: "";
+  position: fixed;
+  inset: -40px;
+  z-index: 0;
+  pointer-events: none;
+  background: var(--app-wallpaper) center/cover no-repeat;
+  filter: blur(22px) saturate(1.12) brightness(1.02);
+  transform: scale(1.04);
+}
+/* 亮色模式：叠浅色雾化层，让主界面基调保持明亮 */
+.layout-wrapper::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--el-bg-color-page) 38%, transparent);
+}
+html.dark .layout-wrapper::after {
+  background: rgba(10, 10, 14, 0.55);
+}
+
+.layout-header,
+.layout-body {
+  position: relative;
+  z-index: 1;
 }
 
 /* Header */
@@ -323,9 +342,9 @@ html.dark .layout-aside {
   }
 }
 
-/* Main */
+/* Main：半透明，让模糊风景淡淡透出；页面内白卡片保持不透明保证可读 */
 .layout-main {
-  background: var(--el-bg-color-page, #f5f7fa);
+  background: color-mix(in srgb, var(--el-bg-color-page) 12%, transparent);
   padding: 16px;
   overflow-y: auto;
 }

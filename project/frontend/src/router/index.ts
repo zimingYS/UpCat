@@ -2,6 +2,7 @@ import { createRouter, createWebHistory } from 'vue-router'
 import type { RouteLocationNormalized } from 'vue-router'
 import { getToken } from '@/utils/storage.ts'
 import useUserStore from '@/stores/modules/user.ts'
+import { useSiteStore } from '@/stores/modules/site.ts'
 import { LOGIN_URL, HOME_URL, REGISTER_URL, ROUTER_WHITE_LIST } from '@/config/index.ts'
 
 
@@ -39,14 +40,35 @@ const canEnterPortal = (portal: Portal) => {
   return roles.includes('student')
 }
 
+/**
+ * 当前登录态：优先读内存中的 store token（同步可见），
+ * 再回退 localStorage。pinia 持久化插件通过 $subscribe 异步刷盘，
+ * 登录成功瞬间 localStorage 可能还没写入新 token，
+ * 只读 localStorage 会让守卫误判未登录、把刚登录的用户弹回登录页。
+ */
+const currentToken = () => {
+  try {
+    return useUserStore().token || getToken()
+  } catch {
+    // pinia 未激活时（极早期导航）回退 localStorage
+    return getToken()
+  }
+}
+
+/**
+ * 重新部署后旧页面引用的懒加载 chunk 已被替换，动态 import 会 404，
+ * 表现为「点菜单没反应 / 登录后停在原地」。捕获后整页刷新一次，
+ * 让浏览器拿到最新 index.html 与 chunk。
+ */
+const CHUNK_ERROR = /Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module|Loading CSS chunk/i
+
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes: [
     {
       path: '/',
       redirect: () => {
-        const token = getToken()
-        if (!token) return LOGIN_URL
+        if (!currentToken()) return LOGIN_URL
         return roleHome()
       }
     },
@@ -144,6 +166,12 @@ const router = createRouter({
           path: '/news',
           name: 'news',
           component: () => import('@/views/news/index.vue'),
+          meta: { title: 'menu.portal.side.newsCenter' }
+        },
+        {
+          path: '/news/:id',
+          name: 'newsDetail',
+          component: () => import('@/views/news/detail.vue'),
           meta: { title: 'menu.portal.side.newsCenter' }
         },
         {
@@ -245,6 +273,12 @@ const router = createRouter({
           name: 'admin-settings',
           component: () => import('@/views/admin/SettingsPage.vue'),
           meta: { title: 'menu.admin.side.settings', requireAdmin: true }
+        },
+        {
+          path: 'site',
+          name: 'admin-site',
+          component: () => import('@/views/admin/SiteAdminPage.vue'),
+          meta: { title: 'menu.admin.side.site', requireAdmin: true }
         }
       ]
     },
@@ -288,6 +322,13 @@ const router = createRouter({
           meta: { title: 'menu.teacher.side.jobs', requireAdmin: true }
         },
         {
+          // 投递与面试：本人发布职位的投递处理、面试与 Offer、改期申请处理
+          path: 'applications',
+          name: 'teacher-applications',
+          component: () => import('@/views/teacher/applications/index.vue'),
+          meta: { title: 'menu.teacher.side.applications', requireAdmin: true }
+        },
+        {
 
           path: 'resumes',
           name: 'teacher-resumes',
@@ -322,12 +363,25 @@ const router = createRouter({
   ],
 })
 
+// 旧 chunk 加载失败恢复（见上方 CHUNK_ERROR 注释）
+router.onError((error, to) => {
+  if (CHUNK_ERROR.test(error?.message ?? "")) {
+    const key = "app:chunk-reload"
+    const last = Number(sessionStorage.getItem(key) ?? 0)
+    // 防循环：10 秒内只自动刷新一次
+    if (Date.now() - last > 10_000) {
+      sessionStorage.setItem(key, String(Date.now()))
+      window.location.replace(to?.fullPath ?? "/")
+    }
+  }
+})
+
 /**
  * 全局前置守卫：仅做体验控制（跳转登录页等），不是安全边界。
  * 真正的权限校验由后端接口兜底，前端 requireAdmin 仅用于路由可见性控制。
  */
-router.beforeEach((to, _from, next) => {
-  const token = getToken()
+router.beforeEach(async (to, _from, next) => {
+  const token = currentToken()
   // 白名单页面（登录/注册）
   if (ROUTER_WHITE_LIST.includes(to.path)) {
     // 已登录访问登录页 → 按角色跳工作台
@@ -344,6 +398,13 @@ router.beforeEach((to, _from, next) => {
   // 端归属校验：先于页面权限，保证不会出现「教师打开学生端页面后无路可退」
   const portal = portalOf(to)
   if (portal && !canEnterPortal(portal)) {
+    return next(roleHome())
+  }
+  // 站点页面开关：被禁用的页面送回本端首页（菜单入口已联动隐藏，这里是兜底）。
+  // await fetch：首跳时配置可能还没拉回来；已加载时内部短路，零成本
+  const siteStore = useSiteStore()
+  await siteStore.fetch()
+  if (siteStore.isPageDisabled(to.path)) {
     return next(roleHome())
   }
   // 管理端/教师端权限校验：requireAdmin 标记需特权角色

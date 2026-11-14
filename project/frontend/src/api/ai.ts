@@ -45,7 +45,18 @@ export interface TraceNode {
   label: string;
   status: "start" | "end" | "error";
   elapsed_ms?: number;
-  detail?: { route?: string; reason?: string; mode?: string; hits?: number; provider?: string };
+  detail?: {
+    route?: string;
+    reason?: string;
+    mode?: string;
+    hits?: number;
+    provider?: string;
+    /** 工具失败但对话继续（降级），detail 汇总字段 */
+    degraded?: boolean;
+    /** 上下文装配信息：注入字符数与是否截断 */
+    chars?: number;
+    truncated?: boolean;
+  };
 }
 
 /** 知识引用（SSE citation 帧，含向量相似度分数） */
@@ -71,6 +82,30 @@ export interface ChatCitation {
   latest_exam_type?: string;
   latest_year?: number;
   latest_min_score?: number;
+  /** 岗位匹配来源（category === "job"）：匹配分与命中/待补技能 */
+  job_id?: string;
+  company?: string;
+  job_title?: string;
+  location?: string;
+  salary?: string;
+  degree_required?: string;
+  deadline?: string;
+  job_category?: string;
+  match_score?: number;
+  hit_skills?: string[];
+  missing_skills?: string[];
+  /** 个人档案来源（category === "profile"）：画像字段 */
+  display_name?: string;
+  college?: string;
+  major?: string;
+  grade?: string;
+  class_name?: string;
+  gpa?: number;
+  goal_direction?: string;
+  skills?: string[];
+  /** 产出来源的 L2 工具名（profile_context / job_match），可从引用回溯调用 */
+  tool?: string;
+  scope?: string;
 }
 
 /** 院校卡片（SSE schools 帧，AI 检索院校结果） */
@@ -88,6 +123,10 @@ export interface SchoolCard {
 /** 一轮回答的执行轨迹（仅实时流产生，历史消息只有 sources） */
 export interface ChatTrace {
   intent?: string;
+  /** 入口按钮由后端注册表下发（meta 帧），前端不再硬编码 ACTION_LINKS */
+  actions?: { label_key: string; path: string }[];
+  /** 复杂度分级：L0 直答 / L1 单源 / L2 多源 / L3 循环 */
+  tier?: string;
   nodes: TraceNode[];
   citations: ChatCitation[];
 }

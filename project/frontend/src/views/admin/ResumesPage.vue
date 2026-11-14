@@ -2,7 +2,7 @@
   <div class="admin-shell">
     <AdminHero
       title="简历审核"
-      subtitle="审核学生提交的结构化简历，通过或批注退回；结论以站内通知实时触达学生。"
+      subtitle="审核学生提交的简历，通过或批注退回，结论实时通知学生"
     >
       <template #actions>
         <el-button :loading="loading" @click="reload">

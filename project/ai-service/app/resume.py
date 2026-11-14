@@ -50,10 +50,18 @@ _ADVISE_SYSTEM = """你是资深 HR 与简历优化顾问。针对给定结构�
 
 输出要求（只输出一个 JSON 对象）：
 {
-  "score": 0-100 的整数,
-  "summary": "一句话整体评价",
+  "score": 0-100 的整数（整体竞争力）,
+  "summary": "一句话整体评价（不超过 60 字）",
+  "dimensions": {
+    "complete": 0-100 的整数（信息完整度：关键模块与人岗信息是否齐全）,
+    "impact": 0-100 的整数（成果量化：是否用数据说明结果）,
+    "match": 0-100 的整数（岗位匹配：技能与经历是否指向求职意向）,
+    "clarity": 0-100 的整数（表达规范：结构、动词开头、术语一致性）
+  },
+  "highlights": ["已在简历中做得好、可保留的 2-3 个亮点"],
+  "missing_keywords": ["目标岗位常见但简历缺失的关键词，最多 6 个"],
   "suggestions": [
-    {"severity": "high|medium|low", "title": "建议标题", "detail": "具体怎么改"}
+    {"severity": "high|medium|low", "title": "建议标题（动作短语）", "detail": "具体怎么改：指出位置 + 改成什么样 + 为什么"}
   ],
   "optimized_sections": [
     {"title": "与输入一致的分区标题", "items": [优化后的条目，结构与输入一致]}
@@ -63,7 +71,9 @@ _ADVISE_SYSTEM = """你是资深 HR 与简历优化顾问。针对给定结构�
 规则：
 1. optimized_sections 必须覆盖输入的全部分区，标题保持一致、顺序可调整。
 2. 优化以重写表述为主：量化成果、动词开头、突出技术关键词；不得编造经历与数字。
-3. suggestions 最多 6 条；中文作答。"""
+3. suggestions 按 severity 从高到低排列，最多 6 条；每条 detail 不少于 40 字，中文作答。
+4. dimensions 的四个分值要与 score 大体自洽（score 可视为加权总分），不要全部给同一个数。
+5. missing_keywords 只给与求职意向相关的关键词，不要罗列无关技术热点。"""
 
 # 分区标题 → 关键词映射，用于把模型输出归一到前端认识的五个分区
 _CANON_TITLES = [
@@ -551,7 +561,7 @@ def normalize_sections(raw: Any) -> list[dict[str, Any]]:
 
 
 def normalize_ai(raw: Any) -> dict[str, Any]:
-    """归一 ai 诊断块：score / summary / suggestions。"""
+    """归一 ai 诊断块：score / summary / suggestions / dimensions / highlights / keywords。"""
     if not isinstance(raw, dict):
         raw = {}
     try:
@@ -567,11 +577,35 @@ def normalize_ai(raw: Any) -> dict[str, Any]:
                 "title": str(s.get("title"))[:80],
                 "detail": str(s.get("detail") or "")[:500],
             })
+    # 四维评分：缺项就不返回该键，前端按缺失跳过，避免显示 0 分误导
+    dimensions: dict[str, int] = {}
+    src_dims = raw.get("dimensions")
+    if isinstance(src_dims, dict):
+        for key in ("complete", "impact", "match", "clarity"):
+            try:
+                value = int(src_dims.get(key))
+            except (TypeError, ValueError):
+                continue
+            dimensions[key] = max(0, min(100, value))
     return {
         "score": score,
         "summary": str(raw.get("summary") or "")[:300],
+        "dimensions": dimensions,
+        "highlights": _str_list(raw.get("highlights"), 3, 120),
+        "missing_keywords": _str_list(raw.get("missing_keywords"), 8, 40),
         "suggestions": suggestions,
     }
+
+
+def _str_list(raw: Any, limit: int, max_len: int) -> list[str]:
+    """把模型给的字符串数组裁成干净列表（去空、截断、限量）。"""
+    if not isinstance(raw, list):
+        return []
+    out: list[str] = []
+    for item in raw[:limit]:
+        if isinstance(item, str) and item.strip():
+            out.append(item.strip()[:max_len])
+    return out
 
 
 def parse_prompt(text: str) -> list[dict[str, str]]:

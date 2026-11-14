@@ -18,11 +18,16 @@ const MAX_DIMENSION_SCORE: f64 = 100.0;
 
 pub struct AssessmentService {
     repo: Arc<dyn HollandRepo>,
+    /// AI 服务客户端：生成测评的深度解读，未配置时返回可读错误由前端降级。
+    ai: Arc<crate::infrastructure::ai_service::AiServiceClient>,
 }
 
 impl AssessmentService {
-    pub fn new(repo: Arc<dyn HollandRepo>) -> Self {
-        Self { repo }
+    pub fn new(
+        repo: Arc<dyn HollandRepo>,
+        ai: Arc<crate::infrastructure::ai_service::AiServiceClient>,
+    ) -> Self {
+        Self { repo, ai }
     }
 
     /// 最近一次测评；未测评返回 None（前端渲染空态）。
@@ -90,6 +95,43 @@ impl AssessmentService {
             )
             .await
             .map_err(map_repo_error)
+    }
+
+    /// 基于最近一次测评生成 AI 深度解读，并写回该条记录。
+    ///
+    /// 只读最近一次结果：分数与代码都由服务端此前算出，不接受前端覆盖。
+    pub async fn generate_report(
+        &self,
+        actor: &CurrentUser,
+    ) -> Result<HollandResult, AppError> {
+        require_student(actor)?;
+
+        let latest = self
+            .repo
+            .latest(actor.user_id)
+            .await
+            .map_err(map_repo_error)?
+            .ok_or_else(|| AppError::validation("请先完成测评，再生成深度解读"))?;
+
+        let payload = serde_json::json!({
+            "scores": latest.scores,
+            "code": latest.code,
+        });
+        let report = self
+            .ai
+            .assessment_report(&payload)
+            .await
+            .map_err(AppError::service_unavailable)?;
+
+        self.repo
+            .save_ai_report(latest.id, actor.user_id, &report)
+            .await
+            .map_err(map_repo_error)?;
+
+        Ok(HollandResult {
+            ai_report: Some(report),
+            ..latest
+        })
     }
 }
 

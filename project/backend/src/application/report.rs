@@ -418,8 +418,8 @@ mod tests {
                 "users": {"total": 3, "students": 1, "teachers": 1, "admins": 1, "active": 3},
                 "jobs": {"total": 8, "published": 8, "draft": 0, "closed": 0},
                 "knowledge": {"documents": 8, "chunks": 22, "pending_review": 1, "embedded_chunks": 0},
-                "applications": {"total": 0, "submitted": 0, "screening": 0, "interview": 0, "offer": 0},
-                "trend": [], "job_categories": [], "recent_documents": []
+                "applications": {"total": 0, "submitted": 0, "screening": 0, "interview": 0, "offer": 0, "accepted": 0, "rejected": 0},
+                "job_categories": [], "recent_documents": []
             },
             "resumes": {"total": 4, "pending": 2, "approved": 1, "needs_revision": 1, "draft": 0},
             "cohort": cohort_json()

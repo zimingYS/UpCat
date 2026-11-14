@@ -74,6 +74,10 @@ service.interceptors.response.use(
     return Promise.reject(new Error(res.message || HTTP_ERROR_MSG.GENERIC));
   },
   (error) => {
+    // 用户主动取消（如「停止生成」）不打扰：直接透传给调用方自行处理
+    if (axios.isCancel(error)) {
+      return Promise.reject(error);
+    }
     ElMessage.closeAll();
     let msg: string = HTTP_ERROR_MSG.NETWORK;
     if (error.response) {

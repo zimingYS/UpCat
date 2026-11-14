@@ -1,6 +1,6 @@
 <template>
   <div class="admin-shell is-flow" v-loading="loading">
-    <AdminHero :title="$t('views.portal.destination.title')" :subtitle="$t('views.portal.destination.subtitle')">
+    <AdminHero title="我的去向" subtitle="毕业前把最终去向告诉学校：登记后由老师确认，计入学院就业统计">
       <template #actions>
         <el-button type="primary" :icon="Plus" @click="openOutcome()">
           {{ outcome ? $t("views.portal.destination.register") : $t("views.portal.destination.registerNow") }}
@@ -12,6 +12,24 @@
         <AdminStat :value="stats.pending" :label="$t('views.portal.destination.statPending', { n: '' })" tone="warn" />
       </template>
     </AdminHero>
+
+    <!-- 三步说明：为什么登记、登记后发生什么 -->
+    <section class="steps-strip">
+      <div class="strip-step">
+        <span class="no">1</span>
+        <div class="txt"><strong>登记去向</strong><span>把最终结果填进来：升学录取 / 就业签约 / 继续求职</span></div>
+      </div>
+      <el-icon class="strip-arrow"><ArrowRight /></el-icon>
+      <div class="strip-step">
+        <span class="no">2</span>
+        <div class="txt"><strong>老师确认</strong><span>辅导员或就业老师核实真实性后锁定</span></div>
+      </div>
+      <el-icon class="strip-arrow"><ArrowRight /></el-icon>
+      <div class="strip-step">
+        <span class="no">3</span>
+        <div class="txt"><strong>计入统计</strong><span>确认后的去向进入学院就业质量报告</span></div>
+      </div>
+    </section>
 
     <!-- 当前登记 -->
     <section class="section-card outcome-card" :class="outcome ? outcome.status : 'none'">
@@ -59,6 +77,12 @@
               <span class="t-major">{{ t.major_name || kindLabel(t.kind) }}</span>
             </div>
             <span v-if="t.locked" class="lock-tag"><el-icon><Lock /></el-icon>{{ $t("views.portal.destination.lockedTag") }}</span>
+            <span v-else-if="registeredState(t) === 'confirmed'" class="done-tag">
+              <el-icon><CircleCheck /></el-icon>已登记 · 老师已确认
+            </span>
+            <span v-else-if="registeredState(t) === 'pending'" class="pending-tag">
+              <el-icon><Clock /></el-icon>已提交 · 待老师确认
+            </span>
             <button v-else type="button" class="mini-btn" @click="openOutcome('further_study', t)">
               {{ $t("views.portal.destination.registerOutcome") }}
             </button>
@@ -86,6 +110,12 @@
               <span class="t-major">{{ kindLabel(t.kind) }}</span>
             </div>
             <span v-if="t.locked" class="lock-tag"><el-icon><Lock /></el-icon>{{ $t("views.portal.destination.lockedTag") }}</span>
+            <span v-else-if="registeredState(t) === 'confirmed'" class="done-tag">
+              <el-icon><CircleCheck /></el-icon>已登记 · 老师已确认
+            </span>
+            <span v-else-if="registeredState(t) === 'pending'" class="pending-tag">
+              <el-icon><Clock /></el-icon>已提交 · 待老师确认
+            </span>
             <button v-else type="button" class="mini-btn" @click="openOutcome('employment', t)">
               {{ $t("views.portal.destination.registerOutcome") }}
             </button>
@@ -141,7 +171,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from "vue";
 import { useI18n } from "vue-i18n";
-import { Lock, Plus, WarnTriangleFilled } from "@element-plus/icons-vue";
+import { Lock, Plus, WarnTriangleFilled, ArrowRight, CircleCheck, Clock } from "@element-plus/icons-vue";
 import AdminHero from "@/components/admin/AdminHero.vue";
 import AdminStat from "@/components/admin/AdminStat.vue";
 import { ElMessage } from "element-plus";
@@ -186,6 +216,29 @@ const outcomeTitleText = computed(() => {
 });
 
 const fmtTime = (iso: string) => (iso ? iso.slice(0, 16).replace("T", " ") : "");
+
+/** 该目标是否已经登记为当前去向（按院校 / 公司匹配） */
+const registeredKey = (t: StudyTarget) => {
+  const o = outcome.value;
+  if (!o) return false;
+  if (o.kind === "further_study") return t.kind !== "job" && !!t.institution_id && t.institution_id === o.institution_id;
+  if (o.kind === "employment") return t.kind === "job" && !!t.institution_name && t.institution_name === o.company;
+  return false;
+};
+
+/**
+ * 目标卡上的登记状态：
+ * - confirmed：老师已确认，计入学院统计
+ * - pending：已提交，等老师确认（此时仍可修改）
+ * - null：未登记，或曾被退回（退回后允许重新登记）
+ */
+const registeredState = (t: StudyTarget): "confirmed" | "pending" | null => {
+  if (!registeredKey(t)) return null;
+  const st = outcome.value?.status;
+  if (st === "confirmed") return "confirmed";
+  if (st === "pending") return "pending";
+  return null;
+};
 
 // ---- 弹窗 ----
 const dialogVisible = ref(false);
@@ -363,6 +416,37 @@ onMounted(async () => {
 .lock-tag {
   display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; white-space: nowrap;
   color: var(--el-color-success);
+}
+.done-tag {
+  display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; white-space: nowrap;
+  padding: 3px 10px; border-radius: 999px;
+  color: var(--el-color-success);
+  background: color-mix(in srgb, var(--el-color-success) 10%, transparent);
+}
+.pending-tag {
+  display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; white-space: nowrap;
+  padding: 3px 10px; border-radius: 999px;
+  color: var(--el-color-warning);
+  background: color-mix(in srgb, var(--el-color-warning) 12%, transparent);
+}
+
+/* 三步说明条 */
+.steps-strip {
+  display: flex; align-items: stretch; gap: 8px;
+  padding: 14px 18px;
+  background: color-mix(in srgb, var(--el-bg-color) 76%, transparent);
+  border: 1px solid color-mix(in srgb, var(--el-border-color) 45%, transparent);
+  border-radius: 18px;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.03), 0 18px 40px -28px rgba(16, 24, 40, 0.22);
+  backdrop-filter: saturate(180%) blur(18px);
+  .strip-step { flex: 1; display: flex; align-items: center; gap: 10px; min-width: 0;
+    .no { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; flex-shrink: 0;
+      background: color-mix(in srgb, var(--el-color-primary) 12%, transparent);
+      color: var(--el-color-primary); font-size: 13px; font-weight: 700; }
+    .txt { min-width: 0; strong { display: block; font-size: 13px; color: var(--el-text-color-primary); }
+      span { display: block; margin-top: 2px; font-size: 11.5px; color: var(--el-text-color-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } }
+  }
+  .strip-arrow { align-self: center; color: var(--el-text-color-placeholder); flex-shrink: 0; }
 }
 .mini-empty { margin: 0; padding: 14px 0; font-size: 12.5px; color: var(--el-text-color-secondary); }
 .go-plan { color: var(--el-color-primary); text-decoration: none; margin-left: 4px; &:hover { text-decoration: underline; } }

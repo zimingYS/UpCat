@@ -50,6 +50,8 @@ pub struct AppConfig {
     pub llm_base_url: String,
     /// 对话模型服务密钥（Python AI 服务侧；`Debug` 输出 `<redacted>`）。
     pub llm_api_key: String,
+    /// 对话模型名（Python AI 服务侧；系统信息页展示用）。
+    pub llm_chat_model: String,
     /// 联网搜索密钥（火山引擎「豆包搜索」/ Doubao Search；空表示未配置）。
     ///
     /// 只用于冷启动导入管理端 `api_keys`：真正生效的值以管理端为准，
@@ -75,6 +77,9 @@ pub struct AppConfig {
     pub ai_service_url: String,
     /// 内网互信令牌：Rust → Python 的 `X-Internal-Token`，Python → Rust 的 `/internal/tools/rag` 用同一个值。
     pub internal_token: String,
+    /// 用户上下文令牌有效期（秒）：`X-Context-Token` 只够一次会话内的多工具调用，
+    /// 泄露窗口极小（见 docs/AI泛化能力设计.md §10.7）。
+    pub context_token_ttl_seconds: u64,
     /// 单轮对话最长等待（含模型生成时间）。
     pub ai_service_timeout_seconds: u64,
     /// 是否随 API 启动进程内入库 Worker。
@@ -125,6 +130,7 @@ impl fmt::Debug for AppConfig {
             .field("ai_api_key", &"<redacted>")
             .field("llm_base_url", &self.llm_base_url)
             .field("llm_api_key", &"<redacted>")
+            .field("llm_chat_model", &self.llm_chat_model)
             .field("doubao_search_api_key", &"<redacted>")
             .field("ai_chat_model", &self.ai_chat_model)
             .field("ai_embedding_model", &self.ai_embedding_model)
@@ -391,6 +397,7 @@ impl AppConfig {
             ai_api_key: optional(&get, "AI_API_KEY", ""),
             llm_base_url: optional(&get, "LLM_BASE_URL", ""),
             llm_api_key: optional(&get, "LLM_API_KEY", ""),
+            llm_chat_model: optional(&get, "LLM_MODEL", ""),
             doubao_search_api_key: optional(&get, "DOUBAO_SEARCH_API_KEY", ""),
             ai_chat_model: optional(&get, "AI_CHAT_MODEL", ""),
             ai_embedding_model: optional(&get, "AI_EMBEDDING_MODEL", ""),
@@ -415,6 +422,7 @@ impl AppConfig {
             rag_min_score: parse_ranged(&get, "RAG_MIN_SCORE", 0.45f32, 0.0, 1.0)?,
             ai_service_url: optional(&get, "AI_SERVICE_URL", ""),
             internal_token: optional(&get, "INTERNAL_TOKEN", ""),
+            context_token_ttl_seconds: parse_bounded(&get, "CONTEXT_TOKEN_TTL", 60u64, 5)?,
             ai_service_timeout_seconds: parse_bounded(
                 &get,
                 "AI_SERVICE_TIMEOUT_SECONDS",

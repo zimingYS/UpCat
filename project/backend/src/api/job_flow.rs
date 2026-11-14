@@ -17,7 +17,7 @@ use uuid::Uuid;
 use crate::api::auth_middleware::AuthContext;
 use crate::domain::job_flow::{ApplicationRecord, NewApplication};
 use crate::domain::notification::NotificationDraft;
-use crate::error::{ApiError, ApiResponse, RequestId};
+use crate::error::{ApiError, ApiResponse, AppError, RequestId};
 use crate::state::AppState;
 
 // ---- DTO ----
@@ -28,6 +28,8 @@ pub struct ApplicationDto {
     pub job_id: Uuid,
     pub job_title: String,
     pub company: String,
+    /// 公司头像地址（同公司共享）。
+    pub company_logo: Option<String>,
     pub student_id: Uuid,
     pub student_name: String,
     pub student_no: Option<String>,
@@ -54,6 +56,7 @@ pub struct OfferDto {
     pub application_id: Uuid,
     pub job_title: String,
     pub company: String,
+    pub company_logo: Option<String>,
     pub student_name: String,
     pub position: Option<String>,
     pub salary: Option<String>,
@@ -69,6 +72,7 @@ pub struct InterviewDto {
     pub application_id: Uuid,
     pub job_title: String,
     pub company: String,
+    pub company_logo: Option<String>,
     pub student_name: String,
     pub round: i32,
     pub scheduled_at: Option<DateTime<Utc>>,
@@ -76,6 +80,9 @@ pub struct InterviewDto {
     pub location: Option<String>,
     pub meeting_url: Option<String>,
     pub status: String,
+    /// 学生提交的改期 / 无法参加原因（NULL = 无待处理申请）。
+    pub reschedule_note: Option<String>,
+    pub reschedule_requested_at: Option<DateTime<Utc>>,
 }
 
 #[derive(Serialize)]
@@ -86,6 +93,8 @@ pub struct FlowSummaryDto {
     pub offer: i64,
     pub accepted: i64,
     pub rejected: i64,
+    /// 学生主动撤回（统计剔除，不再占用漏斗）
+    pub withdrawn: i64,
 }
 
 #[derive(Deserialize)]
@@ -124,6 +133,7 @@ fn app_to_dto(r: ApplicationRecord) -> ApplicationDto {
         job_id: r.job_id,
         job_title: r.job_title,
         company: r.company,
+        company_logo: r.company_logo,
         student_id: r.student_id,
         student_name: r.student_name,
         student_no: r.student_no,
@@ -286,6 +296,7 @@ pub async fn flow_summary(
             offer: summary.offer,
             accepted: summary.accepted,
             rejected: summary.rejected,
+            withdrawn: summary.withdrawn,
         },
         &request_id,
         "请求成功",
@@ -311,6 +322,7 @@ pub async fn list_interviews(
                 application_id: iv.application_id,
                 job_title: iv.job_title,
                 company: iv.company,
+                company_logo: iv.company_logo,
                 student_name: iv.student_name,
                 round: iv.round,
                 scheduled_at: iv.scheduled_at,
@@ -318,6 +330,8 @@ pub async fn list_interviews(
                 location: iv.location,
                 meeting_url: iv.meeting_url,
                 status: iv.status,
+                reschedule_note: iv.reschedule_note,
+                reschedule_requested_at: iv.reschedule_requested_at,
             })
             .collect(),
         &request_id,
@@ -344,6 +358,7 @@ pub async fn list_offers(
                 application_id: o.application_id,
                 job_title: o.job_title,
                 company: o.company,
+                company_logo: o.company_logo,
                 student_name: o.student_name,
                 position: o.position,
                 salary: o.salary,
@@ -355,5 +370,293 @@ pub async fn list_offers(
             .collect(),
         &request_id,
         "请求成功",
+    )))
+}
+
+// ---- 学生端（本人视角）handler ----
+
+/// `GET /me/applications`：学生本人的投递列表（含最近推进备注）。
+pub async fn my_applications(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    context: AuthContext,
+    Query(q): Query<FlowLimitQuery>,
+) -> Result<Json<ApiResponse<Vec<ApplicationDto>>>, ApiError> {
+    let items = state
+        .job_flow
+        .my_applications(&context.user, q.limit.unwrap_or(50))
+        .await
+        .map_err(|e| e.into_api(request_id.clone()))?;
+    Ok(Json(ApiResponse::ok(
+        items.into_iter().map(app_to_dto).collect(),
+        &request_id,
+        "请求成功",
+    )))
+}
+
+/// `GET /me/interviews`：学生本人的面试安排。
+pub async fn my_interviews(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    context: AuthContext,
+    Query(q): Query<FlowLimitQuery>,
+) -> Result<Json<ApiResponse<Vec<InterviewDto>>>, ApiError> {
+    let items = state
+        .job_flow
+        .my_interviews(&context.user, q.limit.unwrap_or(50))
+        .await
+        .map_err(|e| e.into_api(request_id.clone()))?;
+    Ok(Json(ApiResponse::ok(
+        items
+            .into_iter()
+            .map(|iv| InterviewDto {
+                id: iv.id,
+                application_id: iv.application_id,
+                job_title: iv.job_title,
+                company: iv.company,
+                company_logo: iv.company_logo,
+                student_name: iv.student_name,
+                round: iv.round,
+                scheduled_at: iv.scheduled_at,
+                mode: iv.mode,
+                location: iv.location,
+                meeting_url: iv.meeting_url,
+                status: iv.status,
+                reschedule_note: iv.reschedule_note,
+                reschedule_requested_at: iv.reschedule_requested_at,
+            })
+            .collect(),
+        &request_id,
+        "请求成功",
+    )))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct OfferRespondBody {
+    /// `accept` / `reject`
+    pub action: String,
+}
+
+/// `POST /me/interviews/{id}/confirm`：学生确认参加面试（待确认 → 已确认）。
+pub async fn confirm_my_interview(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    context: AuthContext,
+    Path(id): Path<Uuid>,
+) -> Result<Json<ApiResponse<()>>, ApiError> {
+    state
+        .job_flow
+        .confirm_interview(&context.user, id)
+        .await
+        .map_err(|e| e.into_api(request_id.clone()))?;
+    Ok(Json(ApiResponse::ok((), &request_id, "已确认参加面试")))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct RescheduleBody {
+    /// 改期 / 无法参加的原因（必填，≤200 字）
+    pub note: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct ResolveRescheduleBody {
+    /// `reschedule` = 改到新时间；`keep` = 维持原时间、驳回申请
+    pub action: String,
+    /// 新的面试时间（`action = reschedule` 时必填，ISO 8601）
+    #[serde(default)]
+    pub scheduled_at: Option<DateTime<Utc>>,
+    /// 给学生的说明（可选，≤200 字）
+    #[serde(default)]
+    pub note: Option<String>,
+}
+
+/// `PATCH /admin/interviews/{id}/reschedule`（教师 / 管理员）：处理学生的改期申请。
+///
+/// 教师只能处理本人发布职位的面试（服务层按角色收窄）；处理结果写库并通知学生。
+pub async fn resolve_interview_reschedule(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    context: AuthContext,
+    Path(id): Path<Uuid>,
+    Json(body): Json<ResolveRescheduleBody>,
+) -> Result<Json<ApiResponse<()>>, ApiError> {
+    let action = body.action.trim().to_string();
+    let hit = state
+        .job_flow
+        .resolve_interview_reschedule(
+            &context.user,
+            id,
+            &action,
+            body.scheduled_at,
+            body.note.as_deref(),
+        )
+        .await
+        .map_err(|e| e.into_api(request_id.clone()))?
+        .ok_or_else(|| {
+            AppError::not_found("面试不存在或不属于你发布的职位").into_api(request_id.clone())
+        })?;
+
+    let (student_id, company, job_title, scheduled_at) = hit;
+    let when = scheduled_at
+        .map(|t| t.format("%Y-%m-%d %H:%M").to_string())
+        .unwrap_or_else(|| "原定时间".to_string());
+    let (title, content) = if action == "reschedule" {
+        (
+            format!("「{job_title}」面试时间已调整"),
+            format!("{company} · {job_title} 的面试已调整至 {when}，请留意最新安排。"),
+        )
+    } else {
+        (
+            format!("「{job_title}」面试安排已确认"),
+            format!(
+                "{company} · {job_title} 的面试维持原定时间 {when}，如仍无法参加请联系就业指导老师。"
+            ),
+        )
+    };
+    state
+        .notification
+        .notify(
+            NotificationDraft {
+                user_id: Some(student_id),
+                kind: "job".to_string(),
+                title,
+                content,
+                link: Some("/interview".to_string()),
+            },
+            "interview.reschedule_resolved",
+            json!({ "interview_id": id, "action": action, "scheduled_at": scheduled_at }),
+        )
+        .await;
+
+    Ok(Json(ApiResponse::ok(
+        (),
+        &request_id,
+        if action == "reschedule" {
+            "已调整面试时间并通知学生"
+        } else {
+            "已确认维持原时间并通知学生"
+        },
+    )))
+}
+
+/// `POST /me/applications/{id}/withdraw`：学生撤回投递（仅已投递 / 初筛中）。
+pub async fn withdraw_my_application(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    context: AuthContext,
+    Path(id): Path<Uuid>,
+) -> Result<Json<ApiResponse<()>>, ApiError> {
+    state
+        .job_flow
+        .withdraw_application(&context.user, id)
+        .await
+        .map_err(|e| e.into_api(request_id.clone()))?;
+    Ok(Json(ApiResponse::ok(
+        (),
+        &request_id,
+        "已撤回投递，该职位可重新投递",
+    )))
+}
+
+/// `POST /me/interviews/{id}/reschedule`：学生申请面试改期 / 说明无法参加。
+pub async fn reschedule_my_interview(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    context: AuthContext,
+    Path(id): Path<Uuid>,
+    Json(body): Json<RescheduleBody>,
+) -> Result<Json<ApiResponse<()>>, ApiError> {
+    let hit = state
+        .job_flow
+        .request_interview_reschedule(&context.user, id, &body.note)
+        .await
+        .map_err(|e| e.into_api(request_id.clone()))?;
+
+    // 通知就业老师与管理员（副产物，失败不影响申请结果）
+    if let Some((company, job_title)) = hit {
+        let draft = NotificationDraft {
+            user_id: None,
+            kind: "job".to_string(),
+            title: format!("面试改期申请：{company} · {job_title}"),
+            content: format!(
+                "{} 申请面试改期，原因：{}",
+                context.user.username,
+                body.note.trim()
+            ),
+            link: Some("/admin/jobs".to_string()),
+        };
+        let payload = json!({ "interview_id": id, "reason": body.note.trim() });
+        for role in ["teacher", "admin"] {
+            state
+                .notification
+                .notify_role(role, draft.clone(), "interview.reschedule", payload.clone())
+                .await;
+        }
+    }
+
+    Ok(Json(ApiResponse::ok(
+        (),
+        &request_id,
+        "改期申请已提交，老师会尽快联系你",
+    )))
+}
+
+/// `GET /me/offers`：学生本人的 Offer 列表。
+pub async fn my_offers(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    context: AuthContext,
+    Query(q): Query<FlowLimitQuery>,
+) -> Result<Json<ApiResponse<Vec<OfferDto>>>, ApiError> {
+    let items = state
+        .job_flow
+        .my_offers(&context.user, q.limit.unwrap_or(50))
+        .await
+        .map_err(|e| e.into_api(request_id.clone()))?;
+    Ok(Json(ApiResponse::ok(
+        items
+            .into_iter()
+            .map(|o| OfferDto {
+                id: o.id,
+                application_id: o.application_id,
+                job_title: o.job_title,
+                company: o.company,
+                company_logo: o.company_logo,
+                student_name: o.student_name,
+                position: o.position,
+                salary: o.salary,
+                status: o.status,
+                expires_at: o.expires_at,
+                responded_at: o.responded_at,
+                created_at: o.created_at,
+            })
+            .collect(),
+        &request_id,
+        "请求成功",
+    )))
+}
+
+/// `POST /me/offers/{id}/respond`：学生答复 Offer（accept / reject）。
+pub async fn respond_my_offer(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    context: AuthContext,
+    Path(id): Path<Uuid>,
+    Json(body): Json<OfferRespondBody>,
+) -> Result<Json<ApiResponse<()>>, ApiError> {
+    let accept = match body.action.as_str() {
+        "accept" => true,
+        "reject" => false,
+        _ => return Err(AppError::validation("action 取值需为 accept 或 reject").into_api(request_id)),
+    };
+    state
+        .job_flow
+        .respond_offer(&context.user, id, accept)
+        .await
+        .map_err(|e| e.into_api(request_id.clone()))?;
+    Ok(Json(ApiResponse::ok(
+        (),
+        &request_id,
+        if accept { "已接受 Offer" } else { "已婉拒 Offer" },
     )))
 }

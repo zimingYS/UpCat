@@ -70,8 +70,13 @@
         <el-table-column label="职位" min-width="220">
           <template #default="{ row }">
             <div class="job-cell">
-              <span class="job-title">{{ row.title }}</span>
-              <span class="job-company">{{ row.company }}</span>
+              <div class="job-cell-with-logo">
+                <CompanyAvatar :company="row.company" :logo="row.company_logo" :size="34" :radius="8" />
+                <div class="job-cell-text">
+                  <span class="job-title">{{ row.title }}</span>
+                  <span class="job-company">{{ row.company }}</span>
+                </div>
+              </div>
             </div>
           </template>
         </el-table-column>
@@ -119,10 +124,11 @@
             <div class="muted-sm">{{ formatDate(row.created_at) }} 创建</div>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="240" fixed="right">
+        <el-table-column label="操作" width="290" fixed="right">
           <template #default="{ row }">
             <template v-if="canManage(row)">
               <el-button size="small" link type="primary" @click="viewJob(row)">查看</el-button>
+              <el-button v-if="isTeacher" size="small" link type="primary" @click="goApplicants(row)">投递</el-button>
               <el-button size="small" link type="primary" @click="openEdit(row)">编辑</el-button>
               <el-button
                 v-if="row.status !== 'published'"
@@ -177,13 +183,40 @@
     </div>
 
     <!-- 新建 / 编辑抽屉 -->
-    <el-drawer v-model="drawerVisible" :title="editingId ? '编辑职位' : '新建职位'" size="560px" destroy-on-close>
+    <el-drawer
+      v-model="drawerVisible"
+      :title="editingId ? '编辑职位' : '新建职位'"
+      direction="rtl"
+      size="620px"
+      destroy-on-close
+      class="job-drawer"
+    >
       <el-form :model="form" label-width="96px" label-position="right">
         <el-form-item label="职位名称" required>
           <el-input v-model="form.title" maxlength="80" show-word-limit placeholder="如：Java 后端开发工程师" />
         </el-form-item>
         <el-form-item label="公司" required>
           <el-input v-model="form.company" maxlength="60" placeholder="如：字节跳动" />
+        </el-form-item>
+        <el-form-item label="公司头像">
+          <div class="logo-field">
+            <CompanyAvatar :company="form.company" :logo="form.company_logo || null" :size="56" :radius="14" />
+            <div class="logo-field-main">
+              <div class="logo-field-actions">
+                <el-upload
+                  :show-file-list="false"
+                  accept="image/png,image/jpeg,image/webp"
+                  :before-upload="onLogoPick"
+                >
+                  <el-button size="small" :loading="logoUploading">上传图片</el-button>
+                </el-upload>
+                <el-button v-if="form.company_logo" size="small" link type="danger" @click="form.company_logo = ''">
+                  恢复默认
+                </el-button>
+              </div>
+              <p class="form-hint">png / jpg / webp，≤ 2MB。头像按公司名共享，该公司下所有职位会同步显示。</p>
+            </div>
+          </div>
         </el-form-item>
         <el-form-item label="职位分类">
           <el-select v-model="form.tag_ids" multiple collapse-tags collapse-tags-tooltip placeholder="可多选（来自标签管理）" style="width: 100%">
@@ -268,6 +301,7 @@ import AdminHero from "@/components/admin/AdminHero.vue";
 import AdminStat from "@/components/admin/AdminStat.vue";
 import { ElMessage } from "element-plus";
 import { jobApi, type Job, type JobPayload, type JobScope, type JobStats, type JobStatus } from "@/api/job.ts";
+import CompanyAvatar from "@/components/jobs/CompanyAvatar.vue";
 import { tagApi, type Tag } from "@/api/tag.ts";
 import useUserStore from "@/stores/modules/user.ts";
 
@@ -431,6 +465,8 @@ const editingId = ref<string | null>(null);
 const emptyForm = () => ({
   title: "",
   company: "",
+  /** 公司头像地址；空串表示恢复默认（品牌图 / 首字占位） */
+  company_logo: "",
   employment_type: "",
   location: "",
   salary_min: undefined as number | undefined,
@@ -455,6 +491,7 @@ const openEdit = (row: Job) => {
   form.value = {
     title: row.title,
     company: row.company,
+    company_logo: row.company_logo ?? "",
     employment_type: row.employment_type ?? "",
     location: row.location ?? "",
     salary_min: row.salary_min ?? undefined,
@@ -471,6 +508,7 @@ const openEdit = (row: Job) => {
 const buildPayload = (status?: JobStatus): JobPayload => ({
   title: form.value.title.trim(),
   company: form.value.company.trim(),
+  company_logo: form.value.company_logo.trim() || null,
   employment_type: form.value.employment_type || null,
   location: form.value.location.trim() || null,
   salary_min: form.value.salary_min ?? null,
@@ -482,6 +520,33 @@ const buildPayload = (status?: JobStatus): JobPayload => ({
   tag_ids: form.value.tag_ids,
   ...(status ? { status } : {})
 });
+
+const logoUploading = ref(false);
+/** 选图即上传，返回地址暂存在表单里，保存职位时才写入（同公司同步） */
+const onLogoPick = async (file: File) => {
+  if (file.size > 2 * 1024 * 1024) {
+    ElMessage.warning("图片不能超过 2MB");
+    return false;
+  }
+  logoUploading.value = true;
+  try {
+    const res = await jobApi.uploadCompanyLogo(file);
+    form.value.company_logo = res.logo_url;
+    ElMessage.success("头像已上传，保存职位后生效");
+  } catch (e) {
+    console.error("公司头像上传失败", e);
+  } finally {
+    logoUploading.value = false;
+  }
+  // 阻止 el-upload 自己发请求
+  return false;
+};
+
+/** 跳到投递跟进页并过滤到该职位（教师端专属入口，管理员用职位页自带页签） */
+const goApplicants = (row: Job): void => {
+  if (!isTeacher.value) return;
+  void router.push({ path: "/teacher/applications", query: { job: row.id } });
+};
 
 const handleSubmit = async (mode: "draft" | "published" | "keep") => {
   if (!form.value.title.trim() || !form.value.company.trim()) {
@@ -571,6 +636,12 @@ onMounted(async () => {
 .jb-table { flex: 1; min-height: 0; }
 
 .job-cell { display: flex; flex-direction: column; gap: 2px; }
+.job-cell-with-logo { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.job-logo {
+  width: 34px; height: 34px; flex: none; border-radius: 8px; object-fit: cover;
+  background: var(--el-fill-color); border: 1px solid color-mix(in srgb, var(--el-border-color) 60%, transparent);
+}
+.job-cell-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .job-title { font-weight: 600; color: var(--el-text-color-primary); }
 .job-company { font-size: 12px; color: var(--el-text-color-secondary); }
 
@@ -585,5 +656,9 @@ onMounted(async () => {
 .pager { flex: 0 0 auto; display: flex; justify-content: flex-end; margin-top: 8px; }
 
 .form-hint { width: 100%; margin-top: 4px; font-size: 12px; color: var(--el-text-color-secondary); }
+
+.logo-field { display: flex; align-items: center; gap: 12px; width: 100%; }
+.logo-field-main { min-width: 0; flex: 1; }
+.logo-field-actions { display: flex; align-items: center; gap: 10px; }
 .drawer-footer { display: flex; justify-content: flex-end; gap: 8px; }
 </style>

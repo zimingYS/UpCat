@@ -3,7 +3,7 @@
  *
  * 两个接口的分工：
  * - `/admin/dashboard`：知识库口径的旧聚合（保留兼容，`admin/knowledge` 等已有调用）
- * - `/admin/overview`：**大盘页专用**，账号 / 职位 / 知识库 / 投递四组实时聚合 + 趋势 + 类目分布
+ * - `/admin/overview`：**大盘页专用**，账号 / 职位 / 知识库 / 投递四组实时聚合 + 类目分布
  */
 import { request } from "@/utils/request.ts";
 
@@ -65,13 +65,20 @@ export interface OverviewApplicationStats {
   submitted: number;
   screening: number;
   interview: number;
+  /** 已发 Offer、学生尚未答复 */
   offer: number;
+  /** 学生已接受 Offer */
+  accepted: number;
+  /** 已拒绝 / 已撤回 */
+  rejected: number;
 }
 
-export interface OverviewTrendPoint {
-  month: string;
-  users: number;
-  jobs: number;
+export interface OverviewOutcomeStats {
+  total: number;
+  employment: number;
+  further_study: number;
+  job_hunting: number;
+  pending_review: number;
 }
 
 export interface OverviewCategoryCount {
@@ -91,7 +98,7 @@ export interface AdminOverview {
   jobs: OverviewJobStats;
   knowledge: OverviewKnowledgeStats;
   applications: OverviewApplicationStats;
-  trend: OverviewTrendPoint[];
+  outcomes: OverviewOutcomeStats;
   job_categories: OverviewCategoryCount[];
   recent_documents: OverviewRecentDoc[];
 }

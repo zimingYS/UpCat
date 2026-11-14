@@ -22,9 +22,61 @@ export const buildSeqMap = (jobs: Job[]) => {
 export const getJobIdBySeq = (seq: string): string | undefined => seqToId.get(seq);
 export const getSeqByJobId = (id: string): string => idToSeq.get(id) ?? "01";
 
-// ---- 公司头像（DiceBear 抽象几何图形，非文字） ----
-export const companyLogo = (company: string): string =>
-  `https://api.dicebear.com/7.x/shapes/svg?seed=${encodeURIComponent(company)}&backgroundType=gradientLinear&radius=12`;
+// ---- 公司头像：本地真实 logo 优先（frontend/public/company-logos/），未收录公司回退本地生成的字标 ----
+/** 公司名 → 本地 logo 文件名（含集团简称别名与扩展名，按 jobs.company 精确匹配） */
+const COMPANY_LOGO_MAP: Record<string, string> = {
+  京东: "jd.png",
+  京东科技: "jd.png",
+  华为: "huawei.png",
+  哔哩哔哩: "bilibili.png",
+  商汤科技: "sensetime.png",
+  字节跳动: "bytedance.png",
+  小米: "xiaomi.png",
+  小米集团: "xiaomi.png",
+  小红书: "xiaohongshu.png",
+  快手: "kuaishou.png",
+  拼多多: "pinduoduo.png",
+  滴滴: "didi.png",
+  百度: "baidu.png",
+  知乎: "zhihu.png",
+  网易: "netease163.png",
+  美团: "meituan.png",
+  腾讯: "tencent.png",
+  蚂蚁集团: "antgroup.png",
+  阿里巴巴: "alibaba.png",
+  携程旅行: "ctrip.svg",
+  海康威视: "hikvision.svg",
+  联想集团: "lenovo.svg",
+  科大讯飞: "iflytek.svg",
+  启明信息: "qiming.svg",
+  用友网络: "yonyou.svg"
+};
+
+/** 兜底头像色调表（与主题协调的品牌感色板） */
+const FALLBACK_HUES = [212, 16, 152, 262, 36, 190, 330, 96];
+const hueOf = (company: string) => {
+  let h = 0;
+  for (let i = 0; i < company.length; i++) h = (h * 31 + company.charCodeAt(i)) >>> 0;
+  return FALLBACK_HUES[h % FALLBACK_HUES.length];
+};
+
+/** 未收录公司：本地生成圆角字标 SVG（不依赖外网，国内环境 dicebear 经常加载失败导致「没有头像」） */
+const fallbackLogo = (company: string): string => {
+  const char = company.trim().charAt(0) || "?";
+  const hue = hueOf(company);
+  const svg =
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">` +
+    `<rect width="96" height="96" rx="20" fill="hsl(${hue} 62% 52%)"/>` +
+    `<text x="48" y="62" font-family="PingFang SC,Microsoft YaHei,Arial,sans-serif" font-size="40" font-weight="700" fill="#fff" text-anchor="middle">${char}</text>` +
+    `</svg>`;
+  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
+};
+
+export const companyLogo = (company: string): string => {
+  const key = company?.trim();
+  if (key && COMPANY_LOGO_MAP[key]) return `/company-logos/${COMPANY_LOGO_MAP[key]}`;
+  return fallbackLogo(company ?? "");
+};
 
 // ---- AI 智能匹配度（多维度：技能+薪资+学历+地域） ----
 const STUDENT_SKILLS = ["Python", "Java", "Linux", "MySQL", "Git", "Vue", "React", "TypeScript", "JavaScript", "HTML", "CSS", "C++", "Go"];

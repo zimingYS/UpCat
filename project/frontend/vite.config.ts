@@ -110,6 +110,11 @@ export default defineConfig(({ mode }) => {
         }
       }
     },
+    build: {
+      // Vite 8（rolldown/oxc）压缩 CSS 会把标准 backdrop-filter 剥成只剩 -webkit- 前缀，
+      // 导致玻璃模糊在 Chromium 上失效（computed 值变 none）；关闭 CSS 压缩保留双写
+      cssMinify: false
+    },
     server: {
       host: '0.0.0.0',
       port: 5173,

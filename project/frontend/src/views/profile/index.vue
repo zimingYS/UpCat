@@ -156,35 +156,6 @@
               <router-link class="link-btn" to="/schools">{{ $t("views.portal.profile.goSchools") }} →</router-link>
             </div>
           </el-tab-pane>
-
-          <!-- 对话历史 -->
-          <el-tab-pane :label="$t('views.portal.profile.tabChats')" name="chats">
-            <ul v-if="chats.length" class="row-list">
-              <li v-for="c in chats" :key="c.id">
-                <span class="row-main">{{ c.title }}</span>
-                <span class="row-meta">{{ $t("views.portal.profile.chatMsgs", { n: c.message_count }) }}</span>
-                <span class="row-time">{{ fmtTime(c.last_time) }}</span>
-              </li>
-            </ul>
-            <div v-else class="pane-empty"><p>{{ $t("views.portal.profile.chatsEmpty") }}</p></div>
-          </el-tab-pane>
-
-          <!-- 反馈记录 -->
-          <el-tab-pane :label="$t('views.portal.profile.tabFeedback')" name="feedback">
-            <ul v-if="feedbacks.length" class="row-list">
-              <li v-for="f in feedbacks" :key="f.id">
-                <span class="rate" :class="f.rating === 'like' ? 'up' : 'down'">
-                  {{ f.rating === "like" ? $t("views.portal.profile.ratingLike") : $t("views.portal.profile.ratingDislike") }}
-                </span>
-                <div class="row-body">
-                  <span class="row-main">{{ f.question }}</span>
-                  <span v-if="f.remark" class="row-desc">{{ f.remark }}</span>
-                </div>
-                <span class="row-time">{{ fmtTime(f.time) }}</span>
-              </li>
-            </ul>
-            <div v-else class="pane-empty"><p>{{ $t("views.portal.profile.feedbackEmpty") }}</p></div>
-          </el-tab-pane>
         </el-tabs>
       </section>
     </div>
@@ -297,16 +268,7 @@ import { useI18n } from "vue-i18n";
 import { Calendar, CircleCheck, Clock, Plus, Promotion } from "@element-plus/icons-vue";
 import type { FormInstance } from "element-plus";
 import { ElMessage } from "element-plus";
-import {
-  changePasswordApi,
-  getChatHistoryApi,
-  getFeedbackListApi,
-  getProfileApi,
-  updateProfileApi,
-  type ChatSession,
-  type FeedbackItem,
-  type UserProfile
-} from "@/api/profile/index.ts";
+import { changePasswordApi, getProfileApi, updateProfileApi, type UserProfile } from "@/api/profile/index.ts";
 import { institutionApi, type InstitutionSummary } from "@/api/school.ts";
 import { tagApi } from "@/api/tag.ts";
 import UserAvatar from "@/components/user/UserAvatar.vue";
@@ -369,8 +331,6 @@ const form = reactive<{ display_name: string; email: string; phone: string; gend
 const pwd = reactive({ old: "", next: "", confirm: "" });
 
 const favorites = ref<InstitutionSummary[]>([]);
-const chats = ref<ChatSession[]>([]);
-const feedbacks = ref<FeedbackItem[]>([]);
 
 /* ---- 学籍档案抽屉 ---- */
 const fileDrawer = ref(false);
@@ -480,20 +440,6 @@ const onTabChange = async (key: string | number) => {
       favorites.value = (await institutionApi.favorites()) ?? [];
     } catch {
       favorites.value = [];
-    }
-  }
-  if (key === "chats" && !chats.value.length) {
-    try {
-      chats.value = await getChatHistoryApi();
-    } catch {
-      chats.value = [];
-    }
-  }
-  if (key === "feedback" && !feedbacks.value.length) {
-    try {
-      feedbacks.value = await getFeedbackListApi();
-    } catch {
-      feedbacks.value = [];
     }
   }
 };
@@ -743,24 +689,6 @@ onMounted(async () => {
   .fav-tag { font-size: 11px; color: var(--el-color-primary); }
 }
 
-.row-list {
-  list-style: none; margin: 0; padding: 0;
-  li {
-    display: flex; align-items: center; gap: 12px; padding: 11px 0;
-    border-bottom: 1px solid var(--el-border-color-lighter);
-    &:last-child { border-bottom: none; }
-  }
-  .row-main { flex: 1; font-size: 13px; color: var(--el-text-color-regular); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .row-body { flex: 1; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-  .row-desc { font-size: 11.5px; color: var(--el-text-color-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .row-meta { font-size: 11.5px; color: var(--el-text-color-secondary); white-space: nowrap; }
-  .row-time { font-size: 11.5px; color: var(--el-text-color-placeholder); white-space: nowrap; font-variant-numeric: tabular-nums; }
-}
-.rate {
-  padding: 2px 9px; border-radius: 7px; font-size: 11px; font-weight: 600; white-space: nowrap;
-  &.up { background: color-mix(in srgb, var(--el-color-success) 14%, transparent); color: #4d9a3a; }
-  &.down { background: color-mix(in srgb, var(--el-color-danger) 12%, transparent); color: #d9534f; }
-}
 .pane-empty {
   padding: 40px 0; text-align: center;
   p { margin: 0 0 10px; font-size: 13px; color: var(--el-text-color-secondary); }

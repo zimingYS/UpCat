@@ -17,42 +17,26 @@ from typing import Any, AsyncIterator, Awaitable, Callable, TypedDict
 import httpx
 from langgraph.graph import END, StateGraph
 
+from .agents import AGENT_LABELS, DIRECT_INTENTS, INTENT_RULES, agent_for, meta_actions, plan_for
 from .config import Settings
 from .promptlib import refresh as refresh_prompts
 from .promptlib import snapshot as prompt_snapshot
 from .prompts import system_prompt
+from .tools import (
+    SECTION_TITLES,
+    TOOLS,
+    ToolCall,
+    ToolSpec,
+    call_tool,
+    fit_budget,
+    join_sections,
+)
 from .websearch import configure as configure_search
 from .websearch import search_web
 
-# 关键词路由：零额外 token 开销，可预测、可测试。
-# 命中多个领域时按下列顺序取第一个，`general` 兜底。
-# 顺序即优先级：chitchat（闲聊直答）> school（院校数据）> study > career。
-# 平台只做升学与就业；校内行政事务不设独立意图，由 BASE_RULES 的边界条款统一收口。
-INTENT_RULES: list[tuple[str, tuple[str, ...]]] = [
-    ("chitchat", ("你好", "您好", "嗨", "hi", "hello", "在吗", "谢谢", "感谢", "再见", "拜拜",
-                  "你是谁", "你叫什么", "你能做什么", "你会什么", "早上好", "中午好", "下午好",
-                  "晚上好", "晚安")),
-    # 院校库检索：问具体院校、分数线、位次、层次对比时触发（数据查 admission_records）
-    ("school", ("院校", "分数线", "录取线", "录取分", "投档线", "位次", "985", "211", "双一流",
-                "择校", "冲稳保", "冲一冲", "稳一稳", "保一保", "报录比", "招生简章", "大学", "学校")),
-    ("study", ("考研", "保研", "推免", "留学", "雅思", "托福", "绩点", "gpa", "选课",
-               "挂科", "重修", "论文", "答辩", "毕业", "实习学分")),
-    ("career", ("简历", "面试", "offer", "求职", "招聘", "岗位", "秋招", "春招", "实习",
-                "薪资", "三方", "签约", "投递", "职业规划")),
-]
+# 意图、显示名、直答集合全部由 `agents.AGENTS` 注册表派生（§10.0）：
+# 新增 Agent 只加一条 AgentSpec，不再分别维护三张表。
 
-# 直答意图：跳过检索与联网，路由节点直接产出 system prompt，全链路只有 2 个节点。
-# （问候/身份类问题不依赖任何资料来源。）
-DIRECT_INTENTS = frozenset({"chitchat"})
-
-# 意图 → Agent 显示名：执行过程卡的标题与 meta 帧都用它。
-AGENT_LABELS: dict[str, str] = {
-    "chitchat": "通用咨询 Agent",
-    "school": "院校库 Agent",
-    "study": "升学规划 Agent",
-    "career": "就业辅导 Agent",
-    "general": "通用咨询 Agent",
-}
 
 # 入库枚举 → 展示名（院校库数据块与引用卡用）。
 LEVEL_LABELS: dict[str, str] = {
@@ -107,6 +91,11 @@ class ChatState(TypedDict, total=False):
     question: str
     history: list[dict[str, str]]
     intent: str
+    # 身份：role 决定工具白名单，context_token 是 L2 工具的**唯一**身份来源
+    role: str
+    context_token: str
+    # 上下文档位：按 section 收集，装配时按固定优先级拼接与裁剪（§10.6）
+    sections: dict[str, str]
     context: str
     citations: list[dict[str, Any]]
     node_stats: list[dict[str, Any]]
@@ -114,6 +103,7 @@ class ChatState(TypedDict, total=False):
     web_search: bool
     web_citations: list[dict[str, Any]]
     school_citations: list[dict[str, Any]]
+    personal_citations: list[dict[str, Any]]
 
 
 Retriever = Callable[[str, int], Awaitable[list[dict[str, Any]]]]
@@ -121,6 +111,27 @@ Retriever = Callable[[str, int], Awaitable[list[dict[str, Any]]]]
 NodeStartHook = Callable[[str, str], Awaitable[None]]
 WebSearcher = Callable[[str], Awaitable[list[dict[str, Any]]]]
 SchoolSearcher = Callable[[str, int], Awaitable[list[dict[str, Any]]]]
+"""L2 工具调用器：`(spec, query, context_token, limit) -> ToolCall`，便于单测注入假数据。"""
+ToolCaller = Callable[[ToolSpec, str, "str | None", int], Awaitable[ToolCall]]
+
+
+def _default_tool_caller(settings: Settings, client: httpx.AsyncClient) -> ToolCaller:
+    async def call(
+        spec: ToolSpec,
+        query: str,
+        context_token: str | None,
+        limit: int,
+    ) -> ToolCall:
+        return await call_tool(
+            client,
+            settings,
+            spec,
+            context_token=context_token,
+            query=query,
+            limit=limit,
+        )
+
+    return call
 
 
 async def _rag_retriever(settings: Settings, client: httpx.AsyncClient) -> Retriever:
@@ -165,18 +176,21 @@ def build_graph(
     searcher: WebSearcher | None = None,
     school_searcher: SchoolSearcher | None = None,
     on_node_start: NodeStartHook | None = None,
+    plan: tuple[str, ...] | None = None,
+    tool_caller: ToolCaller | None = None,
 ) -> Any:
-    """编译流程图。`retriever`/`searcher`/`school_searcher` 可注入，便于单测不依赖网络。
+    """编译流程图。`retriever`/`searcher`/`school_searcher`/`tool_caller` 可注入，便于单测不依赖网络。
 
     `on_node_start` 在每个节点**开始执行前**触发，前端据此点亮"执行中"；
     结束事件仍由节点返回的 `node_stats` 携带（含耗时与 detail）。
 
-    子图路由（这就是节点数随问题类型浮动的原因）：
-    - 直答意图（chitchat）：router → END，链路只有「意图识别 + 生成回答」2 个节点，
-      system prompt 由路由节点就地产出（compose 零 IO，直接内联）；
-    - 普通意图（study / career / general）：router → 检索 →（联网）→ 装配 → END；
-    - 院校意图（school）：在普通链路的检索之后多走一个「院校库检索」节点，
-      查 admission_records 给模型喂真实分数线/位次。
+    `plan` 是 Agent 的工具白名单（顺序即执行顺序，见 `agents.plan_for`）：
+    **工具未配置 = 节点不存在**，节点数因此随意图浮动——
+    - chitchat：router → END（2 节点链路的第 1 段，答案节点在图外）；
+    - study/career/general：router → 检索 →（联网）→ 装配；
+    - school：router → 检索 → 院校库 →（联网）→ 装配；
+    - job：router → 个人档案 → 岗位匹配 →（联网）→ 装配；
+    - profile：router → 个人档案 → 装配。
     """
 
     def wrap(node: str, label: str, handler: Callable[[ChatState], Awaitable[ChatState]]):
@@ -243,8 +257,10 @@ def build_graph(
             )
 
         elapsed = int((time.perf_counter() - begin) * 1000)
+        block = "\n".join(blocks)
         return {
-            "context": "\n".join(blocks),
+            "context": block,
+            "sections": {**state.get("sections", {}), "knowledge": block},
             "citations": citations,
             "node_stats": [
                 *state.get("node_stats", []),
@@ -298,10 +314,11 @@ def build_graph(
             )
 
         elapsed = int((time.perf_counter() - begin) * 1000)
+        block = "\n".join([*filter(None, [state.get("context", "")]), "【网络检索结果】", *blocks])
         return {
             # 网络片段排在知识库之后：模型优先用库内权威内容，网络做时效补充
-            "context": "\n".join([*filter(None, [state.get("context", "")]),
-                                  "【网络检索结果】", *blocks]),
+            "context": block,
+            "sections": {**state.get("sections", {}), "web": "\n".join(["【网络检索结果】", *blocks])},
             # 单独放 web_citations，避免与知识库 citations 的增量流重复下发
             "web_citations": web_citations,
             "node_stats": [
@@ -384,77 +401,166 @@ def build_graph(
             update["context"] = "\n".join(
                 [*filter(None, [state.get("context", "")]), "【院校库数据】", *blocks]
             )
+            update["sections"] = {
+                **state.get("sections", {}),
+                "school": "\n".join(["【院校库数据】", *blocks]),
+            }
             update["school_citations"] = school_citations
         return update
 
     async def compose_node(state: ChatState) -> ChatState:
         begin = time.perf_counter()
+        # 按固定优先级拼装并裁剪上下文（§10.6）：个人档案 > 院校 > 岗位 > 知识库 > 政策 > 网页
+        kept, truncated = fit_budget(state.get("sections", {}))
+        context = join_sections(kept)
         # 提示词库由 `stream_graph` 在建图前预热（60s 缓存），这里只读快照：
         # 图节点内不做网络请求，避免把「装配提示词」这一步变成耗时黑洞
         prompt = system_prompt(
             state.get("intent", "general"),
-            state.get("context", ""),
+            context,
             prompt_snapshot(),
         )
         elapsed = int((time.perf_counter() - begin) * 1000)
         return {
             "system_prompt": prompt,
+            "context": context,
             "node_stats": [
                 *state.get("node_stats", []),
-                _stat("compose_prompt", "装配提示词", elapsed),
+                _stat(
+                    "compose_prompt",
+                    "装配提示词",
+                    elapsed,
+                    detail={"chars": len(context), "truncated": truncated},
+                ),
             ],
         }
 
+    def personal_tool_node(name: str):
+        """L2 个人上下文工具节点（profile_context / job_match）。
+
+        身份只来自 `state["context_token"]`：Python 不掌握 uid，也无法伪造——
+        令牌由 Rust 签发、内网工具验签，越权读取他人数据在这里被结构性堵死。
+        """
+        spec = TOOLS[name]
+
+        async def node(state: ChatState) -> ChatState:
+            begin = time.perf_counter()
+            detail: dict[str, Any] = {"tool": spec.name, "hits": 0}
+            call = None
+            if tool_caller is not None:
+                call = await tool_caller(
+                    spec,
+                    state.get("question", ""),
+                    state.get("context_token"),
+                    spec.max_items,
+                )
+            hits = call.hits if call else []
+            detail.update({"hits": len(hits)})
+            if call is not None:
+                detail.update(call.detail)
+                detail["ms"] = call.elapsed_ms
+            elapsed = int((time.perf_counter() - begin) * 1000)
+
+            update: ChatState = {
+                "node_stats": [
+                    *state.get("node_stats", []),
+                    _stat(spec.name, spec.label, elapsed, detail=detail),
+                ],
+            }
+            if not hits:
+                return update
+
+            if spec.name == "profile_context":
+                profile = hits[0]
+                facts: list[str] = []
+                if profile.get("major"):
+                    facts.append(f"专业：{profile['major']}")
+                if profile.get("grade"):
+                    facts.append(f"年级：{profile['grade']} 级")
+                if profile.get("class_name"):
+                    facts.append(f"班级：{profile['class_name']}")
+                if profile.get("gpa") is not None:
+                    facts.append(f"GPA：{profile['gpa']:.2f}")
+                if profile.get("goal_direction"):
+                    facts.append(f"目标方向：{profile['goal_direction']}")
+                skills = profile.get("skills") or []
+                if skills:
+                    facts.append(f"技能标签：{'、'.join(str(s) for s in skills)}")
+                block = "；".join(facts) or "档案信息尚未完善"
+                update["sections"] = {
+                    **state.get("sections", {}),
+                    "profile": f"{SECTION_TITLES['profile']}姓名：{profile.get('title') or '本人'}；{block}",
+                }
+                update["personal_citations"] = [
+                    {
+                        "category": "profile",
+                        "title": profile.get("title") or "我的档案",
+                        "snippet": profile.get("snippet") or block,
+                        "display_name": profile.get("display_name"),
+                        "college": profile.get("college"),
+                        "major": profile.get("major"),
+                        "grade": profile.get("grade"),
+                        "class_name": profile.get("class_name"),
+                        "gpa": profile.get("gpa"),
+                        "goal_direction": profile.get("goal_direction"),
+                        "skills": skills,
+                        "tool": spec.name,
+                        "scope": "self",
+                    }
+                ]
+                return update
+
+            # job_match：一行一岗，带匹配分与命中/待补技能
+            lines: list[str] = []
+            for index, hit in enumerate(hits, start=1):
+                lines.append(
+                    f"[岗{index}] {hit.get('title')}｜匹配分 {hit.get('match_score')}"
+                    f"｜命中：{'、'.join(hit.get('hit_skills') or []) or '—'}"
+                    f"｜待补：{'、'.join(hit.get('missing_skills') or []) or '无'}"
+                )
+            update["sections"] = {
+                **state.get("sections", {}),
+                "job": "\n".join([SECTION_TITLES["job"], *lines]),
+            }
+            update["personal_citations"] = [
+                {**hit, "tool": spec.name, "scope": "self"} for hit in hits
+            ]
+            return update
+
+        return node
+
+    # ---- 编译：Agent 的工具白名单直接决定节点与边（§10.0）----
     graph = StateGraph(ChatState)
     graph.add_node("router", wrap("router", "意图识别", route_node))
-    graph.add_node("retrieve_knowledge", wrap("retrieve_knowledge", "知识库检索", retrieve_node))
-    if searcher is not None:
-        graph.add_node("web_search", wrap("web_search", "联网搜索", web_search_node))
-    if school_searcher is not None:
-        graph.add_node("school_search", wrap("school_search", "院校库检索", school_search_node))
     graph.add_node("compose_prompt", wrap("compose_prompt", "装配提示词", compose_node))
+
+    chain: list[str] = []
+    for tool in plan or ():
+        if tool == "rag":
+            graph.add_node("retrieve_knowledge", wrap("retrieve_knowledge", "知识库检索", retrieve_node))
+            chain.append("retrieve_knowledge")
+        elif tool == "schools" and school_searcher is not None:
+            graph.add_node("school_search", wrap("school_search", "院校库检索", school_search_node))
+            chain.append("school_search")
+        elif tool == "web_search" and searcher is not None:
+            graph.add_node("web_search", wrap("web_search", "联网搜索", web_search_node))
+            chain.append("web_search")
+        elif tool in ("profile_context", "job_match"):
+            graph.add_node(tool, wrap(tool, TOOLS[tool].label, personal_tool_node(tool)))
+            chain.append(tool)
+
     graph.set_entry_point("router")
 
     # 直答意图（问候/身份）：router → END（2 节点链路，system prompt 已在路由节点产出）
+    first = chain[0] if chain else "compose_prompt"
     graph.add_conditional_edges(
         "router",
-        lambda state: END if state.get("intent") in DIRECT_INTENTS else "retrieve_knowledge",
-        {"retrieve_knowledge": "retrieve_knowledge", END: END},
+        lambda state: END if state.get("intent") in DIRECT_INTENTS else first,
+        {first: first, END: END},
     )
-
-    def _after_retrieve(state: ChatState) -> str:
-        if state.get("intent") == "school" and school_searcher is not None:
-            return "school_search"
-        if searcher is not None and state.get("web_search"):
-            return "web_search"
-        return "compose_prompt"
-
-    graph.add_conditional_edges(
-        "retrieve_knowledge",
-        _after_retrieve,
-        {
-            **({"school_search": "school_search"} if school_searcher is not None else {}),
-            **({"web_search": "web_search"} if searcher is not None else {}),
-            "compose_prompt": "compose_prompt",
-        },
-    )
-    if school_searcher is not None:
-        graph.add_conditional_edges(
-            "school_search",
-            lambda state: "web_search" if searcher is not None and state.get("web_search")
-            else "compose_prompt",
-            {
-                **({"web_search": "web_search"} if searcher is not None else {}),
-                "compose_prompt": "compose_prompt",
-            },
-        )
-    if searcher is not None:
-        # 条件边：开关关闭时跳过联网搜索，不产生轨迹节点
-        graph.add_conditional_edges(
-            "web_search",
-            lambda _state: "compose_prompt",
-            {"compose_prompt": "compose_prompt"},
-        )
+    for index, name in enumerate(chain):
+        nxt = chain[index + 1] if index + 1 < len(chain) else "compose_prompt"
+        graph.add_edge(name, nxt)
     graph.add_edge("compose_prompt", END)
     return graph.compile()
 
@@ -477,6 +583,28 @@ async def _default_searcher(settings: Settings, client: httpx.AsyncClient) -> We
     return search
 
 
+def effective_plan(
+    intent: str,
+    role: str,
+    *,
+    searcher: WebSearcher | None,
+    school_searcher: SchoolSearcher | None,
+    use_web_search: bool,
+) -> tuple[str, ...]:
+    """把 Agent 的工具白名单落成实际可执行的节点顺序。
+
+    工具未配置或服务未启用 → 该节点不进入图（而不是空跑）；联网永远排在最后。
+    """
+    if intent in DIRECT_INTENTS:
+        return ()
+    plan = [tool for tool in plan_for(intent, role)]
+    if "schools" in plan and school_searcher is None:
+        plan.remove("schools")
+    if use_web_search and searcher is not None:
+        plan.append("web_search")
+    return tuple(plan)
+
+
 async def run_graph(
     settings: Settings,
     client: httpx.AsyncClient | None,
@@ -486,6 +614,8 @@ async def run_graph(
     searcher: WebSearcher | None = None,
     school_searcher: SchoolSearcher | None = None,
     use_web_search: bool = True,
+    context_token: str | None = None,
+    role: str = "student",
 ) -> ChatState:
     """执行图；没有 RAG 配置时退回"空检索"（不打断对话）。"""
     if retriever is None:
@@ -501,17 +631,37 @@ async def run_graph(
     if school_searcher is None and client is not None and settings.schools_configured:
         school_searcher = await _default_school_searcher(settings, client)
 
-    graph = build_graph(settings, retriever, searcher, school_searcher)
+    intent, _reason = classify_with_reason(question)
+    plan = effective_plan(
+        intent,
+        role,
+        searcher=searcher,
+        school_searcher=school_searcher,
+        use_web_search=use_web_search,
+    )
+    tool_caller = _default_tool_caller(settings, client) if client is not None else None
+    graph = build_graph(
+        settings,
+        retriever,
+        searcher,
+        school_searcher,
+        plan=plan,
+        tool_caller=tool_caller,
+    )
     initial: ChatState = {
         "question": question,
         "history": history,
         "node_stats": [],
+        "sections": {},
+        "role": role,
+        "context_token": context_token or "",
         "web_search": bool(use_web_search and searcher is not None),
     }
     final = dict(await graph.ainvoke(initial))
     final["citations"] = [
         *final.get("citations", []),
         *final.get("school_citations", []),
+        *final.get("personal_citations", []),
         *final.get("web_citations", []),
     ]
     return final
@@ -526,6 +676,8 @@ async def stream_graph(
     searcher: WebSearcher | None = None,
     school_searcher: SchoolSearcher | None = None,
     use_web_search: bool = True,
+    context_token: str | None = None,
+    role: str = "student",
 ) -> AsyncIterator[tuple[str, Any]]:
     """逐节点执行图，按发生顺序产出 `(kind, data)`：
 
@@ -556,6 +708,9 @@ async def stream_graph(
         "question": question,
         "history": history,
         "node_stats": [],
+        "sections": {},
+        "role": role,
+        "context_token": context_token or "",
         "web_search": bool(use_web_search and searcher is not None),
     }
     state: dict[str, Any] = dict(initial)
@@ -564,7 +719,24 @@ async def stream_graph(
     async def on_node_start(node: str, label: str) -> None:
         await queue.put(("node", {"node": node, "label": label, "status": "start"}))
 
-    graph = build_graph(settings, retriever, searcher, school_searcher, on_node_start)
+    intent, _reason = classify_with_reason(question)
+    plan = effective_plan(
+        intent,
+        role,
+        searcher=searcher,
+        school_searcher=school_searcher,
+        use_web_search=use_web_search,
+    )
+    tool_caller = _default_tool_caller(settings, client) if client is not None else None
+    graph = build_graph(
+        settings,
+        retriever,
+        searcher,
+        school_searcher,
+        on_node_start,
+        plan=plan,
+        tool_caller=tool_caller,
+    )
 
     async def run() -> None:
         # 节点返回的 node_stats 是**累积全量**（沿用 ainvoke 的语义），
@@ -582,12 +754,15 @@ async def stream_graph(
                         await queue.put(("citations", update["citations"]))
                     if "school_citations" in update:
                         await queue.put(("citations", update["school_citations"]))
+                    if "personal_citations" in update:
+                        await queue.put(("citations", update["personal_citations"]))
                     if "web_citations" in update:
                         await queue.put(("citations", update["web_citations"]))
-            # 收尾状态合并三类引用，done 帧一次性带全量
+            # 收尾状态合并引用（知识库 → 院校 → 个人 → 网页），done 帧一次性带全量
             state["citations"] = [
                 *state.get("citations", []),
                 *state.get("school_citations", []),
+                *state.get("personal_citations", []),
                 *state.get("web_citations", []),
             ]
             await queue.put(("state", state))

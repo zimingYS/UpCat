@@ -41,22 +41,34 @@ pub struct KnowledgeStats {
 }
 
 /// 投递漏斗（无数据时全 0）。
+///
+/// 各分段与 `total` 口径一致：`total` = 六段之和（`withdrawn` 撤回记录极少，
+/// 归入 `rejected` 的「已结束」统计，避免出现总数大于分段和的缺口）。
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ApplicationStats {
     pub total: i64,
     pub submitted: i64,
     pub screening: i64,
     pub interview: i64,
+    /// 已发 Offer、学生尚未答复
     pub offer: i64,
+    /// 学生已接受 Offer
+    pub accepted: i64,
+    /// 已拒绝 / 已撤回
+    pub rejected: i64,
 }
 
-/// 近 6 个月的新增趋势点。
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct TrendPoint {
-    /// `YYYY-MM`
-    pub month: String,
-    pub users: i64,
-    pub jobs: i64,
+/// 学生毕业去向构成（`career_outcomes` 按 `kind` 聚合）。
+///
+/// `total` 为已填报去向的学生数，与 `users.students` 的差额即「未填报」。
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct OutcomeStats {
+    pub total: i64,
+    pub employment: i64,
+    pub further_study: i64,
+    pub job_hunting: i64,
+    /// 已填报但教师尚未确认的条数
+    pub pending_review: i64,
 }
 
 /// 职位类目分布（`tags.kind='job_category'`）。
@@ -82,7 +94,7 @@ pub struct AdminOverview {
     pub jobs: JobStats,
     pub knowledge: KnowledgeStats,
     pub applications: ApplicationStats,
-    pub trend: Vec<TrendPoint>,
+    pub outcomes: OutcomeStats,
     pub job_categories: Vec<CategoryCount>,
     pub recent_documents: Vec<RecentDocument>,
 }

@@ -19,6 +19,8 @@ pub struct HollandResult {
     pub answers: Value,
     pub scores: Value,
     pub created_at: DateTime<Utc>,
+    /// AI 深度解读；为空表示尚未生成（前端展示「生成深度报告」按钮）。
+    pub ai_report: Option<Value>,
 }
 
 /// 一次测评提交命令（分数由上层校验，代码由上层计算，仓储只负责落库）。
@@ -39,4 +41,11 @@ pub trait HollandRepo: Send + Sync {
         student_id: Uuid,
         input: &NewHollandResult,
     ) -> RepoResult<HollandResult>;
+    /// 把 AI 深度解读写回指定测评记录（仅限本人记录）。
+    async fn save_ai_report(
+        &self,
+        id: Uuid,
+        student_id: Uuid,
+        report: &Value,
+    ) -> RepoResult<()>;
 }

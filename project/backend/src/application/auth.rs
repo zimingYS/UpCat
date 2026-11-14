@@ -247,8 +247,9 @@ impl AuthService {
 
     /// 登录：校验（验证码 → 查账号 → 验密码），签发可撤销会话令牌。
     ///
-    /// 顺序固定不可调换：验证码先于账号查询与密码校验；三类失败（验证码错误、
-    /// 账号不存在、密码错误）均返回同一条 401 文案，防止账号枚举。
+    /// 顺序固定不可调换：验证码先于账号查询与密码校验。验证码错误单独提示（校验
+    /// 发生在账号查询之前，不泄露账号是否存在）；账号不存在与密码错误仍返回同一条
+    /// 401 文案，防止账号枚举。
     pub async fn login(
         &self,
         username: &str,
@@ -259,7 +260,8 @@ impl AuthService {
         let invalid = || AppError::coded(ErrorCode::AuthInvalidCredentials, "用户名或密码错误");
 
         if !self.check_captcha(code_key, security_code).await? {
-            return Err(invalid());
+            // 验证码在账号查询之前校验，单独提示不会泄露账号是否注册。
+            return Err(AppError::validation("验证码错误，请重新输入"));
         }
 
         let account = self

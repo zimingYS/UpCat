@@ -1,6 +1,6 @@
 <template>
   <div class="admin-shell">
-    <AdminHero title="平台设置" subtitle="服务健康探针、Redis 缓存管理与运行时信息">
+    <AdminHero title="平台设置" subtitle="服务健康探针、Redis 缓存与运行时信息">
       <template #actions>
         <el-button :icon="Refresh" :loading="loading" @click="refreshAll">全部刷新</el-button>
       </template>

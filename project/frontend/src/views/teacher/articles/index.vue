@@ -29,6 +29,24 @@
           </div>
         </div>
         <div class="admin-hero__toolbar-right">
+          <div class="admin-tabs scope-tabs" role="group">
+            <button
+              type="button"
+              class="admin-tab"
+              :class="{ 'is-active': !mineOnly }"
+              @click="mineOnly = false"
+            >
+              {{ $t("views.teacher.articles.scope.all") }}<span class="tab-count">{{ articles.length }}</span>
+            </button>
+            <button
+              type="button"
+              class="admin-tab"
+              :class="{ 'is-active': mineOnly }"
+              @click="mineOnly = true"
+            >
+              {{ $t("views.teacher.articles.scope.mine") }}<span class="tab-count">{{ mineCount }}</span>
+            </button>
+          </div>
           <el-select v-model="statusFilter" class="admin-field" style="width: 128px">
             <el-option :label="$t('views.teacher.articles.stAll')" value="" />
             <el-option v-for="st in ['published', 'draft', 'offline']" :key="st" :label="$t(`views.teacher.articles.st.${st}`)" :value="st" />
@@ -85,7 +103,9 @@
           </span>
         </div>
       </div>
-      <p v-else-if="!loading" class="empty-tip">{{ $t("views.teacher.articles.empty") }}</p>
+      <p v-else-if="!loading" class="empty-tip">
+        {{ mineOnly ? $t("views.teacher.articles.emptyMine") : $t("views.teacher.articles.empty") }}
+      </p>
     </div>
 
     <!-- 发布 / 编辑抽屉 -->
@@ -276,6 +296,8 @@ const saving = ref(false);
 const searchKey = ref("");
 const activeCat = ref("all");
 const statusFilter = ref("");
+/** 只看「我发布的」：教师端默认可见全部文章，勾选后按 author_id 收窄到当前账号 */
+const mineOnly = ref(false);
 const articles = ref<Article[]>([]);
 const categories = ref<{ slug: string; name: string }[]>([]);
 const stats = ref<ArticleStats>({ total: 0, published: 0, draft: 0, offline: 0, total_views: 0 });
@@ -285,22 +307,32 @@ const md = new MarkdownIt({ html: false, linkify: true, breaks: true });
 /** 固定四类 Tab（与 tags(kind='article_category') 字典一致），未分类计入全部 */
 const CATEGORY_KEYS = ["employ", "postgrad", "abroad", "guide"] as const;
 
+/** 当前身份发布过的文章（用于「我发布的」计数与筛选） */
+const mineArticles = computed(() => {
+  const uid = userStore.userId;
+  return uid ? articles.value.filter((a) => a.author_id === uid) : [];
+});
+const mineCount = computed(() => mineArticles.value.length);
+
+/** 「我发布的」作用域内的文章：分类 tab 计数与列表都基于它，切到「我发布的」后计数同步收窄 */
+const scopedArticles = computed(() => (mineOnly.value ? mineArticles.value : articles.value));
+
 const catTabs = computed(() => [
-  { key: "all", label: t("views.teacher.articles.cat.all"), count: articles.value.length },
+  { key: "all", label: t("views.teacher.articles.cat.all"), count: scopedArticles.value.length },
   ...CATEGORY_KEYS.map((key) => ({
     key,
     label: t(`views.teacher.articles.cat.${key}`),
-    count: articles.value.filter((a) => a.category === key).length
+    count: scopedArticles.value.filter((a) => a.category === key).length
   })),
   {
     key: "uncategorized",
     label: t("views.teacher.articles.cat.uncategorized"),
-    count: articles.value.filter((a) => !a.category).length
+    count: scopedArticles.value.filter((a) => !a.category).length
   }
 ]);
 
 const filteredArticles = computed(() => {
-  let list = articles.value.slice();
+  let list = scopedArticles.value.slice();
   if (activeCat.value === "uncategorized") list = list.filter((a) => !a.category);
   else if (activeCat.value !== "all") list = list.filter((a) => a.category === activeCat.value);
   if (statusFilter.value) list = list.filter((a) => a.status === statusFilter.value);
@@ -568,6 +600,9 @@ onMounted(async () => {
 
 <style lang="scss" scoped>
 /* 分类 chips：横向滚动，避免多分类把工具行撑高换行 */
+.scope-tabs {
+  flex: none;
+}
 .hero-cats {
   min-width: 0; overflow: hidden;
   .admin-tabs {

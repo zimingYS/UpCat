@@ -124,6 +124,7 @@ import { User, Lock, Open } from "@element-plus/icons-vue";
 import { ref, reactive, onMounted } from "vue";
 
 import type { FormInstance, FormRules } from "element-plus";
+import { ElMessageBox } from "element-plus";
 import { notifyMsgError, notifyMsgSuccess } from "@/utils/notify.ts";
 import { useRouter } from "vue-router";
 import { registerApi, getCaptchaApi } from "@/api/auth/index.ts";
@@ -219,6 +220,18 @@ const handleCaptcha = async () => {
 
 onMounted(() => {
   handleCaptcha();
+  // 注册功能建设中：进入即提示，关闭（含右上角 ×）后回登录页
+  ElMessageBox.alert(t("menu.register.buildingTip"), t("menu.register.buildingTitle"), {
+    confirmButtonText: t("menu.register.buildingBack"),
+    type: "warning",
+    showClose: true,
+    closeOnClickModal: false,
+    closeOnPressEscape: false
+  })
+    .catch(() => undefined)
+    .finally(() => {
+      void router.replace(LOGIN_URL);
+    });
 });
 
 /** 注册 —— 调用 Rust 后端 */

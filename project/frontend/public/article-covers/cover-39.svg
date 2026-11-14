@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" width="640" height="360">
+<defs><linearGradient id="g" x1="3.0%" y1="32.9%" x2="97.0%" y2="67.1%">
+<stop offset="0%" stop-color="#67C23A"/><stop offset="100%" stop-color="#3f9a2a"/>
+</linearGradient></defs>
+<rect width="640" height="360" fill="url(#g)"/>
+<circle cx="560" cy="-40" r="150" fill="#ffffff" opacity="0.10"/>
+<circle cx="620" cy="300" r="110" fill="#ffffff" opacity="0.08"/>
+<circle cx="70" cy="340" r="90" fill="#ffffff" opacity="0.07"/>
+<text x="46" y="210" font-size="92">📚</text>
+<text x="180" y="170" font-size="44" font-weight="700" fill="#ffffff" font-family="'PingFang SC','Microsoft YaHei',sans-serif">考研政策</text>
+<text x="180" y="212" font-size="20" fill="#ffffff" opacity="0.85" font-family="'PingFang SC','Microsoft YaHei',sans-serif">升学猫 UpCat · 升学就业资讯</text>
+<rect x="46" y="248" width="86" height="6" rx="3" fill="#ffffff" opacity="0.6"/>
+</svg>

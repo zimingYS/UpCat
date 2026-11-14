@@ -78,6 +78,7 @@ export function useLoginForm() {
 
   /** 登录 —— 调用 Rust 后端 */
   const handleLogin = () => {
+    if (loading.value) return; // 请求进行中忽略重复点击（防抖）
     if (!loginFormRef.value) return;
     loginFormRef.value.validate(async (valid: boolean, fields?: unknown) => {
       const { loginName, password, securityCode, codeKey } = loginForm;
@@ -112,7 +113,13 @@ export function useLoginForm() {
               ? "/teacher/board"
               : (route.query.redirect as string) || HOME_URL;
           notifyMsgSuccess(t("msg.loginSuccess"));
-          await router.replace(redirect);
+          try {
+            await router.replace(redirect);
+          } catch (navError) {
+            // 导航被打断（如懒加载 chunk 失效）时兜底整页跳转，保证登录后一定能离开登录页
+            console.log("登录后路由跳转失败，降级整页跳转", navError);
+            window.location.replace(redirect);
+          }
         } catch (error) {
           console.log("登录失败", error);
           // 刷新验证码

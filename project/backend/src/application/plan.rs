@@ -7,7 +7,8 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 use crate::domain::plan::{
-    NewTarget, PlanCheckin, PlanRepo, StudyPlan, StudyTarget, TARGET_KINDS, TARGET_STATUSES,
+    NewTarget, PlanBaseline, PlanCheckin, PlanRepo, StudyPlan, StudyTarget, TARGET_KINDS,
+    TARGET_STATUSES,
 };
 use crate::error::AppError;
 use crate::infrastructure::ai_service::AiServiceClient;
@@ -102,6 +103,73 @@ impl PlanService {
             .await
             .map_err(map_repo)?;
         Ok((plan, checkins))
+    }
+
+    /// 学生水平基准（冲/稳/保分层的比较尺）。
+    ///
+    /// 优先级：手填位次 > 按分数插值。分数取手填分数，否则取最近一次模考打卡。
+    pub async fn baseline(&self, student_id: Uuid) -> Result<PlanBaseline, AppError> {
+        let (manual_score, manual_rank) = self.repo.baseline(student_id).await.map_err(map_repo)?;
+        let mock = self.repo.latest_mock(student_id).await.map_err(map_repo)?;
+
+        let (score, score_source, score_date) = match (manual_score, mock) {
+            (Some(s), _) => (Some(s), "manual", None),
+            (None, Some((date, s))) => (Some(s.round() as i32), "mock", Some(date)),
+            (None, None) => (None, "none", None),
+        };
+        let Some(score) = score else {
+            return Ok(PlanBaseline::empty());
+        };
+        if let Some(rank) = manual_rank {
+            return Ok(PlanBaseline {
+                rank: Some(rank),
+                rank_source: "manual".to_string(),
+                score: Some(score),
+                score_source: score_source.to_string(),
+                score_date,
+                sample_size: 0,
+            });
+        }
+
+        let curve = self.repo.score_rank_curve().await.map_err(map_repo)?;
+        let estimated = estimate_rank(&curve, score);
+        Ok(PlanBaseline {
+            rank_source: if estimated.is_some() {
+                "estimated"
+            } else {
+                "none"
+            }
+            .to_string(),
+            rank: estimated,
+            score: Some(score),
+            score_source: score_source.to_string(),
+            score_date,
+            sample_size: curve.len() as i64,
+        })
+    }
+
+    /// 更新手填基准（分数 / 位次都可空，两者皆空等于清除）。
+    pub async fn update_baseline(
+        &self,
+        student_id: Uuid,
+        score: Option<i32>,
+        rank: Option<i32>,
+    ) -> Result<PlanBaseline, AppError> {
+        if let Some(score) = score
+            && !(0..=500).contains(&score)
+        {
+            return Err(AppError::validation("基准分数需在 0-500 之间"));
+        }
+        if let Some(rank) = rank
+            && !(1..=1_000_000).contains(&rank)
+        {
+            return Err(AppError::validation("基准位次取值不合法"));
+        }
+        self.repo
+            .set_baseline(student_id, score, rank)
+            .await
+            .map_err(map_repo)?;
+        self.baseline(student_id).await
     }
 
     /// AI 生成规划：拼学生画像与目标 → ai-service → 落库新版本。
@@ -231,6 +299,49 @@ pub struct StudentBrief {
     pub grade: Option<String>,
 }
 
+/// 由「分数 → 位次」样本曲线插值估算位次。
+///
+/// 输入 `curve` 按分数降序（调用方由 SQL 保证），返回按分数线性插值的位次；
+/// 超出曲线两端时钳制到端点。同时把位次序列修正为随分数下降单调不减——
+/// 单年样本里「398 分位次 24 / 400 分位次 47」这类抖动会让插值算出反直觉结果。
+fn estimate_rank(curve: &[(i32, i32)], score: i32) -> Option<i32> {
+    let mut points: Vec<(i32, i32)> = curve
+        .iter()
+        .map(|&(score, rank)| (score, rank))
+        .filter(|&(s, r)| s > 0 && r > 0)
+        .collect();
+    if points.is_empty() {
+        return None;
+    }
+    // 单调修正：分数低的位次不可能优于分数高的。
+    for i in 1..points.len() {
+        if points[i].1 < points[i - 1].1 {
+            points[i].1 = points[i - 1].1;
+        }
+    }
+    let first = points[0];
+    let last = points[points.len() - 1];
+    if score >= first.0 {
+        return Some(first.1);
+    }
+    if score <= last.0 {
+        return Some(last.1);
+    }
+    for pair in points.windows(2) {
+        let (hi_score, hi_rank) = pair[0];
+        let (lo_score, lo_rank) = pair[1];
+        if score <= hi_score && score >= lo_score {
+            if hi_score == lo_score {
+                return Some(hi_rank);
+            }
+            let ratio = f64::from(hi_score - score) / f64::from(hi_score - lo_score);
+            let rank = f64::from(hi_rank) + ratio * f64::from(lo_rank - hi_rank);
+            return Some(rank.round() as i32);
+        }
+    }
+    Some(last.1)
+}
+
 fn map_repo(err: crate::domain::ports::RepoError) -> AppError {
     match err {
         crate::domain::ports::RepoError::Unavailable => {
@@ -244,5 +355,71 @@ fn map_repo(err: crate::domain::ports::RepoError) -> AppError {
             tracing::error!(error = %detail, "database query failed");
             AppError::internal("服务内部错误")
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::estimate_rank;
+
+    /// 由真实库（2025 年样本）抽出的曲线片段，按分数降序。
+    const CURVE: &[(i32, i32)] = &[
+        (400, 47),
+        (398, 24),
+        (395, 47),
+        (385, 42),
+        (380, 113),
+        (370, 213),
+        (362, 588),
+        (355, 1128),
+        (345, 1692),
+        (332, 3196),
+        (330, 4512),
+        (320, 7144),
+        (312, 9212),
+        (295, 22560),
+        (290, 30080),
+    ];
+
+    #[test]
+    fn empty_curve_yields_none() {
+        assert_eq!(estimate_rank(&[], 350), None);
+    }
+
+    #[test]
+    fn clamps_beyond_both_ends() {
+        assert_eq!(estimate_rank(CURVE, 450), Some(47));
+        assert_eq!(estimate_rank(CURVE, 200), Some(30080));
+    }
+
+    #[test]
+    fn exact_point_returns_its_rank() {
+        assert_eq!(estimate_rank(CURVE, 355), Some(1128));
+        assert_eq!(estimate_rank(CURVE, 330), Some(4512));
+    }
+
+    #[test]
+    fn interpolates_between_neighbours() {
+        // 345(1692) 与 332(3196) 之间：338 居中 → 约 2444
+        let rank = estimate_rank(CURVE, 338).unwrap();
+        assert!((2300..=2600).contains(&rank), "插值结果 {rank} 越界");
+    }
+
+    #[test]
+    fn enforces_monotonic_ranks() {
+        // 398 的位次优于 400（样本抖动），修正后 398 不应优于 400。
+        let rank_at_398 = estimate_rank(CURVE, 398).unwrap();
+        let rank_at_400 = estimate_rank(CURVE, 400).unwrap();
+        assert!(
+            rank_at_398 >= rank_at_400,
+            "分数更低却位次更优：{rank_at_398} < {rank_at_400}"
+        );
+    }
+
+    #[test]
+    fn single_point_curve_is_flat() {
+        assert_eq!(estimate_rank(&[(350, 5000)], 350), Some(5000));
+        assert_eq!(estimate_rank(&[(350, 5000)], 200), Some(5000));
+        assert_eq!(estimate_rank(&[(350, 5000)], 400), Some(5000));
     }
 }

@@ -2,7 +2,7 @@
   <div class="admin-shell">
     <AdminHero
       title="用户管理"
-      subtitle="平台账号与三角色权限的统一管理，支持角色调整、密码重置与教师账号开通"
+      subtitle="统一管理学生、教师、管理员账号：角色调整、密码重置与账号启停"
     >
       <template #actions>
         <el-button type="primary" :icon="Plus" @click="openCreate('teacher')">新增教师账号</el-button>

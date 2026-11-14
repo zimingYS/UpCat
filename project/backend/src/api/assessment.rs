@@ -19,6 +19,8 @@ pub struct HollandDto {
     pub scores: Value,
     pub answers: Value,
     pub created_at: String,
+    /// AI 深度解读；null 表示尚未生成。
+    pub ai_report: Option<Value>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -36,6 +38,7 @@ fn to_dto(record: HollandResult) -> HollandDto {
         scores: record.scores,
         answers: record.answers,
         created_at: record.created_at.to_rfc3339(),
+        ai_report: record.ai_report,
     }
 }
 
@@ -54,6 +57,24 @@ pub async fn my_holland(
         latest.map(to_dto),
         &request_id,
         "请求成功",
+    )))
+}
+
+/// `POST /me/holland/report`：为最近一次测评生成 AI 深度解读（写回该条记录）。
+pub async fn my_holland_report(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    context: AuthContext,
+) -> Result<Json<ApiResponse<HollandDto>>, ApiError> {
+    let record = state
+        .assessment
+        .generate_report(&context.user)
+        .await
+        .map_err(|e| e.into_api(request_id.clone()))?;
+    Ok(Json(ApiResponse::ok(
+        to_dto(record),
+        &request_id,
+        "深度解读已生成",
     )))
 }
 

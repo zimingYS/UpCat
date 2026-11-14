@@ -480,13 +480,30 @@ pub async fn chat_stream(
         .map(|item| json!({ "role": item.role, "content": item.content }))
         .collect();
 
+    // 用户上下文令牌（§10.7）：只带 uid/roles/exp，Python 原样透传给内网工具，
+    // 工具验签后只认令牌里的 uid —— body 里不再传裸 user_id，避免越权读他人数据。
+    let roles: Vec<String> = context
+        .user
+        .role_names()
+        .into_iter()
+        .map(str::to_string)
+        .collect();
+    let context_token = crate::application::context_token::sign(
+        state.config.internal_token.trim(),
+        &user_id.to_string(),
+        &roles,
+        state.config.context_token_ttl_seconds,
+        request_id.as_str(),
+    );
+
     let payload = json!({
         "session_id": session_id.to_string(),
-        "user_id": user_id.to_string(),
         "trace_id": request_id.as_str(),
         "content": question,
         "history": history,
         "web_search": body.web_search.unwrap_or(true),
+        "context_token": context_token,
+        "roles": roles,
     });
 
     // 院校卡片不再走「关键词预查 + 常驻按钮」：问院校/分数线时由 AI 图的

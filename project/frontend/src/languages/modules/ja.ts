@@ -2,6 +2,64 @@ export default {
   project: {
     title: "進学猫"
   },
+  siteAdmin: {
+    sub: "シーン別の既定壁紙、ライブラリ、三端のメニューとページ切替",
+    save: "変更を保存",
+    saved: "保存して反映しました",
+    unsaved: "未保存の変更あり",
+    tabWallpaper: "壁紙",
+    tabMenus: "メニュー",
+    tabPages: "ページ",
+    wallpaperTip: "ログイン画面とメイン画面にそれぞれ既定の壁紙を設定します。訪問者は右上から変更できます",
+    wallDefault: "既定の壁紙",
+    wallLoginDefault: "ログイン既定",
+    wallMainDefault: "メイン既定",
+    wallLogin: "ログイン画面",
+    wallMain: "メイン画面",
+    wallFollowDefault: "既定に従う",
+    wallChange: "変更",
+    wallLoginTip: "未ログインの訪問者が見るログイン画面の背景",
+    wallMainTip: "ログイン後の全画面の背景",
+    lib: "壁紙ライブラリ",
+    libCount: "全 {n} 枚",
+    libHint: "各タイル下のボタン：ログイン画面・メイン画面・削除",
+    upload: "壁紙をアップロード",
+    uploading: "アップロード中…",
+    uploadTip: "JPG / PNG / WebP 対応、長辺を 2560px に圧縮",
+    uploadDone: "壁紙をアップロードしました",
+    setDefault: "既定に設定",
+    useLogin: "ログイン画面に使用",
+    useMain: "メイン画面に使用",
+    deleteWall: "壁紙を削除",
+    deleteConfirm: "この壁紙を使用している割り当ては既定に戻ります。削除しますか？",
+    deleteBuiltinConfirm: "内蔵壁紙はライブラリと切り替えパネルから外れます（いつでも復元可能）。この壁紙の割り当ては既定に戻ります。削除しますか？",
+    deleteDone: "壁紙を削除しました",
+    restoreBuiltins: "内蔵壁紙を復元（{n}）",
+    restoreDone: "内蔵壁紙を復元しました",
+    applied: "適用しました",
+    pickTitle: "壁紙を選択",
+    pickFollow: "指定を解除",
+    emptyLib: "壁紙がありません",
+    portalStudent: "学生",
+    portalTeacher: "教師",
+    portalAdmin: "管理者",
+    addMenu: "メニュー追加",
+    resetMenus: "初期化",
+    resetDone: "内蔵レジストリに戻しました（未保存）",
+    remove: "削除",
+    visibleTip: "オフでサイドメニューから隠す",
+    noPath: "パス未設定",
+    menuEmpty: "メニュー項目なし",
+    addRequired: "タイトルとパスは必須です",
+    fieldTitle: "タイトル",
+    fieldTitleTip: "メニュー表示名",
+    fieldPath: "ルートパス",
+    fieldIcon: "アイコン",
+    cancel: "キャンセル",
+    confirm: "追加",
+    pagesTip: "無効化したページへはアクセスできず、サイドメニューからも消えます",
+    pagesEmpty: "ページなし"
+  },
   menu: {
     login: {
       auth: "ログイン",
@@ -12,7 +70,6 @@ export default {
       account: "アカウントパスワードログイン",
       in: "ログイン",
       loading: "ログイン中",
-      beiAnHao: "サイト記録番号",
       picture: "見えにくい場合、画像を変更",
       toRegister: "アカウントをお持ちでないですか？今すぐ登録",
       demoAccount: "デモアカウントクイック入力",
@@ -46,6 +103,9 @@ export default {
       in: "登録",
       loading: "登録中",
       toLogin: "アカウントをお持ちですか？ログイン",
+      buildingTitle: "このページは準備中です",
+      buildingTip: "新規登録は現在準備中のためご利用いただけません。既存のアカウントでログインするか、管理者にお問い合わせください。",
+      buildingBack: "ログインへ戻る",
       form: {
         loginName: "ユーザー名を入力してください",
         displayName: "本名",
@@ -109,7 +169,8 @@ export default {
         knowledge: "ナレッジ管理",
         articles: "政策記事",
         monitor: "運用監視",
-        settings: "システム設定"
+        settings: "システム設定",
+        site: "サイト管理"
       },
     },
     teacher: {
@@ -121,6 +182,7 @@ export default {
         reports: "AI 分析レポート",
         service: "就職サービス",
         jobs: "求人情報",
+        applications: "応募と面接",
         resumes: "履歴書審査",
         articles: "政策記事",
         account: "メッセージとアカウント",
@@ -167,6 +229,35 @@ export default {
     cancel: "キャンセル"
   },
   header: {
+    glassMode: {
+      on: "リキッドグラスを有効化",
+      off: "リキッドグラスを無効化"
+    },
+    wallpaper: {
+      title: "壁紙",
+      tree: "林",
+      meadow: "草原",
+      plain: "無地",
+      follow: "既定に従う",
+      default: "既定"
+    },
+    glassTuning: {
+      title: "リキッドグラス効果",
+      live: "リアルタイム",
+      refraction: "屈折強度",
+      dispersion: "分散（虹色の縁）",
+      blur: "ガラスの曇り",
+      bgBlur: "背景の明瞭さ",
+      specular: "ハイライト強度",
+      warmth: "ガラスの色温度",
+      hint: "ドラッグで全画面のガラスを調整",
+      defaultOn: "既定でオン",
+      defaultHint: "初回訪問時は自動で有効になります",
+      reset: "初期値に戻す",
+      presetClear: "クリア",
+      presetStandard: "標準",
+      presetThick: "厚手"
+    },
     lightMode: "ライトモード",
     darkMode: "ダークモード",
     language: "言語切替",
@@ -244,8 +335,8 @@ export default {
     },
     portal: {
       plan: {
-        title: "進学計画",
-        subtitle: "大学院目標管理とAI勉強計画",
+        title: "進学プラン",
+        subtitle: "挑戦・妥当・安全の目標を管理し、AI 学習プランの生成と毎日の記録",
         addTarget: "目標追加",
         reach: "挑戦",
         stable: "安定",
@@ -313,8 +404,8 @@ export default {
         saved: "保存しました",
       },
       applications: {
-        title: "応募進捗",
-        subtitle: "全ての応募状況を追跡",
+        title: "応募状況",
+        subtitle: "応募したすべての選考状況を、提出から内定まで追跡",
         match: "マッチ",
         latest: "最新",
         dist: "状態分布",
@@ -327,8 +418,8 @@ export default {
         st: { submitted: "応募済", viewed: "閲覧済", screening: "書類通過", interview: "面接中", rejected: "終了" }
       },
       assessment: {
-        title: "職業診断",
-        subtitle: "ホランド興趣画像と方向推奨",
+        title: "適性検査",
+        subtitle: "ホランドの興味プロフィールから専攻・職種・方向性を提案",
         retake: "再診断",
         radar: "興趣レーダー",
         radarTip: "RIASEC六次元画像",
@@ -355,8 +446,8 @@ export default {
         retakeTip: "新しい職業診断を開始"
       },
       schools: {
-        title: "院校専業",
-        subtitle: "985/211/双一流と海外名門校、合格データで進学先を支援",
+        title: "院校・専攻ライブラリ",
+        subtitle: "985 / 211 / 双一流と海外院校を収録。過去の合格ラインで志望校選びを支援",
         totalLabel: "収録 {n} 校",
         subjectCount: "{n} 学科",
         favorited: "お気に入り {n} 校",
@@ -398,8 +489,8 @@ export default {
         }
       },
       board: {
-        title: "個人ダッシュボード",
-        subtitle: "進学・就職の全体像：目標進捗、備考推移、応募ファネル、ToDo",
+        title: "マイダッシュボード",
+        subtitle: "進学と就職の全体像：目標の進捗、学習の記録、応募ファネルとタスク",
         dataUpdated: "データ更新 {time}",
         mTargets: "進学目標",
         mTargetsSub: "準備中 {p} · 達成 {d}",
@@ -456,8 +547,8 @@ export default {
         radarC: "慣習型 C"
       },
       interview: {
-        title: "面接とオファー",
-        subtitle: "面接スケジュールとオファー記録",
+        title: "面接と内定",
+        subtitle: "面接日程、日程変更の申請、内定の記録をまとめて確認",
         online: "オンライン",
         onsite: "対面",
         confirm: "参加確認",
@@ -476,8 +567,8 @@ export default {
         rejectMsg: "「{c}」のオファーを辞退しました"
       },
       consult: {
-        title: "相談メッセージ",
-        subtitle: "就職指導の先生と一対一で相談",
+        title: "メッセージ",
+        subtitle: "就職指導の先生と 1 対 1 で相談。メッセージは即時配信",
         search: "先生・テーマを検索",
         roleTeacher: "教員",
         roleCounselor: "カウンセラー",
@@ -501,8 +592,8 @@ export default {
         sayHello: "メッセージを送って相談を始めましょう"
       },
       news: {
-        title: "ニュースセンター",
-        subtitle: "就職 / 大学院 / 留学 / ガイド記事，就職指導教員が随時発信",
+        title: "ニュース",
+        subtitle: "就職政策・受験情報・ガイド記事を指導教員が随時配信",
         search: "タイトル / 要約を検索",
         readsUnit: "閲覧",
         hotRank: "人気ランキング",
@@ -514,10 +605,10 @@ export default {
       },
       jobs: {
         title: "求人広場",
-        subtitle: "募集中 {n} 件、マッチ度順",
+        subtitle: "募集中の求人を、あなたの経歴とのマッチ度順に表示",
         search: "職種 / 企業 / スキル検索",
-        certified: "就職指導センター認証求人",
-        certifiedSub: "すべての求人は学院就職指導センターの審査を経ています",
+        certified: "求人広場",
+        certifiedSub: "掲載中の求人はすべてキャリアセンター認証済み。マッチ度順に表示",
         recommend: "あなたへのおすすめ",
         recommendTip: "プロフィールに基づくスマート推奨",
         statOpen: "募集中",
@@ -589,8 +680,8 @@ export default {
         noSkills: "スキル要件は未登録です"
       },
       resume: {
-        title: "履歴書",
-        subtitle: "{n} 件の履歴書",
+        title: "マイ履歴書",
+        subtitle: "履歴書を管理し、AI で整えてから応募に使用",
         upload: "ファイルアップロード",
         create: "オンライン編集",
         intent: "志望先",
@@ -612,8 +703,8 @@ export default {
         src: { edit: "オンライン編集", upload: "ファイルアップロード" }
       },
       destination: {
-        title: "進路",
-        subtitle: "卒業後の進路を登録し、大学の集計と教員確認に提出します",
+        title: "進路登録",
+        subtitle: "卒業後の進路を登録し、大学の集計と指導教員の確認に使用",
         register: "進路を登録",
         registerNow: "今すぐ登録",
         manualRegister: "手動登録",
@@ -652,8 +743,8 @@ export default {
         tip: "合格結果を登録すると目標が確定し、進路統計に含まれます"
       },
       profile: {
-        title: "個人中心",
-        subtitle: "基本情報とパスワードを管理",
+        title: "マイページ",
+        subtitle: "プロフィール、学籍情報、ログインパスワードを管理",
         basic: "基本情報",
         name: "氏名",
         email: "メール",
@@ -765,8 +856,8 @@ export default {
     },
     teacher: {
       profile: {
-        title: "教員プロフィール",
-        subtitle: "基本情報とパスワードの管理、進路確認の概要",
+        title: "マイページ",
+        subtitle: "プロフィールとパスワードを管理し、進路確認の状況を確認",
         destTitle: "進路確認の概要",
         destPending: "確認待ち {n} 件",
         destConfirmed: "確認済み {n} 件",
@@ -775,8 +866,8 @@ export default {
         goReview: "確認する"
       },
       board: {
-        title: "ワークベンチボード",
-        subtitle: "担当学生の進路構成・業界流向・進学層次・投递ペースの総覧",
+        title: "ワークベンチ",
+        subtitle: "担当学生の進路構成・進学レベル・応募ペースをひと目で把握",
         grade: "学年",
         class: "クラス",
         allClass: "全クラス",
@@ -812,7 +903,7 @@ export default {
       },
       jobs: {
         title: "求人情報",
-        subtitle: "本学が発信した求人を管理",
+        subtitle: "学校の求人を掲載・管理し、いつでも公開・停止",
         publish: "新規求人",
         search: "職種/企業を検索",
         city: "都市",
@@ -832,7 +923,7 @@ export default {
       },
       resumes: {
         title: "履歴書審査",
-        subtitle: "学生の履歴書を審査し、推薦可否を判定",
+        subtitle: "学生の履歴書を審査し、承認後は外部推薦に利用",
         edu: "学歴",
         intern: "インターン",
         project: "プロジェクト",
@@ -844,11 +935,12 @@ export default {
       },
       articles: {
         title: "政策記事",
-        subtitle: "就職政策・大学院政策・留学情報・ガイド記事を発信，学生端ニュースと知識ベースへ即時同期",
+        subtitle: "就職・受験・留学の記事を配信し、学生向け画面と知識ベースに同期",
         publishBtn: "記事を公開",
         headerStats: "公開 {n} · 累計閲覧 {m}",
         search: "タイトル / 要約を検索",
         cat: { all: "全て", employ: "就職政策", postgrad: "大学院政策", abroad: "留学情報", guide: "ガイド記事", uncategorized: "未分類" },
+        scope: { all: "すべての記事", mine: "自分の投稿" },
         stAll: "全状態",
         st: { published: "公開済み", draft: "下書き", offline: "非公開" },
         t: { article: "記事", category: "分類", reads: "閲覧数", author: "発信教員", status: "状態", time: "公開日", op: "操作" },
@@ -886,6 +978,7 @@ export default {
         previewTitle: "記事プレビュー",
         authorLabel: "発信教員",
         empty: "記事がありません。右上の「記事を公開」から始めましょう",
+        emptyMine: "まだ記事を投稿していません。「すべての記事」に戻ると他の教員の記事を確認できます",
         needTitle: "タイトルを入力してください",
         needCategory: "分類を選択してください",
         needContent: "本文を入力してください",
@@ -900,8 +993,8 @@ export default {
         offlinedMsg: "非公開にしました。知識ベースからも削除済み"
       },
       chat: {
-        title: "相談メッセージ",
-        subtitle: "学生と一対一で就職相談を行う",
+        title: "メッセージ",
+        subtitle: "学生と 1 対 1 で進学・就職の相談に対応",
         search: "学生名を検索",
         inputPlaceholder: "メッセージを入力…",
         send: "送信",
@@ -926,8 +1019,8 @@ export default {
         confirm: "確定"
       },
       students: {
-        title: "学生名簿",
-        subtitle: "担当学生の進路登録と応募目標を確認",
+        title: "担当学生",
+        subtitle: "担当学生のプロフィール・進路・目標を確認し、直接メッセージを送信",
         total: "総数",
         confirmed: "登録済み",
         unregistered: "未登録",
@@ -1289,10 +1382,13 @@ export default {
         lead: "複数のエージェントが学校・求人・ナレッジを検索し、実行できる結論を返します。",
         sourcesButton: "検索ソース · {n} 件",
         sourcesDrawerTitle: "検索ソース",
+        sourcesProfileTag: "マイプロフィール",
         agents: {
           study: "進学プラン Agent",
           school: "大学データ Agent",
           career: "キャリア Agent",
+          job: "求人マッチング Agent",
+          profile: "プロフィール Agent",
           general: "汎用 Agent",
           chitchat: "汎用 Agent"
         },
@@ -1321,6 +1417,7 @@ export default {
           intent: "意図",
           mode: "検索方式",
           hits: "{n} 件ヒット",
+          degraded: "一部ツールが縮退動作しました。結果が不完全な可能性があります",
           vectorTitle: "ベクトル根拠",
           vectorSub: "ハイブリッド検索で {n} 件の断片をヒット、類似度順",
           graphTitle: "実行トポロジ",
@@ -1347,6 +1444,7 @@ export default {
           jobs: "募集中の職を見る",
           resume: "履歴書を磨く",
           interview: "模擬面接",
+          profile: "プロフィールを充実させる",
           schools: "大学ライブラリ",
           plan: "進学プラン",
           direction: "適性診断",

@@ -52,8 +52,15 @@ const applyNode = (trace: ChatTrace, incoming: TraceNode): void => {
 /** 把 meta/node/citation 轨迹帧累积进消息的 trace 对象 */
 const applyTraceFrame = (trace: ChatTrace, frame: Record<string, unknown>, msg: ChatMessage): void => {
   if (frame.meta) {
-    const meta = frame.meta as { intent?: string; model?: ChatMessage["model"] };
+    const meta = frame.meta as {
+      intent?: string;
+      model?: ChatMessage["model"];
+      actions?: { label_key: string; path: string }[];
+      tier?: string;
+    };
     if (meta.intent) trace.intent = meta.intent;
+    if (Array.isArray(meta.actions)) trace.actions = meta.actions;
+    if (meta.tier) trace.tier = meta.tier;
     if (meta.model?.provider && meta.model?.name) msg.model = meta.model;
     return;
   }

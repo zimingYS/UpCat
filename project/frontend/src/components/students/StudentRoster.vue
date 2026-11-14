@@ -393,11 +393,11 @@ const isTeacher = computed(() => props.mode === "teacher");
 /** 管理端看全站，教师端只看本人名下学生 */
 const mode = computed(() => props.mode);
 
-const heroTitle = computed(() => (isAdmin.value ? "学生名单与去向" : "我的学生"));
+const heroTitle = computed(() => (isAdmin.value ? "学生档案" : "我的学生"));
 const heroSubtitle = computed(() =>
   isAdmin.value
-    ? "跟进每位学生的升学录取与就业去向，登记确认后计入去向统计；支持站内信直接触达学生。"
-    : "您带的班级会整体显示在这里：可查看学籍与去向、审核去向登记，也能直接给学生发站内信；班级归属由管理员按班分配。"
+    ? "维护全体学生的学籍信息与去向登记，支持按班级批量分配指导老师"
+    : "查看所带学生的档案、去向与目标，可直接发站内信；班级归属由管理员分配"
 );
 
 /** 名单/详情数据源：管理端全站，教师端仅本人名下 */

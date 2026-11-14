@@ -110,6 +110,10 @@ export const articleApi = {
   publishedList: (params: ArticleListQuery = {}) =>
     request<ArticleList>({ url: "/articles", method: "get", params }),
 
+  /** 已发布文章详情（学生端资讯中心详情页；服务层强制只出 published） */
+  publishedDetail: (id: string) =>
+    request<Article>({ url: `/articles/${id}`, method: "get" }),
+
   /** 阅读计数 +1，返回累计阅读量 */
   recordRead: (id: string) =>
     request<number>({ url: `/articles/${id}/read`, method: "post" })

@@ -1,6 +1,6 @@
 <template>
   <div class="admin-shell">
-    <AdminHero title="院校库管理" subtitle="院校、专业与历年分数线的统一维护，数据实时用于学生端检索与 AI 智能匹配">
+    <AdminHero title="院校库管理" subtitle="维护院校、专业与历年录取位次，支撑学生端检索与 AI 智能匹配">
       <template #actions>
         <span class="hero-stats">
           <b>985 {{ stats.l985 }}</b>

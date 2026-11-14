@@ -7,6 +7,7 @@ use std::sync::Arc;
 
 use crate::application::api_key::ApiKeyService;
 use crate::application::article::ArticleService;
+use crate::application::assessment::AssessmentService;
 use crate::application::assistant::AssistantService;
 use crate::application::auth::AuthService;
 use crate::application::consultation::ConsultationService;
@@ -31,6 +32,7 @@ use crate::config::AppConfig;
 use crate::domain::agent_run::AgentRunRepo;
 use crate::domain::api_key::{ApiKeyRepo, BalanceProbe};
 use crate::domain::article::ArticleRepo;
+use crate::domain::assessment::HollandRepo;
 use crate::domain::chat::ChatRepo;
 use crate::domain::consultation::ConsultationRepo;
 use crate::domain::destination::DestinationRepo;
@@ -66,6 +68,7 @@ use crate::infrastructure::consultation_repo::SqlxConsultationRepo;
 use crate::infrastructure::dashboard_repo::SqlxBoardRepo;
 use crate::infrastructure::database;
 use crate::infrastructure::destination_repo::SqlxDestinationRepo;
+use crate::infrastructure::assessment_repo::SqlxHollandRepo;
 use crate::infrastructure::ingestion_repo::SqlxJobRepo as SqlxIngestionJobRepo;
 use crate::infrastructure::institution_repo::SqlxInstitutionRepo;
 use crate::infrastructure::job_flow_repo::SqlxJobFlowRepo;
@@ -141,6 +144,7 @@ pub struct AppState {
     pub plan: Arc<PlanService>,
     /// 毕业去向（学生登记 + 教师确认）。
     pub destination: Arc<DestinationService>,
+    pub assessment: Arc<AssessmentService>,
 }
 
 /// 验证码缓存容量上限（进程内 moka）。
@@ -271,6 +275,9 @@ impl AppState {
             Arc::new(SqlxDestinationRepo::new(db.clone()));
         let destination = Arc::new(DestinationService::new(destination_repo));
 
+        let holland_repo: Arc<dyn HollandRepo> = Arc::new(SqlxHollandRepo::new(db.clone()));
+        let assessment = Arc::new(AssessmentService::new(holland_repo, ai_service.clone()));
+
         let started_at = chrono::Utc::now();
 
         let chunk_config = ChunkConfig {
@@ -330,6 +337,7 @@ impl AppState {
             ai_service,
             plan,
             destination,
+            assessment,
             started_at,
         }
     }
