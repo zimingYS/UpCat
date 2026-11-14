@@ -14,7 +14,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-CONTAINER="${CAMPUSLIFE_DB_CONTAINER:-campuslife-db}"
+CONTAINER="${CAMPUSLIFE_DB_CONTAINER:-upcat-db}"
 DB_USER="${POSTGRES_USER:-campuslife}"
 DB_NAME="${POSTGRES_DB:-campuslife}"
 FILE="${1:?用法：import_snapshot.sh <快照文件>}"

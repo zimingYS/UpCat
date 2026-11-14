@@ -287,8 +287,8 @@ compose_up_all() {
     fi
     compose_step "① 启动数据库：docker compose up -d db" up -d db || return 1
     info "等待数据库容器 healthy（上限 ${DB_TIMEOUT} 秒）..."
-    if ! wait_container_healthy campuslife-db "$DB_TIMEOUT" 3; then
-        err "数据库容器 ${DB_TIMEOUT} 秒内未达 healthy；请查看：docker logs campuslife-db"
+    if ! wait_container_healthy upcat-db "$DB_TIMEOUT" 3; then
+        err "数据库容器 ${DB_TIMEOUT} 秒内未达 healthy；请查看：docker logs upcat-db"
         return 1
     fi
     ok "数据库已就绪（127.0.0.1:15432）。"
@@ -302,12 +302,12 @@ compose_up_all() {
 wait_stack_healthy() {
     step "等待全栈健康"
     info "等待 backend 容器 healthy（上限 ${BE_TIMEOUT} 秒，healthcheck 含 start_period 30 秒）..."
-    if ! wait_container_healthy campuslife-backend "$BE_TIMEOUT" 5; then
+    if ! wait_container_healthy upcat-backend "$BE_TIMEOUT" 5; then
         err "backend 容器 ${BE_TIMEOUT} 秒内未达 healthy。"
-        if docker logs campuslife-backend 2>&1 | grep -q "数据库迁移失败"; then
+        if docker logs upcat-backend 2>&1 | grep -q "数据库迁移失败"; then
             err "检测到迁移失败日志：排障见 readme/部署运行步骤说明.md §4.4 与 project/deploy/README.md「数据库迁移排障」。"
         fi
-        info "查看日志：docker logs campuslife-backend ｜ docker compose logs"
+        info "查看日志：docker logs upcat-backend ｜ docker compose logs"
         return 1
     fi
     ok "backend 容器已 healthy。"
@@ -319,7 +319,7 @@ wait_stack_healthy() {
     BE_URL="http://localhost:${be_port:-8080}"
     info "等待前端入口可达（上限 ${FE_TIMEOUT} 秒）：$FE_URL"
     if ! wait_http_ok "$FE_URL" "$FE_TIMEOUT"; then
-        err "前端 ${FE_TIMEOUT} 秒内未就绪；请查看：docker logs campuslife-frontend"
+        err "前端 ${FE_TIMEOUT} 秒内未就绪；请查看：docker logs upcat-frontend"
         return 1
     fi
     ok "前端已就绪。"
@@ -449,14 +449,14 @@ ensure_database() {
             return 0
             ;;
         container)
-            if docker ps -a --format '{{.Names}}' 2>/dev/null | grep -qx campuslife-db; then
-                if ! docker ps --format '{{.Names}}' 2>/dev/null | grep -qx campuslife-db; then
-                    info "启动已存在的 campuslife-db 容器..." >&2
-                    docker start campuslife-db >/dev/null 2>&1 || true
+            if docker ps -a --format '{{.Names}}' 2>/dev/null | grep -qx upcat-db; then
+                if ! docker ps --format '{{.Names}}' 2>/dev/null | grep -qx upcat-db; then
+                    info "启动已存在的 upcat-db 容器..." >&2
+                    docker start upcat-db >/dev/null 2>&1 || true
                 fi
             else
                 info "创建数据库容器：pgvector/pgvector:pg16 -> 127.0.0.1:$DB_PORT_PREFERRED" >&2
-                docker run -d --name campuslife-db \
+                docker run -d --name upcat-db \
                     -e POSTGRES_USER=campuslife \
                     -e POSTGRES_PASSWORD=change_me \
                     -e POSTGRES_DB=campuslife \
@@ -469,7 +469,7 @@ ensure_database() {
                 sleep 2
             done
             if ! tcp_open "$DB_PORT_PREFERRED"; then
-                err "数据库容器已启动但端口未就绪，请检查：docker logs campuslife-db" >&2
+                err "数据库容器已启动但端口未就绪，请检查：docker logs upcat-db" >&2
                 return 1
             fi
             ok "数据库容器就绪（127.0.0.1:$DB_PORT_PREFERRED）。" >&2
@@ -584,7 +584,7 @@ run_native_first() {
 print_native_manual() {
     echo ""
     echo "  手动命令（原生开发）："
-    info "数据库容器：docker run -d --name campuslife-db -e POSTGRES_USER=campuslife -e POSTGRES_PASSWORD=change_me -e POSTGRES_DB=campuslife -p 15432:5432 pgvector/pgvector:pg16"
+    info "数据库容器：docker run -d --name upcat-db -e POSTGRES_USER=campuslife -e POSTGRES_PASSWORD=change_me -e POSTGRES_DB=campuslife -p 15432:5432 pgvector/pgvector:pg16"
     info "后端：cd project/backend && cargo run"
     info "前端：cd project/frontend && npm run dev"
     info "部署与验收说明见 readme/部署运行步骤说明.md。"

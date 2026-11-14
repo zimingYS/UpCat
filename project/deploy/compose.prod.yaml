@@ -20,7 +20,7 @@ services:
           memory: 128M
 
   backend:
-    image: campuslife-backend:0.1.0
+    image: upcat-backend:1.4.0
     build: !reset null
     user: "10001:10001"
     read_only: true
@@ -36,7 +36,7 @@ services:
           memory: 512M
 
   ai:
-    image: campuslife-ai:0.1.0
+    image: upcat-ai:1.4.0
     build: !reset null
     user: "10001:10001"
     read_only: true
@@ -50,7 +50,7 @@ services:
           memory: 384M
 
   frontend:
-    image: campuslife-frontend:0.1.0
+    image: upcat-frontend:1.4.0
     build: !reset null
     read_only: true
     tmpfs:

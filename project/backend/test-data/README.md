@@ -54,6 +54,6 @@ cargo run --bin seed_demo
 ./import_snapshot.sh <快照文件>     # 整库覆盖导入（导入前先 docker compose stop backend）
 ```
 
-- 容器优先（`docker exec campuslife-db`），无容器时回退本机 `pg_dump`/`pg_restore`。
+- 容器优先（`docker exec upcat-db`），无容器时回退本机 `pg_dump`/`pg_restore`。
 - 快照含口令哈希与令牌指纹，**仅限团队内部传递**。本仓库为私有仓库，`test-data/snapshots/*.dump` 已放行、可提交供成员同步（其它位置的 `.dump` 仍被忽略）；若日后仓库转公开，须先清理 git 历史中的快照。
 - 与种子的分工：种子=代码权威的初始数据（随仓库走）；快照=调测现状的传递（私有仓库内亦可随仓库走）。

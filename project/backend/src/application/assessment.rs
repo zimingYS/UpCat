@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use serde_json::Value;
 
-use crate::domain::assessment::{HollandRepo, HollandResult, NewHollandResult, HOLLAND_DIMENSIONS};
+use crate::domain::assessment::{HOLLAND_DIMENSIONS, HollandRepo, HollandResult, NewHollandResult};
 use crate::domain::user::CurrentUser;
 use crate::error::AppError;
 
@@ -31,10 +31,7 @@ impl AssessmentService {
     }
 
     /// 最近一次测评；未测评返回 None（前端渲染空态）。
-    pub async fn latest(
-        &self,
-        actor: &CurrentUser,
-    ) -> Result<Option<HollandResult>, AppError> {
+    pub async fn latest(&self, actor: &CurrentUser) -> Result<Option<HollandResult>, AppError> {
         require_student(actor)?;
         self.repo
             .latest(actor.user_id)
@@ -78,10 +75,7 @@ impl AssessmentService {
             ranked.push((dimension, value));
         }
         // sort_by 为稳定排序：同分时保持 RIASEC 固有顺序，结果可复现。
-        ranked.sort_by(|a, b| {
-            b.1.partial_cmp(&a.1)
-                .unwrap_or(std::cmp::Ordering::Equal)
-        });
+        ranked.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
         let code: String = ranked.iter().take(3).map(|(d, _)| *d).collect();
 
         self.repo
@@ -100,10 +94,7 @@ impl AssessmentService {
     /// 基于最近一次测评生成 AI 深度解读，并写回该条记录。
     ///
     /// 只读最近一次结果：分数与代码都由服务端此前算出，不接受前端覆盖。
-    pub async fn generate_report(
-        &self,
-        actor: &CurrentUser,
-    ) -> Result<HollandResult, AppError> {
+    pub async fn generate_report(&self, actor: &CurrentUser) -> Result<HollandResult, AppError> {
         require_student(actor)?;
 
         let latest = self
@@ -166,7 +157,7 @@ mod tests {
 
     #[test]
     fn top_three_dimensions_form_the_code() {
-        let mut ranked = vec![
+        let mut ranked = [
             ("R", 20.0),
             ("I", 80.0),
             ("A", 40.0),
@@ -174,10 +165,7 @@ mod tests {
             ("E", 0.0),
             ("C", 80.0),
         ];
-        ranked.sort_by(|a, b| {
-            b.1.partial_cmp(&a.1)
-                .unwrap_or(std::cmp::Ordering::Equal)
-        });
+        ranked.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
         let code: String = ranked.iter().take(3).map(|(d, _)| *d).collect();
         // I 与 C 同分，稳定排序保留 RIASEC 原顺序 → I 在前
         assert_eq!(code, "ICS");

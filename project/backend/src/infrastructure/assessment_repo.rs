@@ -84,12 +84,7 @@ impl HollandRepo for SqlxHollandRepo {
         Ok(row_to_result(row))
     }
 
-    async fn save_ai_report(
-        &self,
-        id: Uuid,
-        student_id: Uuid,
-        report: &Value,
-    ) -> RepoResult<()> {
+    async fn save_ai_report(&self, id: Uuid, student_id: Uuid, report: &Value) -> RepoResult<()> {
         let pool = pool_or_unavailable(&self.pool)?;
         let affected = sqlx::query(
             "UPDATE holland_results SET ai_report = $3 WHERE id = $1 AND student_id = $2",

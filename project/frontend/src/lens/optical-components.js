@@ -1,6 +1,6 @@
 import {tokens} from './tokens.js';
 import {OpticalDragMotion} from './internal/optical-motion.js';
-import {opticClamp, opticRange, opticXY, opticPoint, opticDropTarget, opticColor, setOpticalState, readOpticalState, clearOpticalState, opticalSelection} from './internal/optics.js';
+import {opticClamp, opticXY, opticPoint, opticDropTarget, opticColor, setOpticalState, readOpticalState, clearOpticalState} from './internal/optics.js';
 
 let opticalId = 0;
 const opticalNode = (tag, className, text) => {

@@ -127,22 +127,22 @@ if ($dockerOk) {
 
 # ---------- 4. 容器内 ----------
 Head "4/6 容器内实际值"
-$aiState = (docker inspect -f '{{.State.Status}}' campuslife-ai 2>$null)
-$beState = (docker inspect -f '{{.State.Status}}' campuslife-backend 2>$null)
+$aiState = (docker inspect -f '{{.State.Status}}' upcat-ai 2>$null)
+$beState = (docker inspect -f '{{.State.Status}}' upcat-backend 2>$null)
 if (-not $aiState) {
-    Bad "campuslife-ai 容器不存在（还没 up，或容器名不同）"
+    Bad "upcat-ai 容器不存在（还没 up，或容器名不同）"
 } elseif ($aiState -ne 'running') {
-    Bad "campuslife-ai 状态为 $aiState，未运行"
+    Bad "upcat-ai 状态为 $aiState，未运行"
 } else {
-    Ok "campuslife-ai 运行中"
-    $cLlm = (docker exec campuslife-ai printenv LLM_API_KEY 2>$null)
-    $cTok = (docker exec campuslife-ai printenv INTERNAL_TOKEN 2>$null)
+    Ok "upcat-ai 运行中"
+    $cLlm = (docker exec upcat-ai printenv LLM_API_KEY 2>$null)
+    $cTok = (docker exec upcat-ai printenv INTERNAL_TOKEN 2>$null)
     if ($cLlm) { Ok "容器内 LLM_API_KEY = $(Mask $cLlm)" } else {
         Bad "容器内 LLM_API_KEY 为空"
         if ($llmKey) { $script:verdict = '环境变量在容器创建时注入：改完 .env 必须 docker compose up -d 重建，restart 不生效。' }
     }
     if ($beState -eq 'running' -and $cTok) {
-        $bTok = (docker exec campuslife-backend printenv INTERNAL_TOKEN 2>$null)
+        $bTok = (docker exec upcat-backend printenv INTERNAL_TOKEN 2>$null)
         if ($bTok -and $bTok -ne $cTok) {
             Bad "backend 与 ai 的 INTERNAL_TOKEN 不一致，对话会报「内网令牌不匹配」"
             $script:verdict = '两侧 INTERNAL_TOKEN 不一致：确保 .env 只有一个 INTERNAL_TOKEN 并 up -d 重建两个容器。'
@@ -160,7 +160,7 @@ try {
 # ---------- 6. 日志 ----------
 Head "6/6 ai 容器最近日志（401/402 相关）"
 if ($aiState -eq 'running') {
-    $log = (docker logs campuslife-ai --tail 30 2>&1) | Out-String
+    $log = (docker logs upcat-ai --tail 30 2>&1) | Out-String
     $hit = ($log -split "`n") | Where-Object { $_ -match '401|402|429|api_key|Unable to' } | Select-Object -Last 5
     if ($hit) { $hit | ForEach-Object { Say "  $_" } } else { Say "  （近 30 行无鉴权/余额相关报错）" }
 }

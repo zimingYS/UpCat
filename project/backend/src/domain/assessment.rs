@@ -36,16 +36,8 @@ pub trait HollandRepo: Send + Sync {
     /// 最近一次测评；未测评返回 None。
     async fn latest(&self, student_id: Uuid) -> RepoResult<Option<HollandResult>>;
     /// 只追加写入一条测评结果。
-    async fn submit(
-        &self,
-        student_id: Uuid,
-        input: &NewHollandResult,
-    ) -> RepoResult<HollandResult>;
+    async fn submit(&self, student_id: Uuid, input: &NewHollandResult)
+    -> RepoResult<HollandResult>;
     /// 把 AI 深度解读写回指定测评记录（仅限本人记录）。
-    async fn save_ai_report(
-        &self,
-        id: Uuid,
-        student_id: Uuid,
-        report: &Value,
-    ) -> RepoResult<()>;
+    async fn save_ai_report(&self, id: Uuid, student_id: Uuid, report: &Value) -> RepoResult<()>;
 }

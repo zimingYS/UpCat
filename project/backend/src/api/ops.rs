@@ -438,7 +438,7 @@ pub async fn system_info(
 
     Ok(Json(ApiResponse::ok(
         SystemInfoDto {
-            service: "campuslife-backend".to_string(),
+            service: "upcat-backend".to_string(),
             version: env!("CARGO_PKG_VERSION").to_string(),
             env: state.config.app_env.clone(),
             started_at: state.started_at,

@@ -2,7 +2,7 @@
 //!
 //! - 无库降级用例（`test_state()` 指向本机未监听端口）验证：缺验证码 400、验证码错误 400、
 //!   通过验证码后进入落库阶段（数据库不可用 → 503）、用户名/密码规则 400。
-//! - 真实数据库端到端用例以 `#[ignore]` 标注，需 `DATABASE_URL` 指向运行中的 `campuslife-db`：
+//! - 真实数据库端到端用例以 `#[ignore]` 标注，需 `DATABASE_URL` 指向运行中的 `upcat-db`：
 //!   `DATABASE_URL=postgres://campuslife:change_me@127.0.0.1:5432/campuslife \
 //!    cargo test --locked --test register_api -- --ignored`
 //!   用例自建临时用户、结束时清理（purge）。
@@ -203,7 +203,7 @@ async fn register_captcha_disabled_reaches_database() {
 }
 
 // ---------------------------------------------------------------------------
-// 真实数据库（campuslife-db）端到端用例：默认 ignored，需 DATABASE_URL 环境变量。
+// 真实数据库（upcat-db）端到端用例：默认 ignored，需 DATABASE_URL 环境变量。
 // ---------------------------------------------------------------------------
 
 const USERNAME_PREFIX: &str = "register_test_";
@@ -235,7 +235,7 @@ async fn purge_fixtures(pool: &sqlx::PgPool) {
 }
 
 #[tokio::test]
-#[ignore = "requires real PostgreSQL (campuslife-db) via DATABASE_URL env"]
+#[ignore = "requires real PostgreSQL (upcat-db) via DATABASE_URL env"]
 async fn register_creates_account_and_rejects_duplicate() {
     let config = real_config();
     let pool = sqlx::PgPool::connect(&config.database_url)

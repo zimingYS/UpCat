@@ -118,16 +118,16 @@ fi
 
 # ---------- 4. 容器内的实际环境变量 ----------
 head_line "4/6 容器内实际值"
-AI_STATE="$(docker inspect -f '{{.State.Status}}' campuslife-ai 2>/dev/null || echo missing)"
-BE_STATE="$(docker inspect -f '{{.State.Status}}' campuslife-backend 2>/dev/null || echo missing)"
+AI_STATE="$(docker inspect -f '{{.State.Status}}' upcat-ai 2>/dev/null || echo missing)"
+BE_STATE="$(docker inspect -f '{{.State.Status}}' upcat-backend 2>/dev/null || echo missing)"
 if [ "$AI_STATE" = "missing" ]; then
-    bad "campuslife-ai 容器不存在（还没 up，或容器名不同）"
+    bad "upcat-ai 容器不存在（还没 up，或容器名不同）"
 elif [ "$AI_STATE" != "running" ]; then
-    bad "campuslife-ai 状态为 $AI_STATE，未运行"
+    bad "upcat-ai 状态为 $AI_STATE，未运行"
 else
-    ok "campuslife-ai 运行中"
-    C_LLM="$(docker exec campuslife-ai printenv LLM_API_KEY 2>/dev/null | tr -d '\r')"
-    C_TOK="$(docker exec campuslife-ai printenv INTERNAL_TOKEN 2>/dev/null | tr -d '\r')"
+    ok "upcat-ai 运行中"
+    C_LLM="$(docker exec upcat-ai printenv LLM_API_KEY 2>/dev/null | tr -d '\r')"
+    C_TOK="$(docker exec upcat-ai printenv INTERNAL_TOKEN 2>/dev/null | tr -d '\r')"
     if [ -n "$C_LLM" ]; then
         ok "容器内 LLM_API_KEY = $(mask "$C_LLM")"
     else
@@ -135,7 +135,7 @@ else
         [ -n "$LLM_KEY" ] && VERDICT="环境变量在容器创建时注入：改完 .env 必须 docker compose up -d 重建，restart 不生效。"
     fi
     if [ "$BE_STATE" = "running" ] && [ -n "$C_TOK" ]; then
-        B_TOK="$(docker exec campuslife-backend printenv INTERNAL_TOKEN 2>/dev/null | tr -d '\r')"
+        B_TOK="$(docker exec upcat-backend printenv INTERNAL_TOKEN 2>/dev/null | tr -d '\r')"
         if [ -n "$B_TOK" ] && [ "$B_TOK" != "$C_TOK" ]; then
             bad "backend 与 ai 的 INTERNAL_TOKEN 不一致，对话会报「内网令牌不匹配」"
             VERDICT="两侧 INTERNAL_TOKEN 不一致：确保 .env 只有一个 INTERNAL_TOKEN 并 up -d 重建两个容器。"
@@ -153,7 +153,7 @@ if [ -n "$HEALTH" ]; then ok "http://localhost:8080/api/v1/health 可访问"; el
 # ---------- 6. ai 服务日志尾部 ----------
 head_line "6/6 ai 容器最近日志（是否有 401/402）"
 if [ "$AI_STATE" = "running" ]; then
-    LOG="$(docker logs campuslife-ai --tail 30 2>&1)"
+    LOG="$(docker logs upcat-ai --tail 30 2>&1)"
     HIT="$(printf '%s\n' "$LOG" | grep -E "401|402|429|Unable to|api_key|NOT_CONFIGURED" | tail -5)"
     if [ -n "$HIT" ]; then
         printf '%s\n' "$HIT"

@@ -370,13 +370,15 @@ impl JobRepo for SqlxJobRepo {
         }
 
         // 公司头像按公司名共享：同步到同公司的其他职位，任一职位改头像即全站一致
-        sqlx::query("UPDATE jobs SET company_logo = $2, updated_at = now() WHERE company = $1 AND id <> $3")
-            .bind(&input.company)
-            .bind(input.company_logo.as_deref())
-            .bind(id)
-            .execute(&mut *tx)
-            .await
-            .map_err(map_db_error)?;
+        sqlx::query(
+            "UPDATE jobs SET company_logo = $2, updated_at = now() WHERE company = $1 AND id <> $3",
+        )
+        .bind(&input.company)
+        .bind(input.company_logo.as_deref())
+        .bind(id)
+        .execute(&mut *tx)
+        .await
+        .map_err(map_db_error)?;
 
         replace_tags(&mut tx, id, &input.tag_ids).await?;
         tx.commit().await.map_err(map_db_error)?;

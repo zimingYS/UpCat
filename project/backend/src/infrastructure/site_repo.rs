@@ -23,15 +23,14 @@ pub async fn get(pool: &sqlx::PgPool, key: &str) -> Result<Option<Value>, String
 
 /// 读取全部配置（key -> value），一次带回，避免多次往返。
 pub async fn get_all(pool: &sqlx::PgPool) -> Result<serde_json::Map<String, Value>, String> {
-    let rows: Vec<(String, String)> =
-        sqlx::query_as("SELECT key, value::text FROM site_settings")
-            .fetch_all(pool)
-            .await
-            .map_err(|e| e.to_string())?;
+    let rows: Vec<(String, String)> = sqlx::query_as("SELECT key, value::text FROM site_settings")
+        .fetch_all(pool)
+        .await
+        .map_err(|e| e.to_string())?;
     let mut map = serde_json::Map::new();
     for (k, text) in rows {
-        let v: Value = serde_json::from_str(&text)
-            .map_err(|e| format!("站点配置 {k} 解析失败: {e}"))?;
+        let v: Value =
+            serde_json::from_str(&text).map_err(|e| format!("站点配置 {k} 解析失败: {e}"))?;
         map.insert(k, v);
     }
     Ok(map)

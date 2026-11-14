@@ -96,7 +96,7 @@
   <text x="1048" y="446" font-size="12" fill="#4c1d95">X-Internal-Token 内网互信 · 不暴露宿主端口</text>
   <text x="1048" y="468" font-size="12" fill="#4c1d95">只产事件流，不写任何业务表</text>
   <text x="1048" y="490" font-size="12" fill="#4c1d95">会话 / 消息 / agent_runs 由 Rust 落库</text>
-  <text x="1048" y="520" font-size="11" fill="#7c3aed">容器 campuslife-ai · 端口 8000 仅内网</text>
+  <text x="1048" y="520" font-size="11" fill="#7c3aed">容器 upcat-ai · 端口 8000 仅内网</text>
 
   <!-- 访问层 → 服务层 -->
   <path d="M620,238 L336,286" fill="none" stroke="#94a3b8" stroke-width="1.4" stroke-dasharray="5 4" marker-end="url(#arrow-dashed)"/>
@@ -184,7 +184,7 @@
 
   <rect x="490" y="926" width="300" height="104" rx="8" fill="#ffffff" stroke="#99f6e4"/>
   <text x="506" y="950" font-size="13" font-weight="700" fill="#115e59">网络与卷</text>
-  <text x="506" y="972" font-size="11" fill="#334155">网络 campuslife（服务名互访）</text>
+  <text x="506" y="972" font-size="11" fill="#334155">网络 upcat（服务名互访）</text>
   <text x="506" y="990" font-size="11" fill="#334155">卷 campuslife_pgdata / campuslife_storage</text>
   <text x="506" y="1008" font-size="11" fill="#334155">include 复用 database/compose.yaml</text>
 

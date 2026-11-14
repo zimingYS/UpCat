@@ -15,7 +15,7 @@
 - UI：Element Plus 2、`@element-plus/icons-vue`、UnoCSS、Sass
 - 可视化：AntV G6 5（AI 执行过程流水线拓扑）、ECharts 6（数据看板）
 - 内容与网络：markdown-it（Markdown 渲染）、vue-i18n（多语言）、animate.css、axios
-- 工程化：vue-tsc、ESLint 10 + oxlint、Prettier、`vite-plugin-vue-devtools`、`vite-plugin-svg-icons`
+- 工程化：vue-tsc、ESLint 10 + oxlint、Prettier、`vite-plugin-vue-devtools`、本地 `upcat:svg-sprite` Vite 插件（不依赖 `vite-plugin-svg-icons`）
 
 ## 开发与构建
 

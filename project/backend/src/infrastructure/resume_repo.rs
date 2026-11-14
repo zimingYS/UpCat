@@ -497,13 +497,14 @@ impl ResumeRepo for SqlxResumeRepo {
         let mut tx = pool.begin().await.map_err(map_db_error)?;
 
         // 先锁住目标行，确认归属，避免对不存在的简历静默成功。
-        let target: Option<Uuid> =
-            sqlx::query_scalar("SELECT id FROM resumes WHERE id = $1 AND student_id = $2 FOR UPDATE")
-                .bind(id)
-                .bind(student_id)
-                .fetch_optional(&mut *tx)
-                .await
-                .map_err(map_db_error)?;
+        let target: Option<Uuid> = sqlx::query_scalar(
+            "SELECT id FROM resumes WHERE id = $1 AND student_id = $2 FOR UPDATE",
+        )
+        .bind(id)
+        .bind(student_id)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(map_db_error)?;
         if target.is_none() {
             return Err(RepoError::NotFound);
         }

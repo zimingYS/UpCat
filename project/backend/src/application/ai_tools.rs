@@ -169,15 +169,17 @@ impl AiToolService {
                 let mut score = score_for(row.skills.len(), hit_skills.len());
                 // 目标方向/提问关键词与职位文本相关时给小幅加权（不改变技能主导地位）
                 if !hint.is_empty() {
-                    let haystack = format!("{} {} {}", row.title, row.company, row.description).to_lowercase();
+                    let haystack =
+                        format!("{} {} {}", row.title, row.company, row.description).to_lowercase();
                     if keyword_overlap(&hint, &haystack) > 0 {
                         score = (score + 4).min(99);
                     }
                 }
-                if let Some(goal) = goal.as_deref() {
-                    if !goal.is_empty() && row.description.contains(goal) {
-                        score = (score + 3).min(99);
-                    }
+                if let Some(goal) = goal.as_deref()
+                    && !goal.is_empty()
+                    && row.description.contains(goal)
+                {
+                    score = (score + 3).min(99);
                 }
                 JobMatchHit {
                     job_id: row.id.to_string(),
@@ -280,7 +282,11 @@ mod tests {
     #[test]
     fn split_skills_is_case_insensitive_and_fuzzy() {
         let student = vec!["Java".to_string(), "Spring Boot".to_string()];
-        let required = vec!["java".to_string(), "Spring".to_string(), "Redis".to_string()];
+        let required = vec![
+            "java".to_string(),
+            "Spring".to_string(),
+            "Redis".to_string(),
+        ];
         let (hit, missing) = split_skills(&student, &required);
         assert_eq!(hit, vec!["java".to_string(), "Spring".to_string()]);
         assert_eq!(missing, vec!["Redis".to_string()]);

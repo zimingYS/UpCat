@@ -50,12 +50,45 @@ docker compose -f project/backend/database/compose.yaml -f project/deploy/compos
 | 项 | 值 |
 |---|---|
 | 服务名 | `db`（来自 include）、`backend`、`frontend` |
-| 容器名 | `campuslife-db`、`campuslife-backend`、`campuslife-frontend` |
-| 网络 | `campuslife` |
+| 容器名 | `upcat-db`、`upcat-backend`、`upcat-frontend` |
+| 网络 | `upcat` |
 | 卷 | `campuslife_pgdata`（沿用沙箱） |
-| 镜像 | `campuslife-backend:0.1.0`、`campuslife-frontend:0.1.0`（固定标签，禁 `latest`） |
+| 镜像 | `upcat-backend:1.4.0`、`upcat-frontend:1.4.0`（固定标签，禁 `latest`） |
 
-**互斥提示：** 数据库容器名固定为 `campuslife-db`，因此"仅数据库沙箱"与"全栈编排"**不能同时运行**，二者共享同一数据库服务。
+**互斥提示：** 数据库容器名固定为 `upcat-db`，因此"仅数据库沙箱"与"全栈编排"**不能同时运行**，二者共享同一数据库服务。
+
+## 命名与兼容（v1.4.0 正式命名）
+
+项目正式命名为 **UpCat**（中文「升学猫」），仓库已由 `zimingYS/AAA` 更名为 `zimingYS/UpCat`。v1.4.0 起品牌可见层统一为 `upcat-*`：
+
+| 已统一 | 值 |
+|---|---|
+| 容器名 | `upcat-db` / `upcat-backend` / `upcat-frontend` / `upcat-ai` / `upcat-redis` |
+| 本地镜像 | `upcat-{backend,ai,frontend}:1.4.0` |
+| GHCR 镜像 | `ghcr.io/zimingys/upcat-{backend,ai,frontend}:v1.4.0` |
+| Compose 网络 | `upcat` |
+| 版本号 | Cargo / package.json / OpenAPI / FastAPI / 运行时 `graph_version` 均为 `1.4.0` |
+
+**下列旧名刻意保留，属于数据兼容标识，不得为「统一命名」而修改：**
+
+| 保留项 | 原因 |
+|---|---|
+| `POSTGRES_USER` / `POSTGRES_DB` = `campuslife`、`DATABASE_URL` 默认值 | 运行库已建好，改库名等于换库，全部业务数据不可见 |
+| 命名卷 `campuslife_pgdata` / `campuslife_storage` | 卷键名决定 Docker 实际卷名；改名会生成空卷，丢失数据库与上传语料 |
+| `migrations/*.sql` 历史原文（含 `0028` 里的「校智通」守卫条件） | 迁移文件按内容与 SHA 校验，改写会造成 `VersionMismatch` 或重复执行 |
+| `campuslife_session_*` 指纹盐、`campuslife_seed_demo` 锁键、`campuslife_*` 临时目录前缀 | 改盐值会使既有会话令牌失效；属内部实现标识 |
+| `campus_id` 数据契约、`job_type=campus`（校招枚举） | 业务枚举，与品牌名无关 |
+
+**从旧版本升级（容器名变更）：** 旧容器仍是 `campuslife-*`，直接 `up -d` 会新建 `upcat-*` 容器并可能与旧容器争用端口。先在 `project/deploy` 下停掉旧编排，再启动新版：
+
+```bash
+cd project/deploy
+docker compose -f compose.yaml down            # 切勿加 -v，卷必须保留
+docker rm -f campuslife-db campuslife-backend campuslife-frontend campuslife-ai campuslife-redis 2>/dev/null || true
+docker compose -f compose.yaml up -d --build
+```
+
+卷名与库名均未变，数据、迁移记录与上传文件原样保留；`docker compose ps` 应显示 `upcat-*` 五个容器。
 
 ## 端口
 
@@ -125,8 +158,8 @@ C1 镜像命名/仓库；C2 对外端口；C4 前端静态托管方式；C5 是�
 
 迁移由 `sqlx::migrate!("./migrations")` **编译期嵌入二进制**，启动时按版本顺序在事务里执行；改了 `migrations/*.sql` 必须重建后端镜像才生效。排障顺序：
 
-1. `docker logs campuslife-backend | grep 迁移` —— 成功是 `数据库迁移检查完成`，失败是 ERROR 级 `数据库迁移失败：后续版本迁移已跳过…`。
-2. `docker exec campuslife-db psql -U campuslife -d campuslife -c "SELECT version, description, success FROM _sqlx_migrations ORDER BY version;"` —— 核对最大 version 是否等于 `migrations/` 里最后一个编号。
+1. `docker logs upcat-backend | grep 迁移` —— 成功是 `数据库迁移检查完成`，失败是 ERROR 级 `数据库迁移失败：后续版本迁移已跳过…`。
+2. `docker exec upcat-db psql -U campuslife -d campuslife -c "SELECT version, description, success FROM _sqlx_migrations ORDER BY version;"` —— 核对最大 version 是否等于 `migrations/` 里最后一个编号。
 3. `/api/v1/health` 是**进程级**探针，不访问数据库、不反映 schema 状态；迁移失败时它仍返回 200，别据此判断"服务正常"。
 
 已知陷阱：任一版本失败会**中止其后全部迁移**，症状往往不是迁移本身，而是后续迁移才新增的列缺失（如登录 500 `column u.display_name does not exist`）。2026-11-06 的 0008 就是一次性快照种子 SQL，硬编码的 school/user/notice UUID 在其它库不存在，外键冲突导致 0009（`users.display_name`）永远不执行。该迁移已改为保留版本位的空迁移，按既定约定演示数据统一由 `src/seed.rs` 装载。
@@ -152,8 +185,8 @@ docker compose -f compose.yaml up -d --build backend   # 重启时迁移自动�
 
 - 3 个内置账号（student/teacher/admin）在 `users` 表中原样保留，升级后照常登录。
 - 旧表数据（办事申请、公告、待办等演示数据）会随 0011 删除，属预期行为。
-- 验证：`docker logs campuslife-backend | grep 迁移` 应无 ERROR；或
-  `docker exec campuslife-db psql -U campuslife -d campuslife -c "SELECT version, success FROM _sqlx_migrations ORDER BY version DESC LIMIT 2;"`
+- 验证：`docker logs upcat-backend | grep 迁移` 应无 ERROR；或
+  `docker exec upcat-db psql -U campuslife -d campuslife -c "SELECT version, success FROM _sqlx_migrations ORDER BY version DESC LIMIT 2;"`
   应看到 0010、0011 且 success = t。
 - 详细设计与差异说明：`project/docs/rebuild/02-数据库设计.md` 第八节。
 
@@ -176,9 +209,9 @@ docker compose -f compose.yaml up -d --build backend   # 重启时迁移自动�
 
 ## AI 服务与密钥
 
-`compose.yaml` 多了第 5 个服务 `ai`（容器 `campuslife-ai`，Python FastAPI + LangGraph）：
+`compose.yaml` 多了第 5 个服务 `ai`（容器 `upcat-ai`，Python FastAPI + LangGraph）：
 
-- **不映射宿主端口**，只在 `campuslife` 网络内可达；前端永远不直连它。
+- **不映射宿主端口**，只在 `upcat` 网络内可达；前端永远不直连它。
 - 调用链：`浏览器 → /api/v1/ai/chat/stream（Rust，鉴权/落库）→ ai:8000/internal/chat/stream → DeepSeek`。
 - 检索回调 Rust `POST /api/v1/internal/tools/rag`，带 `X-Internal-Token`；未配置 `INTERNAL_TOKEN` 时该接口 503。
 
@@ -211,6 +244,6 @@ INTERNAL_TOKEN=<openssl rand -hex 16>
 自检：
 
 ```bash
-docker exec campuslife-ai python -c "import urllib.request,json;print(json.load(urllib.request.urlopen('http://127.0.0.1:8000/health')))"
+docker exec upcat-ai python -c "import urllib.request,json;print(json.load(urllib.request.urlopen('http://127.0.0.1:8000/health')))"
 docker compose -f project/deploy/compose.yaml logs --no-log-prefix ai | tail
 ```

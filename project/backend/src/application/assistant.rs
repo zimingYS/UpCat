@@ -228,7 +228,7 @@ impl AssistantService {
                 session_id,
                 user_id,
                 intent,
-                graph_version: "upcat-ai/0.1.0",
+                graph_version: "upcat-ai/1.4.0",
                 node_stats,
                 total_tokens,
                 total_cost_ms,
