@@ -1,0 +1,423 @@
+####################################################################
+#  升学猫 UpCat · 接口测试集合
+#  格式：IDEA HTTP Client（JetBrains 全系可直接运行）
+#  Apifox：导入 → 选择「HTTP 文件」→ 见同目录 README 的注意事项
+#
+#  测试人：沈俊江      整理日期：2026-11-14
+#  基线：本地全栈 Docker 实例，后端 8200
+#
+#  用法：从上往下依次点「运行」，变量会通过后置脚本自动串起来。
+#  带 ⭐ 的是主线用例，答辩演示只跑这些就够。
+####################################################################
+
+@baseUrl = http://127.0.0.1:8200/api/v1
+@password = abc123456
+
+# 下面两项在「一、登录」里取，手工复制粘贴
+@codeKey =
+@securityCode =
+
+# 三个角色的 token，登录后自动写入
+@studentToken =
+@teacherToken =
+@adminToken =
+
+
+####################################################################
+#  一、登录（验证码是唯一需要手工的一步）
+####################################################################
+
+### 1.0 取验证码
+# 响应里 data.captcha_picture 是一张 base64 图片，
+# 把 base64 前缀去掉存成 .png 打开看，data.code_key 复制到上面 @codeKey
+GET {{baseUrl}}/auth/captcha
+
+> {%
+    client.global.set("codeKey", response.body.data.code_key);
+%}
+
+### ⭐1.1 登录 · 学生
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "username": "student",
+  "password": "{{password}}",
+  "code_key": "{{codeKey}}",
+  "security_code": "{{securityCode}}"
+}
+
+> {%
+    client.global.set("studentToken", response.body.data.access_token);
+%}
+
+### ⭐1.2 登录 · 教师
+# 验证码一张只能用一次，这里要重新取一张再填 @codeKey / @securityCode
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "username": "teacher",
+  "password": "{{password}}",
+  "code_key": "{{codeKey}}",
+  "security_code": "{{securityCode}}"
+}
+
+> {%
+    client.global.set("teacherToken", response.body.data.access_token);
+%}
+
+### ⭐1.3 登录 · 管理员
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "username": "admin",
+  "password": "{{password}}",
+  "code_key": "{{codeKey}}",
+  "security_code": "{{securityCode}}"
+}
+
+> {%
+    client.global.set("adminToken", response.body.data.access_token);
+%}
+
+### 1.4 反例 · 密码错误 → 期望 401
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "username": "student",
+  "password": "wrong-password",
+  "code_key": "{{codeKey}}",
+  "security_code": "{{securityCode}}"
+}
+
+
+####################################################################
+#  二、取公共数据（后面链路要用的 id 从这里拿）
+####################################################################
+
+### 2.1 岗位列表 → 取两个不同的 job_id
+# 同一个学生对同一岗位不能重复投递，所以 3.1 和 3.5 必须用不同岗位。
+# 若运行时报「已投递过」，说明这个岗位你之前投过，把下面下标 0/1 改成 2/3 再试。
+GET {{baseUrl}}/jobs?page=1&page_size=20
+Authorization: Bearer {{studentToken}}
+
+> {%
+    var items = response.body.data.items;
+    client.global.set("jobId", items[0].id);
+    client.global.set("jobId2", items[1].id);
+%}
+
+### 2.2 我的简历 → 记 resume_id
+GET {{baseUrl}}/me/resumes
+Authorization: Bearer {{studentToken}}
+
+> {%
+    if (response.body.data && response.body.data.length > 0) {
+        client.global.set("resumeId", response.body.data[0].id);
+    }
+%}
+
+### 2.3 我的身份
+GET {{baseUrl}}/me
+Authorization: Bearer {{studentToken}}
+
+
+####################################################################
+#  三、投递主线（核心：这条线是答辩最该演示的）
+####################################################################
+
+### ⭐3.1 投递一个岗位
+# 期望 200，返回新投递记录，状态 submitted
+POST {{baseUrl}}/me/applications
+Authorization: Bearer {{studentToken}}
+Content-Type: application/json
+
+{
+  "job_id": "{{jobId}}",
+  "resume_id": "{{resumeId}}",
+  "cover_letter": "接口测试创建，稍后撤回"
+}
+
+> {%
+    client.global.set("appId", response.body.data.id);
+%}
+
+### ⭐3.2 我的投递列表 → 核对刚建的这条在不在
+GET {{baseUrl}}/me/applications
+Authorization: Bearer {{studentToken}}
+
+### ⭐3.3 撤回投递
+# 期望 200，状态 submitted → withdrawn
+POST {{baseUrl}}/me/applications/{{appId}}/withdraw
+Authorization: Bearer {{studentToken}}
+
+### ⭐3.4 反例 · 重复撤回 → 期望 400
+POST {{baseUrl}}/me/applications/{{appId}}/withdraw
+Authorization: Bearer {{studentToken}}
+
+### 3.5 重投一个（换岗位，避免被「重复投递」拦下）
+POST {{baseUrl}}/me/applications
+Authorization: Bearer {{studentToken}}
+Content-Type: application/json
+
+{
+  "job_id": "{{jobId2}}",
+  "resume_id": "{{resumeId}}",
+  "cover_letter": "接口测试创建，用于走面试与 Offer"
+}
+
+> {%
+    client.global.set("appId2", response.body.data.id);
+%}
+
+### ⭐3.6 推进到面试
+# 关键验证点：期望自动创建 1 条面试记录（round=1, status=scheduled）
+# 这是历史修过的高危 bug，必须每次回归
+#
+# 用管理端接口（实测通过）。教师端等价接口是 PATCH /teacher/applications/{id}/status，
+# 但教师有管辖范围限制，换账号可能返回 403，主链路先用管理端保证跑得通。
+PATCH {{baseUrl}}/admin/applications/{{appId2}}/status
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "status": "interview",
+  "remark": "接口测试：推进到面试"
+}
+
+### ⭐3.7 我的面试列表 → 拿 interview_id
+GET {{baseUrl}}/me/interviews
+Authorization: Bearer {{studentToken}}
+
+> {%
+    var list = response.body.data;
+    if (list && list.length > 0) {
+        client.global.set("interviewId", list[0].id);
+    }
+%}
+
+### ⭐3.8 确认到场
+# 期望 200，scheduled → confirmed
+POST {{baseUrl}}/me/interviews/{{interviewId}}/confirm
+Authorization: Bearer {{studentToken}}
+
+### 3.9 反例 · 重复确认 → 期望 404
+POST {{baseUrl}}/me/interviews/{{interviewId}}/confirm
+Authorization: Bearer {{studentToken}}
+
+### ⭐3.10 申请改期
+# 注意：这个接口只收 note，新的时间由教师定。
+# 期望 reschedule_count 累加 +1
+POST {{baseUrl}}/me/interviews/{{interviewId}}/reschedule
+Authorization: Bearer {{studentToken}}
+Content-Type: application/json
+
+{
+  "note": "接口测试：当天有课，申请改到次日下午"
+}
+
+### 3.11 再改一次 → 验证 reschedule_count 累加到 2
+POST {{baseUrl}}/me/interviews/{{interviewId}}/reschedule
+Authorization: Bearer {{studentToken}}
+Content-Type: application/json
+
+{
+  "note": "接口测试：改到周一上午"
+}
+
+### ⭐3.12 推进到 Offer
+# 关键验证点：期望自动创建 1 条 offer，status=issued，14 天有效期
+PATCH {{baseUrl}}/admin/applications/{{appId2}}/status
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "status": "offer",
+  "remark": "接口测试：发放 Offer"
+}
+
+### ⭐3.13 我的 Offer → 拿 offer_id
+GET {{baseUrl}}/me/offers
+Authorization: Bearer {{studentToken}}
+
+> {%
+    var list = response.body.data;
+    if (list && list.length > 0) {
+        client.global.set("offerId", list[0].id);
+    }
+%}
+
+### ⭐3.14 接受 Offer
+# 关键验证点：期望 Offer 变 accepted，且投递同步变 accepted
+# 这是历史修过的高危 bug，必须回归
+POST {{baseUrl}}/me/offers/{{offerId}}/respond
+Authorization: Bearer {{studentToken}}
+Content-Type: application/json
+
+{
+  "action": "accept"
+}
+
+### 3.15 反例 · 重复答复 → 期望 404（语义上应该是 409，已记为缺陷）
+POST {{baseUrl}}/me/offers/{{offerId}}/respond
+Authorization: Bearer {{studentToken}}
+Content-Type: application/json
+
+{
+  "action": "reject"
+}
+
+### 3.16 核对最终状态
+# 期望这条投递的 status = accepted
+GET {{baseUrl}}/me/applications
+Authorization: Bearer {{studentToken}}
+
+
+####################################################################
+#  四、状态机反例（该拒的必须拒）
+####################################################################
+
+### 4.1 已接受后不能再撤回 → 期望 400
+POST {{baseUrl}}/me/applications/{{appId2}}/withdraw
+Authorization: Bearer {{studentToken}}
+
+### 4.2 非法状态值 → 期望 400/422
+PATCH {{baseUrl}}/admin/applications/{{appId2}}/status
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "status": "not-a-real-status",
+  "remark": "接口测试：非法状态"
+}
+
+### 4.3 不存在的投递 id → 期望 404
+POST {{baseUrl}}/me/applications/00000000-0000-0000-0000-000000000000/withdraw
+Authorization: Bearer {{studentToken}}
+
+### 4.4 无 token 访问 → 期望 401
+GET {{baseUrl}}/me/applications
+
+
+####################################################################
+#  五、简历审核（含并发验证）
+####################################################################
+
+### 5.1 教师端简历列表
+GET {{baseUrl}}/teacher/resumes
+Authorization: Bearer {{teacherToken}}
+
+### ⭐5.2 审核通过
+# 期望 200。并发场景：同时点两次，应一个 200 一个 422，库里只留 1 条记录
+# 用管理端接口（实测通过）。教师端等价接口是 POST /teacher/resumes/{id}/review，
+# 受管辖范围限制，主链路先用管理端。
+POST {{baseUrl}}/admin/resumes/{{resumeId}}/review
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "verdict": "approved",
+  "comment": "接口测试：通过"
+}
+
+### 5.3 反例 · 同一份再审 → 期望 422（当前状态不可审核）
+POST {{baseUrl}}/admin/resumes/{{resumeId}}/review
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "verdict": "approved",
+  "comment": "接口测试：重复审核"
+}
+
+
+####################################################################
+#  六、越权（每一项都必须被拒）
+####################################################################
+
+### ⭐6.1 学生打教师端 → 期望 403
+GET {{baseUrl}}/teacher/students
+Authorization: Bearer {{studentToken}}
+
+### 6.2 学生打教师端简历 → 期望 403
+GET {{baseUrl}}/teacher/resumes
+Authorization: Bearer {{studentToken}}
+
+### ⭐6.3 学生打管理端 → 期望 403
+GET {{baseUrl}}/admin/users
+Authorization: Bearer {{studentToken}}
+
+### 6.4 学生打管理端点检 → 期望 403
+GET {{baseUrl}}/admin/health
+Authorization: Bearer {{studentToken}}
+
+### ⭐6.5 教师打管理端 → 期望 403
+GET {{baseUrl}}/admin/users
+Authorization: Bearer {{teacherToken}}
+
+### 6.6 教师打管理端 API Key → 期望 403
+GET {{baseUrl}}/admin/api-keys
+Authorization: Bearer {{teacherToken}}
+
+### 6.7 学生读他人简历 → 期望 404（不泄露存在性）
+# 把下面 id 换成一份不属于当前学生的简历 id
+GET {{baseUrl}}/me/resumes/00000000-0000-0000-0000-000000000000
+Authorization: Bearer {{studentToken}}
+
+### 6.8 学生撤回他人投递 → 期望拒绝，且库内数据不变
+# 这个接口目前返回的文案是「已进入面试」，但真实原因是「不是你的投递」
+# 已记为文案缺陷（P2），验证时以「库内状态未变」为准，不要看提示语
+POST {{baseUrl}}/me/applications/00000000-0000-0000-0000-000000000000/withdraw
+Authorization: Bearer {{studentToken}}
+
+
+####################################################################
+#  七、管理端（只读为主，避免污染演示数据）
+####################################################################
+
+### 7.1 管理端看板
+GET {{baseUrl}}/admin/dashboard
+Authorization: Bearer {{adminToken}}
+
+### 7.2 学生名册
+GET {{baseUrl}}/admin/students
+Authorization: Bearer {{adminToken}}
+
+### 7.3 投递总览
+GET {{baseUrl}}/admin/applications
+Authorization: Bearer {{adminToken}}
+
+### 7.4 系统点检
+GET {{baseUrl}}/admin/health
+Authorization: Bearer {{adminToken}}
+
+### 7.5 站点配置（壁纸在这里）
+GET {{baseUrl}}/site/config
+Authorization: Bearer {{studentToken}}
+
+
+####################################################################
+#  八、测评
+####################################################################
+
+### 8.1 我已有的测评结果
+GET {{baseUrl}}/me/holland
+Authorization: Bearer {{studentToken}}
+
+### 8.2 提交一份测评
+# 注意：当前是 6 条自评、非标准 60 题量表，scores 是 0~100 的六维分数
+POST {{baseUrl}}/me/holland
+Authorization: Bearer {{studentToken}}
+Content-Type: application/json
+
+{
+  "answers": {
+    "1": "A", "2": "B", "3": "A", "4": "C", "5": "B", "6": "A"
+  },
+  "scores": {
+    "R": 58, "I": 64, "A": 54, "S": 61, "E": 59, "C": 51
+  }
+}
