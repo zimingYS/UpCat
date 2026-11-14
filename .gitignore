@@ -72,3 +72,17 @@ Desktop.ini
 
 # IDE 工作区文件
 *.code-workspace
+
+# 前端构建期公开配置（仅含标题 / API 前缀，无密钥；与上面的 .env.* 规则做例外）
+!project/frontend/.env.development
+!project/frontend/.env.production
+
+# AI 工具本地工作区记忆（根级 .workbuddy/ 另见 .git/info/exclude）
+project/.workbuddy/
+
+# 历史遗留素材原图：9 张头像已压缩进 backend/assets/avatars（include_bytes! 编入二进制），
+# bg11.jpg 在 frontend/src/assets/images/wallpapers/ 另有副本；全仓库零引用，仅保留本地。
+project/docs/图片/
+
+# 历史遗留的 0 字节说明性占位文件
+project/backend/test-data/此部分*

@@ -393,3 +393,52 @@ clippy 残留 5 类（`clippy -D warnings` 视为错误）均为**等价重构**
 | 远端 | GitHub Actions `CI` → `CI 通过` 汇总 | **run #49（`52e2fca5`）：6/6 job success** —— 前端 / 后端 / AI / 契约 / Compose / 汇总 |
 
 > 本地 `cargo test --locked` 在 Windows 上因 `LNK1104`（`backend.exe` 被占用 / E 盘 98% 满）中断，属本机环境限制而非代码问题；Linux runner 的 `cargo test --locked` 已在 run #49 通过，是最终裁判。
+
+---
+
+## 11. 仓库文件清理（2026-11-14）
+
+### 11.1 盘点基线
+
+清理前 `git ls-files` 共 **793 个文件 / 19.17 MB**，`.git` 约 113 MB。构建产物（`node_modules/` / `dist/` / `target/` / `__pycache__` / `.env`）均**未**被误提交，根 `.gitignore` 基本健全；问题集中在历史遗留素材与 AI 工具本地数据。
+
+### 11.2 本轮移除（13 个文件，约 5.01 MB）
+
+按「保守清理」执行，**全部使用 `git rm --cached`**：仅退出版本控制，本地文件一个不删，随时可从 Git 历史找回。
+
+| 类别 | 路径 | 数量 | 移除依据 |
+|---|---|---|---|
+| 遗留素材原图 | `project/docs/图片/`（`bg11.jpg` + 9 张头像） | 10 | 9 张头像已压缩为 512×512 迁入 `backend/assets/avatars/av-01..09.jpg`，由 `include_bytes!` 编进二进制；`bg11.jpg` 在 `frontend/src/assets/images/wallpapers/` 有字节级相同副本。全仓库零引用 |
+| 0 字节占位 | `project/backend/test-data/此部分用于存放可公开展示的数据和测试` | 1 | 中文说明误作文件名，无任何内容 |
+| AI 工具本地记忆 | `project/.workbuddy/memory/2026-11-10.md`、`2026-11-11.md` | 2 | 根级 `.workbuddy/` 已由 `.git/info/exclude` 忽略，这两份是规则生效前的遗留会话记录，不属于交付物 |
+
+移除前已校验：**零悬空引用**（无任何文档、代码、CI 配置指向上述路径）。移除后追踪文件数 `793 → 780`。
+
+### 11.3 `.gitignore` 调整
+
+- 新增 `project/docs/图片/`、`project/.workbuddy/`、`project/backend/test-data/此部分*` 三条忽略规则，防止 `git add -A` 把本地副本重新带回仓库。
+- 补 `!project/frontend/.env.development` / `!project/frontend/.env.production` 两条例外：这两个文件只含 `VITE_WEB_TITLE` / `VITE_WEB_BASE_API` / `VITE_SERVER` 等公开构建变量、**无密钥**，但此前被 `.env.*` 规则覆盖，形成「已追踪却被忽略」的矛盾。属于修规则，不是移除文件。
+
+### 11.4 刻意保留（本轮不动）
+
+| 项 | 原因 |
+|---|---|
+| `.agents/` 7 个第三方 AI 技能包（172 文件 / 4.06 MB） | `架构与功能图.md`、`项目目录图.svg` 明确记录「虽为工具目录但已入库」，是既有决策；本轮按保守口径保留 |
+| `frontend/src/assets/images/login/bg2.jpg`、`bg.png` | 与 `wallpapers/` 内容重复，但 `register/index.vue` 引用 login 版；合并需改代码，超出纯文件清理范围 |
+| `test-data/snapshots/*.dump` | `.gitignore` 注释明确「私有库允许入库供成员同步数据库现状」；含口令哈希，亦不宜随意改动同步约定 |
+| `project/docs/rebuild/` 15 份重建文档 | 疑似比赛交付物，不擅自判定 |
+| `article-covers/*.svg`（50）、`school-logos`（35）、`company-logos`（23）、53 个 migrations | 看似重复但由 `seed.rs` 按编号引用 / 属于数据库迁移链，必须保留 |
+
+### 11.5 待办提醒（本轮未处理）
+
+- `ppt/`（比赛四件套之一）当前**完全未入库**；本轮只做移除，未擅自补交。如需参赛提交请单独处理。
+- `.git` 113 MB 主要来自历史中的图片改动；历史重写风险高，未做 `filter-repo` 瘦身。
+
+### 11.6 验证
+
+| 项 | 结果 |
+|---|---|
+| 本地副本 | 13 个文件全部仍在磁盘（`missing = 0`） |
+| 忽略规则 | `git check-ignore` 对三类路径均返回 IGNORED；两个 `.env.*` 与 `.env.example` 返回 TRACKABLE |
+| 工作区 | `git status --untracked-files=all` 无 `??` 条目，无悬空未追踪文件 |
+| 远端 | GitHub Actions `CI` 以 main 最新 run 为准，6 个 job 应全部 success |
