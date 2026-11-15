@@ -31,6 +31,7 @@
 | `project/docs/项目介绍.md` | 产品定位、功能亮点、技术栈与落地状态核对 | 项目负责人 |
 | [`project/docs/架构与功能图.md`](../project/docs/架构与功能图.md) | 图集索引：系统架构图 + 三端功能结构图 + 项目目录图（三张 SVG 成品与 Mermaid 可编辑源） | 项目负责人 |
 | `project/docs/contract/` | **权威接口契约**（总索引 / 通用约定 / 事件 / 状态机 / 枚举 / openapi.yaml / 路由核对脚本） | 项目负责人 |
+| [`project/docs/testing/`](../project/docs/testing/README.md) | 测试报告、接口集合与执行截图（入口为该目录 README，含阅读顺序与缺陷汇总） | 测试负责人 |
 | `codedao_proof/` | 码道开发过程证据（比赛材料，勿动） | 文档负责人 |
 | `.codeartsdoer/specs/` | AI 开发过程规格证据（比赛材料，勿动） | 全体成员 |
 
