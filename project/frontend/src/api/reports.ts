@@ -4,14 +4,16 @@
  *
  * 权限口径由后端保证：admin 全量；教师只能看 / 删自己生成的报告，
  * 生成时聚合范围自动收窄到本人指导的学生。
- * 生成接口当前同步返回（rule 引擎：聚合 + 模板），
- * 接入大模型后仍复用同一接口，靠 `status` 字段区分是否还在生成。
+ * 生成接口同步返回：rule 引擎（聚合 + 确定性模板）或 llm 引擎（模型组织语言，
+ * 未配置密钥时后端自动降级 rule 并在正文注明）。两种引擎共用同一份聚合指标。
  */
 import { request } from "@/utils/request.ts";
 
 export type ReportStatus = "pending" | "running" | "done" | "failed";
 export type ReportKind = "employment" | "ability" | "market";
 export type ReportScope = "platform" | "grade" | "class" | "major";
+/** rule = 确定性聚合模板；llm = 模型组织语言（不可用时后端自动降级 rule） */
+export type ReportEngine = "rule" | "llm";
 
 /** 管理端 / 教师端共用 */
 export type ReportApiScope = "admin" | "teacher";
@@ -84,6 +86,8 @@ export interface GenerateReportPayload {
   kind?: ReportKind;
   scope?: ReportScope;
   scope_value?: string;
+  /** 省略时后端默认使用 rule 引擎 */
+  engine?: ReportEngine;
 }
 
 /** 统计范围可选项（年级 / 班级 / 专业 / 指导老师），由后端从真实台账聚合。 */

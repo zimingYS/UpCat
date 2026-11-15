@@ -66,6 +66,9 @@ struct MessageRow {
     citations: Option<Value>,
     model: Option<Value>,
     trace: Option<Value>,
+    /// 左连接带回的当前反馈（新写入的消息恒为 NULL）。
+    feedback: Option<String>,
+    feedback_reason: Option<String>,
     created_at: DateTime<Utc>,
 }
 
@@ -78,6 +81,8 @@ impl From<MessageRow> for ChatMessageRecord {
             citations: row.citations,
             model: row.model,
             trace: row.trace,
+            feedback: row.feedback,
+            feedback_reason: row.feedback_reason,
             created_at: row.created_at,
         }
     }
@@ -96,11 +101,30 @@ const DELETE_SESSION_SQL: &str = "DELETE FROM chat_sessions WHERE id = $1 AND us
 
 const DELETE_ALL_SQL: &str = "DELETE FROM chat_sessions WHERE user_id = $1";
 
-const MESSAGES_SQL: &str = "SELECT id, role, content, citations, model, trace, created_at \
-     FROM chat_messages WHERE session_id = $1 ORDER BY created_at DESC LIMIT $2";
+/// 历史消息带上反馈状态：刷新页面后点赞/点踩不回退成未评价。
+/// UPSERT_FEEDBACK_SQL 已保证只有会话本人能写反馈，LATERAL 取最新一条即可。
+const MESSAGES_SQL: &str = "SELECT m.id, m.role, m.content, m.citations, m.model, m.trace, \
+            f.rating AS feedback, f.remark AS feedback_reason, m.created_at \
+     FROM chat_messages m \
+     LEFT JOIN LATERAL ( \
+         SELECT rating, remark FROM chat_feedbacks WHERE message_id = m.id \
+         ORDER BY updated_at DESC LIMIT 1 \
+     ) f ON TRUE \
+     WHERE m.session_id = $1 ORDER BY m.created_at DESC LIMIT $2";
 
 const APPEND_MESSAGE_SQL: &str = "INSERT INTO chat_messages (session_id, role, content, citations, tokens, model, trace) \
-     VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id, role, content, citations, model, trace, created_at";
+     VALUES ($1, $2, $3, $4, $5, $6, $7) \
+     RETURNING id, role, content, citations, model, trace, \
+               NULL::text AS feedback, NULL::text AS feedback_reason, created_at";
+
+/// 动作确认时校验：message_id 必须是当前用户会话里的助手消息。
+const ASSISTANT_MESSAGE_OWNER_SQL: &str = "SELECT s.user_id FROM chat_messages m \
+     JOIN chat_sessions s ON s.id = m.session_id \
+     WHERE m.id = $1 AND m.role = 'assistant'";
+
+/// `trace` 是 jsonb：`- 'pending_action'` 只删这一个键，其余轨迹不受影响。
+const CLEAR_PENDING_ACTION_SQL: &str = "UPDATE chat_messages \
+     SET trace = COALESCE(trace, '{}'::jsonb) - 'pending_action' WHERE id = $1";
 
 const TOUCH_SESSION_SQL: &str = "UPDATE chat_sessions SET message_count = message_count + $2, \
             last_time = now(), title = COALESCE($3::text, title) WHERE id = $1";
@@ -314,6 +338,26 @@ impl ChatRepo for SqlxChatRepo {
             // 消息不存在 / 不属于该用户 / 不是助手消息，统一按 404 处理
             return Err(RepoError::NotFound);
         }
+        Ok(())
+    }
+
+    async fn assistant_message_owner(&self, message_id: Uuid) -> RepoResult<Option<Uuid>> {
+        let pool = pool_or_unavailable(&self.pool)?;
+        let row = sqlx::query_as::<_, (Uuid,)>(ASSISTANT_MESSAGE_OWNER_SQL)
+            .bind(message_id)
+            .fetch_optional(pool)
+            .await
+            .map_err(map_db_error)?;
+        Ok(row.map(|item| item.0))
+    }
+
+    async fn clear_pending_action(&self, message_id: Uuid) -> RepoResult<()> {
+        let pool = pool_or_unavailable(&self.pool)?;
+        sqlx::query(CLEAR_PENDING_ACTION_SQL)
+            .bind(message_id)
+            .execute(pool)
+            .await
+            .map_err(map_db_error)?;
         Ok(())
     }
 

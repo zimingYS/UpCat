@@ -257,7 +257,12 @@ impl AppState {
         let ai_service = Arc::new(AiServiceClient::new(&config));
         let resume = Arc::new(ResumeService::new(resume_repo.clone(), ai_service.clone()));
         let report_repo: Arc<dyn ReportRepo> = Arc::new(SqlxReportRepo::new(db.clone()));
-        let report = Arc::new(ReportService::new(report_repo, stats_repo, resume_repo));
+        let report = Arc::new(ReportService::new(
+            report_repo,
+            stats_repo,
+            resume_repo,
+            ai_service.clone(),
+        ));
         let agent_run_repo: Arc<dyn AgentRunRepo> = Arc::new(SqlxAgentRunRepo::new(db.clone()));
         let monitor = Arc::new(AgentRunService::new(agent_run_repo));
         let chat_repo: Arc<dyn ChatRepo> = Arc::new(SqlxChatRepo::new(db.clone()));

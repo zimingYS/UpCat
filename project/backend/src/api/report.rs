@@ -84,6 +84,9 @@ pub struct GenerateBody {
     pub scope: Option<String>,
     #[serde(default)]
     pub scope_value: Option<String>,
+    /// 生成引擎：`rule`（默认，确定性模板）/ `llm`（模型组织语言，不可用时自动降级）。
+    #[serde(default)]
+    pub engine: Option<String>,
 }
 
 fn to_dto(record: ReportRecord) -> ReportDto {
@@ -224,6 +227,7 @@ pub async fn generate_report(
         kind: body.kind.unwrap_or_else(|| "employment".to_string()),
         scope: body.scope.unwrap_or_else(|| "platform".to_string()),
         scope_value: body.scope_value,
+        engine: body.engine,
     };
     let record = state
         .report

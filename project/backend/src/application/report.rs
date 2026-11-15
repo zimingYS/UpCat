@@ -1,17 +1,19 @@
 //! AI 分析报告用例编排。
 //!
-//! 生成策略（分两步走，接口形状不变）：
-//! 1. **当前（rule 引擎）**：读取大盘与简历的真实聚合指标，用确定性模板生成 Markdown。
+//! 生成策略（两种引擎，接口形状不变）：
+//! 1. **rule（默认）**：读取大盘与简历的真实聚合指标，用确定性模板生成 Markdown。
 //!    不依赖外部模型，接口秒级返回，数字全部来自业务表。
-//! 2. **接入大模型后（llm 引擎）**：同一份 `metrics` 作为 prompt 的唯一数据来源，
-//!    生成结果写回同一条记录，`engine` 字段标记为 `llm`，历史报告口径不受影响。
+//! 2. **llm（可选）**：同一份 `metrics` 作为 prompt 的唯一数据来源，交给 AI 服务
+//!    组织语言，结果写回同一条记录并把 `engine` 标记为 `llm`。
+//!    未配置模型密钥、超时或输出异常时**自动降级 rule**，并在正文注明降级原因，
+//!    绝不用模板冒充大模型产出。
 //!
 //! 隐私约束：`metrics` 只含聚合数字，不含学生姓名、联系方式等个人信息原文。
 
 use std::sync::Arc;
 
 use chrono::Utc;
-use serde_json::json;
+use serde_json::{Value, json};
 use uuid::Uuid;
 
 use crate::domain::ports::RepoError;
@@ -22,11 +24,14 @@ use crate::domain::resume::ResumeRepo;
 use crate::domain::stats::{AdminOverview, StatsRepo};
 use crate::domain::user::CurrentUser;
 use crate::error::AppError;
+use crate::infrastructure::ai_service::AiServiceClient;
 
 pub struct ReportService {
     reports: Arc<dyn ReportRepo>,
     stats: Arc<dyn StatsRepo>,
     resumes: Arc<dyn ResumeRepo>,
+    /// llm 引擎的模型客户端（与升学规划 / 简历诊断共用同一实例）。
+    ai: Arc<AiServiceClient>,
 }
 
 impl ReportService {
@@ -34,11 +39,13 @@ impl ReportService {
         reports: Arc<dyn ReportRepo>,
         stats: Arc<dyn StatsRepo>,
         resumes: Arc<dyn ResumeRepo>,
+        ai: Arc<AiServiceClient>,
     ) -> Self {
         Self {
             reports,
             stats,
             resumes,
+            ai,
         }
     }
 
@@ -141,10 +148,24 @@ impl ReportService {
             }
         };
 
-        let (summary, content) = render(&draft, &metrics);
+        // llm 引擎失败时降级 rule，并在正文首行注明，避免把模板报告冒充模型产出。
+        let (summary, content, engine) = match self.llm_render(&draft, &metrics).await {
+            Some(pair) => (pair.0, pair.1, "llm"),
+            None => {
+                let (summary, body) = render(&draft, &metrics);
+                let body = if draft.engine.as_deref() == Some("llm") {
+                    format!(
+                        "> 注：模型服务不可用，本次已自动降级为聚合模板（rule）引擎，数字口径不变。\n\n{body}"
+                    )
+                } else {
+                    body
+                };
+                (summary, body, "rule")
+            }
+        };
         if let Err(err) = self
             .reports
-            .finish(id, "rule", &summary, &content, &metrics)
+            .finish(id, engine, &summary, &content, &metrics)
             .await
         {
             let _ = self.reports.fail(id, "报告写入失败").await;
@@ -156,6 +177,46 @@ impl ReportService {
             .await
             .map_err(map_repo_error)?
             .ok_or_else(|| AppError::not_found("报告不存在"))
+    }
+
+    /// llm 引擎：同一份聚合指标交给 AI 服务组织语言。
+    ///
+    /// 任何失败（未配置密钥 / 超时 / 输出异常）都返回 `None`，由 `generate` 降级为
+    /// 确定性模板；调用方据此把 `engine` 写成实际使用的引擎，不虚报。
+    async fn llm_render(&self, draft: &ReportDraft, metrics: &Value) -> Option<(String, String)> {
+        if draft.engine.as_deref() != Some("llm") {
+            return None;
+        }
+        let payload = json!({
+            "title": &draft.title,
+            "kind": &draft.kind,
+            "scope": &draft.scope,
+            "scope_value": draft.scope_value.as_deref(),
+            "metrics": metrics,
+        });
+        let result = match self.ai.generate_report(&payload).await {
+            Ok(value) => value,
+            Err(err) => {
+                tracing::warn!(error = %err, "llm report generation failed, fallback to rule");
+                return None;
+            }
+        };
+        let content = result
+            .get("content")
+            .and_then(Value::as_str)?
+            .trim()
+            .to_string();
+        if content.is_empty() {
+            return None;
+        }
+        let summary = result
+            .get("summary")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|text| !text.is_empty())
+            .map(str::to_string)
+            .unwrap_or_else(|| render(draft, metrics).0);
+        Some((summary, content))
     }
 
     /// 取数：大盘聚合 + 简历统计 + 口径内学生群像。只取聚合值，不取任何个人信息。
@@ -395,6 +456,7 @@ mod tests {
             kind: kind.into(),
             scope: "platform".into(),
             scope_value: None,
+            engine: None,
         }
     }
 

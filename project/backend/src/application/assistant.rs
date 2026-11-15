@@ -120,6 +120,31 @@ impl AssistantService {
             .map_err(map_repo_error)
     }
 
+    /// 动作确认前的归属校验：不能拿别人的 message_id 触发自己账号下的业务动作。
+    pub async fn ensure_owned_assistant_message(
+        &self,
+        actor: &CurrentUser,
+        message_id: Uuid,
+    ) -> Result<(), AppError> {
+        let owner = self
+            .repo
+            .assistant_message_owner(message_id)
+            .await
+            .map_err(map_repo_error)?;
+        if owner == Some(actor.user_id) {
+            Ok(())
+        } else {
+            Err(AppError::not_found("待确认消息不存在或无权操作"))
+        }
+    }
+
+    /// 确认或取消后清掉卡片；失败只影响回显，不回滚已完成的业务动作。
+    pub async fn clear_pending_action(&self, message_id: Uuid) {
+        if let Err(err) = self.repo.clear_pending_action(message_id).await {
+            tracing::warn!(error = ?err, %message_id, "failed to clear pending action");
+        }
+    }
+
     /// 准备一轮对话：校验输入 → 定位/创建会话 → 写用户消息 → 取历史。
     pub async fn prepare_turn(
         &self,

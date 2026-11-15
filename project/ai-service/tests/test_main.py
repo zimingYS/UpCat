@@ -44,3 +44,41 @@ class PlanNotConfiguredTest(unittest.TestCase):
         body = response.json()
         self.assertEqual(body.get("code"), "NOT_CONFIGURED")
         self.assertIn("message", body)
+
+
+class ReportGenerateNotConfiguredTest(unittest.TestCase):
+    """分析报告 llm 引擎：缺指标回 422、未配置密钥回受控 503（Rust 侧据此降级 rule）。"""
+
+    def setUp(self) -> None:
+        self._original = main.settings
+        main.settings = replace(
+            main.settings,
+            llm_base_url="",
+            llm_api_key="",
+            llm_model="",
+            internal_token="",
+        )
+
+    def tearDown(self) -> None:
+        main.settings = self._original
+
+    def test_missing_metrics_returns_422(self) -> None:
+        with TestClient(main.app) as client:
+            response = client.post(
+                "/internal/report/generate", json={"title": "测试报告"}
+            )
+        self.assertEqual(response.status_code, 422)
+
+    def test_report_returns_503_with_controlled_code(self) -> None:
+        with TestClient(main.app) as client:
+            response = client.post(
+                "/internal/report/generate",
+                json={
+                    "title": "测试报告",
+                    "kind": "employment",
+                    "scope": "platform",
+                    "metrics": {"cohort": {"students": 3, "applications": 5}},
+                },
+            )
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(response.json().get("code"), "NOT_CONFIGURED")

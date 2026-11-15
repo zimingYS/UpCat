@@ -194,6 +194,16 @@ export interface FeedbackParams {
 export interface ConfirmActionParams {
   message_id: string;
   confirmed: boolean;
+  /** 卡片上的动作类型（当前仅 apply_job） */
+  action_type?: string;
+  /** 卡片 fields 中的岗位 ID，后端会再次校验职位有效性与重复投递 */
+  job_id?: string;
+}
+
+/** 确认动作结果：取消时 application_id 为 null */
+export interface ConfirmActionResult {
+  application_id: string | null;
+  message: string;
 }
 
 /** 获取会话列表 */
@@ -302,7 +312,7 @@ export const sendFeedbackApi = (data: FeedbackParams): Promise<void> => {
   return request<void>({ url: "/ai/feedback", method: "post", data });
 };
 
-/** 确认/取消待确认动作 */
-export const confirmActionApi = (data: ConfirmActionParams): Promise<void> => {
-  return request<void>({ url: "/ai/confirm", method: "post", data });
+/** 确认/取消待确认动作（后端真实执行业务动作并返回结果） */
+export const confirmActionApi = (data: ConfirmActionParams): Promise<ConfirmActionResult> => {
+  return request<ConfirmActionResult>({ url: "/ai/confirm", method: "post", data });
 };

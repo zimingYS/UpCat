@@ -371,6 +371,8 @@ fn ai_routes(state: AppState) -> Router<AppState> {
         // 首页候选问题推荐（LLM 个性化 + 模板兜底；?refresh=1 跳过缓存）
         .route("/ai/suggestions", get(assistant::suggestions))
         .route("/ai/feedback", post(assistant::submit_feedback))
+        // 待确认动作：确认后真实创建投递（见 assistant::confirm_action）
+        .route("/ai/confirm", post(assistant::confirm_action))
         .route_layer(axum::middleware::from_fn_with_state(
             state.clone(),
             auth_guard,

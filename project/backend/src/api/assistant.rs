@@ -20,7 +20,9 @@ use uuid::Uuid;
 use crate::api::auth_middleware::AuthContext;
 use crate::config::AppConfig;
 use crate::domain::chat::{ChatMessageRecord, ChatSessionRecord};
-use crate::error::{ApiError, ApiResponse, RequestId};
+use crate::domain::job_flow::NewApplication;
+use crate::domain::notification::NotificationDraft;
+use crate::error::{ApiError, ApiResponse, AppError, RequestId};
 use crate::infrastructure::ai_service::TurnFrame;
 use crate::state::AppState;
 
@@ -58,6 +60,9 @@ pub struct ChatMessageDto {
     pub sources: Vec<ChatSourceDto>,
     pub pending_action: Option<Value>,
     pub feedback: Option<String>,
+    /// 点踩原因（点赞时为空）。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub feedback_reason: Option<String>,
     /// 模型来源（聊天尾巴）：`{provider,name,embedding:{provider,name}}`。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub model: Option<Value>,
@@ -179,6 +184,8 @@ fn trace_of(record: &ChatMessageRecord) -> Option<Value> {
         .clone()
         .unwrap_or_else(|| Value::Array(Vec::new()));
     if let Value::Object(map) = &mut trace {
+        // 待确认动作单独作为 DTO 字段返回，不混进执行过程卡的轨迹数据
+        map.remove("pending_action");
         if let Some(Value::Array(nodes)) = map.get("nodes") {
             let compact = Value::Array(compact_nodes(nodes));
             map.insert("nodes".to_string(), compact);
@@ -188,15 +195,59 @@ fn trace_of(record: &ChatMessageRecord) -> Option<Value> {
     Some(trace)
 }
 
+/// 历史消息里未处理的动作卡片：随 `trace` 快照落库，确认/取消后由后端移除。
+fn pending_action_of(record: &ChatMessageRecord) -> Option<Value> {
+    record
+        .trace
+        .as_ref()
+        .and_then(|trace| trace.get("pending_action"))
+        .filter(|value| !value.is_null())
+        .cloned()
+}
+
+/// 从岗位匹配引用生成「确认投递」卡片。
+///
+/// 只有 AI 真的检索到可投递岗位时才生成动作，避免给出无法执行的假按钮；
+/// `job_id` 由后端 `/ai/confirm` 再经 `job_flow.apply` 校验（职位存在、重复投递等）。
+fn action_from_citations(citations: &Value) -> Option<Value> {
+    let job = citations.as_array()?.iter().find(|item| {
+        item.get("category").and_then(Value::as_str) == Some("job")
+            && item
+                .get("job_id")
+                .and_then(Value::as_str)
+                .is_some_and(|id| Uuid::parse_str(id).is_ok())
+    })?;
+    let job_id = job.get("job_id")?.as_str()?;
+    let company = job.get("company").and_then(Value::as_str).unwrap_or("");
+    let title = job
+        .get("job_title")
+        .and_then(Value::as_str)
+        .unwrap_or("该岗位");
+    Some(json!({
+        "action_type": "apply_job",
+        "action_label": "确认投递",
+        "summary": format!("将为你投递「{company} · {title}」，确认后可在「我的申请」查看进度"),
+        "fields": [
+            { "key": "job_id", "label": "岗位", "value": job_id },
+            { "key": "company", "label": "企业", "value": company },
+            { "key": "job_title", "label": "职位", "value": title },
+        ]
+    }))
+}
+
 fn message_dto(record: ChatMessageRecord) -> ChatMessageDto {
+    let pending_action = pending_action_of(&record);
     let trace = trace_of(&record);
+    let feedback = record.feedback.clone();
+    let feedback_reason = record.feedback_reason.clone();
     ChatMessageDto {
         sources: sources_of(&record),
         id: record.id,
         role: record.role,
         content: record.content,
-        pending_action: None,
-        feedback: None,
+        pending_action,
+        feedback,
+        feedback_reason,
         model: record.model,
         trace,
         created_at: record.created_at,
@@ -453,6 +504,105 @@ pub async fn submit_feedback(
     Ok(Json(ApiResponse::ok((), &request_id, "感谢反馈")))
 }
 
+// ---------- 待确认动作 ----------
+
+#[derive(Debug, Deserialize)]
+pub struct ConfirmActionBody {
+    pub message_id: Uuid,
+    pub confirmed: bool,
+    /// 动作类型；缺省按 `apply_job` 处理，兼容只传两个字段的旧前端。
+    #[serde(default)]
+    pub action_type: Option<String>,
+    /// 卡片 fields 里的岗位 ID，由后端再次校验职位有效性与重复投递。
+    #[serde(default)]
+    pub job_id: Option<Uuid>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct ConfirmActionDto {
+    /// 确认投递时返回新投递记录 ID；取消时为 `null`。
+    pub application_id: Option<Uuid>,
+    pub message: String,
+}
+
+/// `POST /api/v1/ai/confirm`
+///
+/// 真实执行动作：确认后创建一条投递记录 + 通知管理员，取消则只清卡片。
+/// 先校验 message_id 归属，避免借用他人消息触发自己账号下的业务写入。
+pub async fn confirm_action(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    context: AuthContext,
+    Json(body): Json<ConfirmActionBody>,
+) -> Result<Json<ApiResponse<ConfirmActionDto>>, ApiError> {
+    state
+        .assistant
+        .ensure_owned_assistant_message(&context.user, body.message_id)
+        .await
+        .map_err(|err| err.into_api(request_id.clone()))?;
+
+    if !body.confirmed {
+        state.assistant.clear_pending_action(body.message_id).await;
+        return Ok(Json(ApiResponse::ok(
+            ConfirmActionDto {
+                application_id: None,
+                message: "已取消".to_string(),
+            },
+            &request_id,
+            "已取消",
+        )));
+    }
+
+    if body.action_type.as_deref().unwrap_or("apply_job") != "apply_job" {
+        return Err(AppError::validation("暂不支持该动作类型").into_api(request_id));
+    }
+    let job_id = body
+        .job_id
+        .ok_or_else(|| AppError::validation("缺少岗位 ID").into_api(request_id.clone()))?;
+
+    let application_id = state
+        .job_flow
+        .apply(
+            &context.user,
+            NewApplication {
+                job_id,
+                resume_id: None,
+                cover_letter: None,
+            },
+        )
+        .await
+        .map_err(|err| err.into_api(request_id.clone()))?;
+
+    state
+        .notification
+        .notify_role(
+            "admin",
+            NotificationDraft {
+                user_id: None,
+                kind: "job".to_string(),
+                title: "收到新的职位投递".to_string(),
+                content: format!(
+                    "{} 通过 AI 动作卡片投递了新职位，请到「招聘信息 · 投递处理」跟进",
+                    context.user.username
+                ),
+                link: Some("/admin/jobs".to_string()),
+            },
+            "application.submitted",
+            json!({ "application_id": application_id, "job_id": job_id }),
+        )
+        .await;
+    state.assistant.clear_pending_action(body.message_id).await;
+
+    Ok(Json(ApiResponse::ok(
+        ConfirmActionDto {
+            application_id: Some(application_id),
+            message: "投递已提交，进展可在「我的申请」中查看".to_string(),
+        },
+        &request_id,
+        "动作已确认",
+    )))
+}
+
 // ---------- SSE ----------
 
 /// `POST /api/v1/ai/chat/stream`
@@ -557,14 +707,21 @@ pub async fn chat_stream(
             other => Some(other.clone()),
         };
 
-        // 轨迹只存 {intent, nodes}：引用明细已在 citations 列，避免双写；
+        // 命中岗位引用时生成一张待确认动作卡片，随轨迹快照落库。
+        // 没有岗位就不生成：前端因此不会出现「点了却什么都没发生」的按钮。
+        let pending_action = action_from_citations(&citations);
+
+        // 轨迹存 {intent, nodes, pending_action?}：引用明细已在 citations 列避免双写，
         // 历史消息读取时由 trace_of 合并回来（见 ChatMessageDto）。
-        let trace_core = json!({
+        let mut trace_core = json!({
             "intent": outcome.intent.clone(),
             "nodes": compact_nodes(
                 outcome.node_stats.as_array().map(Vec::as_slice).unwrap_or(&[])
             ),
         });
+        if let (Some(action), Value::Object(map)) = (&pending_action, &mut trace_core) {
+            map.insert("pending_action".to_string(), action.clone());
+        }
 
         let saved = match state_for_task
             .assistant
@@ -618,6 +775,7 @@ pub async fn chat_stream(
         // 实时收尾帧带上完整轨迹（含引用），前端用它与内存中的 trace 对齐。
         let mut trace_frame = trace_core;
         if let Value::Object(map) = &mut trace_frame {
+            map.remove("pending_action");
             map.insert("citations".to_string(), citations.clone());
         }
 
@@ -627,7 +785,7 @@ pub async fn chat_stream(
                 "role": "assistant",
                 "content": content,
                 "sources": sources,
-                "pending_action": null,
+                "pending_action": pending_action.unwrap_or(Value::Null),
                 "feedback": null,
                 "model": model,
                 "trace": trace_frame,

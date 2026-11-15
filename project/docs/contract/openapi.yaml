@@ -306,29 +306,8 @@ paths:
   # ============================================================
   # 旧版本校接口（保留兼容）
   # ============================================================
-  /schools:
-    get:
-      tags: [schools]
-      summary: 本校列表（旧版，仅返回 id 与名称）
-      operationId: listSchools
-      deprecated: true
-      description: |
-        旧「本校」语义接口，仅返回 `id` / `name` 两项。
-        院校专业库一律使用 `/institutions`（见 institutions 分组）。
-      responses:
-        "200":
-          description: 本校列表
-          content:
-            application/json:
-              schema:
-                allOf:
-                  - $ref: "#/components/schemas/EnvelopeBase"
-                  - type: object
-                    properties:
-                      data:
-                        $ref: "#/components/schemas/SchoolList"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
+  # 旧版 `/schools`（本校列表）已从代码中移除，契约不再声明该路径；
+  # 院校专业库统一走 `/institutions`，避免守门出现「spec 有、代码无」的幽灵路由。
 
   # ============================================================
   # 院校专业库
@@ -2709,11 +2688,10 @@ paths:
       summary: 生成分析报告（仅管理员）
       operationId: generateReport
       description: |
-        **同步接口**：当前 `rule` 引擎先落 `running` 记录，再聚合业务表、渲染 Markdown 模板、
-        最后置 `done`（毫秒级返回）。若中途失败置 `failed` 并写入 `error`，不会残留 running 僵尸记录。
-
-        接入大模型后同一路径改为「返回 `running` + 前端轮询 `GET /admin/reports/{id}`」，
-        状态枚举与响应结构不变。
+        **同步接口**：先落 `running` 记录，再聚合业务表，最后置 `done`；若中途失败置 `failed`
+        并写入 `error`，不会残留 running 僵尸记录。两种引擎共用同一份 `metrics`：
+        `rule` 渲染确定性模板（毫秒级），`llm` 交由 AI 服务组织语言（较慢，超时或未配置密钥时
+        自动降级 `rule` 并在正文注明）。`engine` 字段记录实际使用的引擎，状态枚举与响应结构不变。
 
         成功后会主动失效 `upcat:admin:overview` 缓存，避免大盘与报告数字不一致。
       requestBody:
@@ -3159,13 +3137,74 @@ paths:
               $ref: "#/components/schemas/ChatFeedbackBody"
       responses:
         "200":
-          description: 已记录到 `chat_feedbacks`（同一消息重复提交为更新）
+          description: 已记录到 `chat_feedbacks`（同一消息重复提交为更新，历史消息回显反馈状态）
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/EnvelopeBase"
         "400":
           description: "`feedback` 不是 like / dislike，或说明超 500 字"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: 消息不存在或不属于当前用户
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /ai/confirm:
+    post:
+      tags: [ai]
+      summary: 确认 / 取消助手回复中的待确认动作
+      operationId: confirmAiAction
+      description: |
+        助手回答命中岗位匹配引用时，SSE 收尾帧带 `pending_action` 卡片。
+        `confirmed=true` 且动作为 `apply_job` 时，后端校验消息归属与岗位有效性后
+        真实创建投递记录并通知管理员；`confirmed=false` 只清除卡片。
+        卡片随 `chat_messages.trace` 落库，处理后移除，刷新页面不会重复出现。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [message_id, confirmed]
+              properties:
+                message_id:
+                  type: string
+                  format: uuid
+                confirmed:
+                  type: boolean
+                action_type:
+                  type: string
+                  enum: [apply_job]
+                job_id:
+                  type: string
+                  format: uuid
+      responses:
+        "200":
+          description: "动作已处理；`data.application_id` 仅在确认投递时非空"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/EnvelopeBase"
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          application_id:
+                            type: string
+                            format: uuid
+                            description: 取消动作时为 null
+                          message:
+                            type: string
+        "400":
+          description: 缺少岗位 ID 或动作类型不支持
           content:
             application/json:
               schema:
@@ -5801,6 +5840,11 @@ components:
         scope_value:
           type: [string, "null"]
           description: 非 platform 范围必填
+        engine:
+          type: string
+          enum: [rule, llm]
+          default: rule
+          description: llm 引擎把同一份聚合指标交给模型组织语言；未配置密钥或调用失败时自动降级 rule，并在正文注明
 
     # ---- 智能体监控 ----
     AgentRunData:

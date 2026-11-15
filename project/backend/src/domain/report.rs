@@ -89,6 +89,8 @@ pub struct ReportDraft {
     pub kind: String,
     pub scope: String,
     pub scope_value: Option<String>,
+    /// 生成引擎：`None`/`rule` 走确定性模板；`llm` 调用 AI 服务润色（不可用时自动降级）。
+    pub engine: Option<String>,
 }
 
 /// 统计范围的可选项（年级 / 班级 / 专业 / 指导老师）。
@@ -201,11 +203,17 @@ impl ReportDraft {
         if scope != "platform" && scope_value.is_none() {
             return Err("按年级 / 班级 / 专业统计时必须填写具体范围值");
         }
+        let engine = match self.engine.as_deref().map(str::trim) {
+            Some("llm") => Some("llm".to_string()),
+            Some("rule") | None => None,
+            Some(_) => return Err("生成引擎只允许 rule / llm"),
+        };
         Ok(ReportDraft {
             title,
             kind,
             scope,
             scope_value,
+            engine,
         })
     }
 }
@@ -220,6 +228,7 @@ mod tests {
             kind: kind.into(),
             scope: scope.into(),
             scope_value: value.map(|v| v.to_string()),
+            engine: None,
         }
     }
 
@@ -244,5 +253,22 @@ mod tests {
     #[test]
     fn normalize_rejects_unknown_kind() {
         assert!(draft("unknown", "platform", None).normalize().is_err());
+    }
+
+    #[test]
+    fn normalizes_engine_or_rejects_unknown() {
+        let mut llm = draft("employment", "platform", None);
+        llm.engine = Some("llm".into());
+        assert_eq!(llm.normalize().unwrap().engine.as_deref(), Some("llm"));
+        assert!(
+            draft("employment", "platform", None)
+                .normalize()
+                .unwrap()
+                .engine
+                .is_none()
+        );
+        let mut bad = draft("employment", "platform", None);
+        bad.engine = Some("gpt".into());
+        assert!(bad.normalize().is_err());
     }
 }

@@ -42,6 +42,10 @@ pub struct ChatMessageRecord {
     pub model: Option<Value>,
     /// 执行轨迹快照 `{intent, nodes}`（仅助手消息有值，见迁移 0030）。
     pub trace: Option<Value>,
+    /// 当前用户的点赞/点踩（`chat_feedbacks` 左连接带回，刷新页面不丢状态）。
+    pub feedback: Option<String>,
+    /// 点踩原因，与 `feedback` 同源。
+    pub feedback_reason: Option<String>,
     pub created_at: DateTime<Utc>,
 }
 
@@ -120,6 +124,10 @@ pub trait ChatRepo: Send + Sync {
         rating: &str,
         remark: &str,
     ) -> RepoResult<()>;
+    /// 助手消息的会话归属（动作确认时防越权借用他人 message_id）。
+    async fn assistant_message_owner(&self, message_id: Uuid) -> RepoResult<Option<Uuid>>;
+    /// 动作确认/取消后从轨迹快照里移除卡片，避免刷新页面重复出现。
+    async fn clear_pending_action(&self, message_id: Uuid) -> RepoResult<()>;
     /// 跨会话取该用户最近 `limit` 条提问（AI 推荐候选问题时做个性化与避重）。
     async fn recent_questions(&self, user_id: Uuid, limit: i64) -> RepoResult<Vec<String>>;
 }

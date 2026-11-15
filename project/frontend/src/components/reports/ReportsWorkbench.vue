@@ -165,6 +165,15 @@
         <el-form-item label="标题" required>
           <el-input v-model="form.title" maxlength="80" show-word-limit />
         </el-form-item>
+        <el-form-item label="生成引擎">
+          <el-select v-model="form.engine" class="w-full">
+            <el-option label="聚合模板（rule，稳定秒级）" value="rule" />
+            <el-option label="大模型润色（llm，需配置密钥）" value="llm" />
+          </el-select>
+          <p class="scope-hint">
+            两种引擎使用同一份业务表聚合指标；模型不可用时自动降级为聚合模板，并在报告正文注明，不会以模板冒充大模型。
+          </p>
+        </el-form-item>
       </el-form>
       <p class="dialog-tip">
         {{ mode === "teacher"
@@ -193,7 +202,7 @@ import { ElMessage, ElMessageBox } from "element-plus";
 import { Close, FullScreen, Refresh, Search } from "@element-plus/icons-vue";
 import AdminHero from "@/components/admin/AdminHero.vue";
 import AdminStat from "@/components/admin/AdminStat.vue";
-import { reportApi, type ReportItem, type ReportKind, type ReportScope, type ReportStats, type ScopeOption, type ScopeOptions } from "@/api/reports.ts";
+import { reportApi, type ReportEngine, type ReportItem, type ReportKind, type ReportScope, type ReportStats, type ScopeOption, type ScopeOptions } from "@/api/reports.ts";
 import { renderMarkdown } from "@/utils/markdown.ts";
 
 const props = withDefaults(defineProps<{ mode?: "admin" | "teacher" }>(), { mode: "admin" });
@@ -221,7 +230,8 @@ const form = reactive({
   kind: "employment" as ReportKind,
   scope: "platform" as ReportScope,
   scope_value: "",
-  title: ""
+  title: "",
+  engine: "rule" as ReportEngine
 });
 
 let searchTimer: ReturnType<typeof setTimeout> | null = null;
@@ -434,7 +444,8 @@ const submitGenerate = async (): Promise<void> => {
       title: form.title.trim(),
       kind: form.kind,
       scope: form.scope,
-      scope_value: form.scope === "platform" ? undefined : form.scope_value
+      scope_value: form.scope === "platform" ? undefined : form.scope_value,
+      engine: form.engine
     });
     ElMessage.success("报告已生成");
     generateVisible.value = false;

@@ -256,6 +256,13 @@ pub async fn update_application_status(
         "rejected" => "很遗憾，本次投递未能通过",
         _ => "投递状态已更新",
     };
+    // 面试安排与 Offer 发放用领域事件名推送，其余状态沿用通用事件。
+    // 前端统一重拉 /notifications，事件名用于监控与契约对齐。
+    let event_type = match body.status.trim() {
+        "interview" => "interview.scheduled",
+        "offer" => "offer.issued",
+        _ => "application.updated",
+    };
     state
         .notification
         .notify(
@@ -266,7 +273,7 @@ pub async fn update_application_status(
                 content: status_label.to_string(),
                 link: Some("/applications".to_string()),
             },
-            "application.updated",
+            event_type,
             json!({ "application_id": id, "status": body.status.trim() }),
         )
         .await;
@@ -449,6 +456,23 @@ pub async fn confirm_my_interview(
         .confirm_interview(&context.user, id)
         .await
         .map_err(|e| e.into_api(request_id.clone()))?;
+    let draft = NotificationDraft {
+        user_id: None,
+        kind: "job".to_string(),
+        title: "学生已确认参加面试".to_string(),
+        content: format!(
+            "{} 已确认参加面试，请到「招聘信息 · 面试安排」查看",
+            context.user.username
+        ),
+        link: Some("/admin/jobs".to_string()),
+    };
+    let payload = json!({ "interview_id": id, "status": "confirmed" });
+    for role in ["teacher", "admin"] {
+        state
+            .notification
+            .notify_role(role, draft.clone(), "interview.confirmed", payload.clone())
+            .await;
+    }
     Ok(Json(ApiResponse::ok((), &request_id, "已确认参加面试")))
 }
 
@@ -658,6 +682,31 @@ pub async fn respond_my_offer(
         .respond_offer(&context.user, id, accept)
         .await
         .map_err(|e| e.into_api(request_id.clone()))?;
+
+    // 学生答复后同步触达教师/管理员：此前只改库不推送，老师要手动刷新才看得到。
+    let draft = NotificationDraft {
+        user_id: None,
+        kind: "job".to_string(),
+        title: if accept {
+            "学生已接受 Offer".to_string()
+        } else {
+            "学生已婉拒 Offer".to_string()
+        },
+        content: format!(
+            "{} {}了 Offer，请到「招聘信息 · Offer 列表」跟进",
+            context.user.username,
+            if accept { "接受" } else { "婉拒" }
+        ),
+        link: Some("/admin/jobs".to_string()),
+    };
+    let payload = json!({ "offer_id": id, "action": body.action });
+    for role in ["teacher", "admin"] {
+        state
+            .notification
+            .notify_role(role, draft.clone(), "offer.responded", payload.clone())
+            .await;
+    }
+
     Ok(Json(ApiResponse::ok(
         (),
         &request_id,

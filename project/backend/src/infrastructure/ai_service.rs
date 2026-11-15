@@ -210,6 +210,19 @@ impl AiServiceClient {
             .map_err(|err| err.message)
     }
 
+    /// 分析报告的 llm 引擎（非流式）：ai-service `/internal/report/generate`。
+    ///
+    /// 入参是 Rust 侧聚合好的 `metrics`（prompt 唯一数据来源），返回 `{summary, content}`。
+    /// 未配置密钥 / 超时 / 输出异常都返回 `Err`，由 `ReportService` 降级为 rule 模板。
+    pub async fn generate_report(&self, payload: &Value) -> Result<Value, String> {
+        if !self.configured() {
+            return Err("未配置 AI_SERVICE_URL".to_string());
+        }
+        self.post_internal("/internal/report/generate", payload, 120)
+            .await
+            .map_err(|err| err.message)
+    }
+
     /// 首页候选问题推荐（非流式）：ai-service `/internal/suggestions`。
     ///
     /// LLM 生成个性化问题；失败（未配置 / 模型故障）返回 `Err`，

@@ -722,6 +722,91 @@ def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
+class ReportGenerateRequest(BaseModel):
+    """分析报告 llm 引擎请求（由 Rust `ReportService` 调用）。
+
+    `metrics` 是 Rust 侧从业务表实时聚合出的唯一数据来源；本服务不查库、
+    不接收任何学生个人信息原文，只负责把数字组织成可读的分析语言。
+    """
+
+    title: str = Field(default="", max_length=80)
+    kind: str = Field(default="employment", max_length=16)
+    scope: str = Field(default="platform", max_length=16)
+    scope_value: str | None = Field(default=None, max_length=80)
+    metrics: dict[str, Any] = Field(default_factory=dict)
+
+
+_REPORT_SYSTEM = """你是高校就业与升学数据中心的分析师，负责把聚合指标写成一份给教师/管理员看的中文分析报告。
+
+输入是一份 JSON：报告标题、类型（employment/ability/market）、统计范围，
+以及 metrics（大盘概览、简历状态分布、口径内学生群像）。
+
+输出 Markdown 正文，必须包含四章，顺序固定：
+## 样本与统计口径
+## 当前进展
+## 观察与解释
+## 分组行动
+
+规则：
+1. **只能引用 metrics 里出现的数字**，不得推算、编造或补齐任何未给出的数字；
+2. 不得输出学生姓名、学号、联系方式等个人信息，metrics 里也根本没有这些信息；
+3. 用表格呈现指标、用短句解释含义，分母为 0 时明确写「暂无样本」而不是编造百分比；
+4. 「分组行动」给 3-4 条两周内可执行的具体动作，指向数据里暴露的缺口；
+5. 不要写 H1 大标题（页面已有报告标题），不要代码块围栏，全文 1200 字以内。"""
+
+
+@app.post("/internal/report/generate")
+async def generate_report_text(
+    request: Request,
+    body: ReportGenerateRequest,
+    x_internal_token: str | None = Header(default=None, alias="X-Internal-Token"),
+) -> dict[str, Any] | JSONResponse:
+    """分析报告的 llm 引擎：用聚合指标生成 Markdown 正文。
+
+    模型未配置或调用失败时返回 503，Rust 侧会降级为确定性模板并在正文注明，
+    因此这里不需要（也不应该）自己编一份模板冒充模型输出。
+    """
+    _authorize(x_internal_token)
+    if not body.metrics:
+        return _fail(422, "INVALID_ARGUMENT", "缺少聚合指标")
+
+    client: httpx.AsyncClient = request.app.state.http
+    usage: dict[str, int] = {}
+    context = {
+        "title": body.title,
+        "kind": body.kind,
+        "scope": body.scope,
+        "scope_value": body.scope_value,
+        "metrics": body.metrics,
+    }
+    messages = [
+        {"role": "system", "content": _REPORT_SYSTEM},
+        {"role": "user", "content": "【报告口径与聚合指标】\n" + json.dumps(context, ensure_ascii=False)},
+    ]
+    try:
+        raw = await _collect_chat(client, messages, usage, max_tokens=3072)
+    except LlmError as exc:
+        logger.warning("report_generate_failed err=%s", exc)
+        if exc.code in ("NOT_CONFIGURED", "UNAUTHORIZED", "BALANCE_EXHAUSTED", "UPSTREAM", "TIMEOUT", "RATE_LIMITED"):
+            return _fail(503, exc.code, str(exc))
+        return _fail(502, "REPORT_FAILED", "AI 报告生成失败，请重试")
+
+    content = raw.strip()
+    # 模型偶尔会包一层 Markdown 代码围栏，落库前去掉
+    if content.startswith("```"):
+        content = content.split("\n", 1)[-1].rsplit("```", 1)[0].strip()
+    if not content:
+        return _fail(502, "REPORT_EMPTY", "模型返回空报告")
+
+    summary = f"{body.title}：由大模型基于业务表聚合指标生成，数字口径与聚合模板引擎一致。"
+    return {
+        "summary": summary[:200],
+        "content": content[:12000],
+        "usage": usage,
+        "model": settings.model_badge,
+    }
+
+
 if __name__ == "__main__":  # pragma: no cover - 本地调试入口
     import uvicorn
 

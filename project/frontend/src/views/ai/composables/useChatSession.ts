@@ -3,10 +3,12 @@ import { useI18n } from "vue-i18n";
 import { ElMessage, ElMessageBox } from "element-plus";
 import {
   clearChatSessionsApi,
+  confirmActionApi,
   createChatSessionApi,
   deleteChatSessionApi,
   getChatSessionDetailApi,
   getChatSessionsApi,
+  sendFeedbackApi,
   type ChatSession,
   type ChatMessage
 } from "@/api/ai.ts";
@@ -157,35 +159,71 @@ export function useChatSession() {
     }
   };
 
-  /** 确认/取消待确认动作 */
+  /**
+   * 确认/取消待确认动作：真正调用后端 /ai/confirm。
+   * 后端会校验消息归属与岗位有效性，成功后才创建投递；失败如实报错，不假装已提交。
+   */
   const confirmAction = async (msg: ChatMessage, confirmed: boolean) => {
-    confirmedMap[msg.id] = true;
-    if (confirmed) {
-      ElMessage.success("已为您提交申请，可在我的申请中查看进度");
-    } else {
-      ElMessage.info("已取消");
+    const action = msg.pending_action;
+    if (!action) return;
+    const jobId = action.fields?.find((field) => field.key === "job_id")?.value;
+    try {
+      const result = await confirmActionApi({
+        message_id: msg.id,
+        confirmed,
+        action_type: action.action_type,
+        job_id: jobId
+      });
+      confirmedMap[msg.id] = true;
+      pendingSet.value.delete(msg.id);
+      msg.pending_action = undefined;
+      if (confirmed) {
+        ElMessage.success(result.message || "动作已确认执行");
+      } else {
+        ElMessage.info(result.message || "已取消");
+      }
+    } catch {
+      ElMessage.error(confirmed ? "动作执行失败，请稍后重试" : "取消失败，请稍后重试");
     }
   };
 
-  /** 点击反馈 */
-  const handleFeedback = (msg: ChatMessage, type: "like" | "dislike") => {
+  /** 点击反馈：点赞直接落库，失败回滚本地状态 */
+  const handleFeedback = async (msg: ChatMessage, type: "like" | "dislike") => {
     if (type === "dislike") {
       feedbackDialog.msg = msg;
       feedbackDialog.reason = "";
       feedbackDialog.visible = true;
       return;
     }
+    const previous = msg.feedback;
     msg.feedback = "like";
-    ElMessage.success("感谢您的反馈");
+    try {
+      await sendFeedbackApi({ message_id: msg.id, feedback: "like" });
+      ElMessage.success("感谢您的反馈");
+    } catch {
+      msg.feedback = previous;
+      ElMessage.error("反馈提交失败，请稍后重试");
+    }
   };
 
-  /** 提交点踩反馈 */
+  /** 提交点踩反馈：连同原因一起落库，失败回滚本地状态 */
   const handleFeedbackSubmit = async () => {
-    if (!feedbackDialog.msg) return;
-    feedbackDialog.msg.feedback = "dislike";
-    feedbackDialog.msg.feedback_reason = feedbackDialog.reason;
-    feedbackDialog.visible = false;
-    ElMessage.success("感谢您的反馈");
+    const msg = feedbackDialog.msg;
+    if (!msg) return;
+    const previous = msg.feedback;
+    const previousReason = msg.feedback_reason;
+    const reason = feedbackDialog.reason;
+    msg.feedback = "dislike";
+    msg.feedback_reason = reason;
+    try {
+      await sendFeedbackApi({ message_id: msg.id, feedback: "dislike", reason });
+      feedbackDialog.visible = false;
+      ElMessage.success("感谢您的反馈");
+    } catch {
+      msg.feedback = previous;
+      msg.feedback_reason = previousReason;
+      ElMessage.error("反馈提交失败，请稍后重试");
+    }
   };
 
   return {
