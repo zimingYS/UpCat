@@ -3260,7 +3260,7 @@ paths:
       operationId: getMyDestination
       responses:
         "200":
-          description: `outcome` 可为 null；stats 含 targets/locked/pending
+          description: "`outcome` 可为 null；stats 含 targets/locked/pending"
           content:
             application/json:
               schema:
@@ -3360,7 +3360,7 @@ paths:
           schema: { type: integer, default: 30 }
       responses:
         "200":
-          description: `plan` 可为 null；checkin_days 为最近打卡日期数组
+          description: "`plan` 可为 null；checkin_days 为最近打卡日期数组"
           content:
             application/json:
               schema:

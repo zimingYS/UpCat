@@ -149,7 +149,7 @@ jobs:
             if [ -z "${!k}" ]; then missing+=("$k"); fi
           done
           if [ ${#missing[@]} -gt 0 ]; then
-            echo "::error::缺少部署 Secrets: ${missing[*]}（见 readme/部署运行步骤说明.md）"
+            echo "::error::缺少部署 Secrets: ${missing[*]}（见 readme/部署运行步骤说明.md §6）"
             exit 1
           fi
       - name: SSH 执行部署
