@@ -1,12 +1,14 @@
 # Lens Design System
 
+> **UpCat 落地说明（2026-11-15）**：本文件来自上游 Lens Design System。随本项目交付的实现文件平铺在 `src/lens/` 根目录（无 `design-system/` 子目录），下文 `./tokens.css` / `./components.css` / `./index.js` 即指本目录文件；`COMPONENTS.md` / `SCOPE.md` / `CONTEXT.md` / `INTERACTIONS.md` / `SHOWCASE.md` 五份上游扩展文档未随包收录，相关链接已降级为文字说明。`lab`、`examples/` 与 `npm install ./design-system` 属上游独立工程用法，本项目未包含。
+
 一套可复制、可扩展的原生 Web 设计系统。默认「厚润 / Thick」，包含真实背景折射、弹性手势、18 类语义化控件和 13 种原创合成交互音效。运行时无依赖、无 CDN、无音频下载。
 
-所有固定名称和展示入口见 [组件清单](COMPONENTS.md)，页面入口为 `examples/optics.html#component-index`。`componentCatalog` 从公共入口导出中英文名称、工厂标识和示例参数；新增组件时同步这份清单。
+所有固定名称和展示入口见 组件清单（`COMPONENTS.md`，未随本项目收录），页面入口为 `examples/optics.html#component-index`。`componentCatalog` 从公共入口导出中英文名称、工厂标识和示例参数；新增组件时同步这份清单。
 
-系统范围与复用规则见 [SCOPE.md](SCOPE.md)，核心术语见 [CONTEXT.md](CONTEXT.md)：所有视觉内容拆解为背景、图标（文字）、透镜、凹槽、发光效果、液体、反光变体；所有交互由复用的透镜组件承载，材质反馈通过光、反光和液体表达。公共组件名称描述用途，不是七类之外的新元素。该规则是后续准入与对齐标准，当前实现差距已在 SCOPE 单列。
+系统范围与复用规则见 `SCOPE.md`（未随本项目收录），核心术语见 `CONTEXT.md`（未随本项目收录）：所有视觉内容拆解为背景、图标（文字）、透镜、凹槽、发光效果、液体、反光变体；所有交互由复用的透镜组件承载，材质反馈通过光、反光和液体表达。公共组件名称描述用途，不是七类之外的新元素。该规则是后续准入与对齐标准，当前实现差距已在 SCOPE 单列。
 
-当前版本 `1.1.0-showcase.1` 在 `1.0.0` 之上新增的内容及 API 见 [光学交互说明](INTERACTIONS.md) 和 [完整展示页说明](SHOWCASE.md)。
+当前版本 `1.1.0-showcase.1` 在 `1.0.0` 之上新增的内容及 API 见 光学交互说明（`INTERACTIONS.md`，未随本项目收录） 和 完整展示页说明（`SHOWCASE.md`，未随本项目收录）。
 
 A portable native-web system for glass materials, elastic interaction and quiet sound. Semantic HTML remains responsible for input, focus and accessible state. No runtime dependencies.
 
@@ -19,11 +21,11 @@ A portable native-web system for glass materials, elastic interaction and quiet 
 ## Install / 接入
 
 ```html
-<link rel="stylesheet" href="./design-system/tokens.css">
-<link rel="stylesheet" href="./design-system/components.css">
+<link rel="stylesheet" href="./tokens.css">
+<link rel="stylesheet" href="./components.css">
 <div id="stage" style="min-height:280px;padding:32px"></div>
 <script type="module">
-  import {createComponent, createGlassSystem} from './design-system/index.js';
+  import {createComponent, createGlassSystem} from './index.js';
   const stage = document.querySelector('#stage');
   const focus = createComponent('switch', {
     label: 'Focus', checked: false,
@@ -90,11 +92,11 @@ A portable native-web system for glass materials, elastic interaction and quiet 
 `card-list` 组合现有面板、按钮、滑杆和进度组件。所有卡片默认使用 16:9 横版比例。每项 `id` 与 `label` 必须非空且 `id` 唯一；`title` 默认使用 `label`，传 `title:''` 可隐藏可见标题而保留卡片的无障碍名称。`icon` 接受调用者创建的扁平图标节点。`children` 可混合组件 handle、DOM 节点和文字：列表接管传入 handle 的销毁责任，原始 DOM 节点仍由调用者管理；同一个节点或 handle 不能放入多个卡片。
 
 ```html
-<link rel="stylesheet" href="./design-system/tokens.css">
-<link rel="stylesheet" href="./design-system/components.css">
+<link rel="stylesheet" href="./tokens.css">
+<link rel="stylesheet" href="./components.css">
 <div id="cards" style="min-height:380px;padding:24px"></div>
 <script type="module">
-  import {createComponent, createGlassSystem} from './design-system/index.js';
+  import {createComponent, createGlassSystem} from './index.js';
 
   const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   icon.setAttribute('viewBox', '0 0 48 48');
@@ -150,7 +152,7 @@ A portable native-web system for glass materials, elastic interaction and quiet 
 要覆盖页面中 stage 之外的工具栏与链接，可显式绑定页面；同一文档共用事件监听，支持多个组件系统独立卸载：
 
 ```js
-import {bindKeyboardFocus} from './design-system/index.js';
+import {bindKeyboardFocus} from './index.js';
 const unbindFocus = bindKeyboardFocus(document);
 // On page/app unmount:
 unbindFocus();
@@ -224,10 +226,10 @@ await system.sound.play('success');      // 从用户操作回调中调用
 
 ## Extend / 扩展
 
-新控件先遵守 [元素归属与透镜复用规则](SCOPE.md)，优先组合已有组件并返回同样的 handle；仅有相同 handle 或玻璃外观不足以通过准入。不得覆盖内置名字：
+新控件先遵守 元素归属与透镜复用规则（`SCOPE.md`，未随本项目收录），优先组合已有组件并返回同样的 handle；仅有相同 handle 或玻璃外观不足以通过准入。不得覆盖内置名字：
 
 ```js
-import {defineComponent, createComponent} from './design-system/index.js';
+import {defineComponent, createComponent} from './index.js';
 defineComponent('approve', ({label, onPress}) =>
   createComponent('button', {label, variant:'success', sound:'success', onPress})
 );

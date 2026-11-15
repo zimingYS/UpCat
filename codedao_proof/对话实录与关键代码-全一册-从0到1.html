@@ -2478,7 +2478,7 @@ service.interceptors.response.<span class="f">use</span>((response) =&gt; {
 
         <div class="turn"><i class="turn-dot"></i><div class="turn-card">
           <div class="turn-top"><time>14:27</time><span class="tag fix">错误语义</span></div>
-          <p class="quote">sk-986a208dc56e4ed09372ba2b6fb26934 这是新的 key</p>
+          <p class="quote">sk-***（已脱敏）*** 这是新的 key</p>
           <ul class="did">
             <li>换 key 后首测 <b>402</b>，原映射把它当「返回异常状态 402」。修正为 <code>BALANCE_EXHAUSTED</code>：密钥有效、仅余额不足 → 前端提示「模型账户余额不足，请充值后重试」。</li>
             <li>顺手修探针：原来探 <code>AI_BASE_URL/health</code>，DeepSeek 无此端点 → 恒 disabled。改读 <code>{AI_SERVICE_URL}/health</code> 的 <code>llm_configured/model</code>。</li>
