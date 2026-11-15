@@ -760,7 +760,7 @@ async def generate_report_text(
     request: Request,
     body: ReportGenerateRequest,
     x_internal_token: str | None = Header(default=None, alias="X-Internal-Token"),
-) -> dict[str, Any] | JSONResponse:
+) -> dict[str, Any]:
     """分析报告的 llm 引擎：用聚合指标生成 Markdown 正文。
 
     模型未配置或调用失败时返回 503，Rust 侧会降级为确定性模板并在正文注明，
