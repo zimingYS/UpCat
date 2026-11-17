@@ -560,13 +560,31 @@ pub async fn confirm_action(
         .job_id
         .ok_or_else(|| AppError::validation("缺少岗位 ID").into_api(request_id.clone()))?;
 
+    // AI 动作卡片不提供简历选择项，统一用学生的主简历兜底。
+    // `applications.resume_id` 在库中是 NOT NULL，留空会直接撞约束报 500，
+    // 因此这里必须先取到一份简历；一份都没有时给出可读提示而不是内部错误。
+    let resumes = state
+        .resume
+        .list_mine(&context.user)
+        .await
+        .map_err(|err| err.into_api(request_id.clone()))?;
+    let resume_id = resumes
+        .iter()
+        .find(|item| item.is_primary)
+        .or_else(|| resumes.first())
+        .map(|item| item.id)
+        .ok_or_else(|| {
+            AppError::business_rule_violation("请先在「我的简历」中创建或上传一份简历，再进行投递")
+                .into_api(request_id.clone())
+        })?;
+
     let application_id = state
         .job_flow
         .apply(
             &context.user,
             NewApplication {
                 job_id,
-                resume_id: None,
+                resume_id: Some(resume_id),
                 cover_letter: None,
             },
         )

@@ -138,6 +138,13 @@ impl JobFlowService {
         if !actor.is_student() {
             return Err(AppError::forbidden("仅学生可投递职位"));
         }
+        // `applications.resume_id` 在库中为 NOT NULL，没有简历时直接给出可读提示，
+        // 避免把数据库约束错误暴露成 500（任何入口都不该走到这里）。
+        if input.resume_id.is_none() {
+            return Err(AppError::business_rule_violation(
+                "请先在「我的简历」中创建或上传一份简历，再进行投递",
+            ));
+        }
         let id = self
             .repo
             .create_application(actor.user_id, &input)
