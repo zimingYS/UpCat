@@ -20,7 +20,7 @@ use crate::domain::captcha;
 use crate::domain::ports::{Captcha, CaptchaIssuer, PortError};
 
 /// 内嵌粗体字体（构建期写入二进制，运行时不依赖外部文件）。
-const FONT_BYTES: &[u8] = include_bytes!("../../assets/fonts/arialbd.ttf");
+const FONT_BYTES: &[u8] = include_bytes!("../../../assets/fonts/arialbd.ttf");
 
 const IMAGE_WIDTH: u32 = 130;
 const IMAGE_HEIGHT: u32 = 48;
