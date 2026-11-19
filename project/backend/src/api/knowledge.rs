@@ -6,6 +6,7 @@
 use axum::Json;
 use axum::extract::multipart::MultipartRejection;
 use axum::extract::{Extension, Multipart, Path, Query, Request, State};
+use axum::http::StatusCode;
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use chrono::{DateTime, NaiveDate, Utc};
@@ -275,7 +276,7 @@ pub async fn upload_document(
     Extension(request_id): Extension<RequestId>,
     context: AuthContext,
     multipart: Result<Multipart, MultipartRejection>,
-) -> Result<Json<ApiResponse<UploadAcceptedDto>>, ApiError> {
+) -> Result<(StatusCode, Json<ApiResponse<UploadAcceptedDto>>), ApiError> {
     let mut multipart = multipart.map_err(|_| {
         validation_field("content_type", "必须为 multipart/form-data").into_api(request_id.clone())
     })?;
@@ -344,11 +345,15 @@ pub async fn upload_document(
         .await
         .map_err(|err| err.into_api(request_id.clone()))?;
 
-    Ok(Json(ApiResponse::accepted(
-        to_upload_dto(accepted),
-        &request_id,
-        "已受理，后台处理中",
-    )))
+    // 异步受理语义：HTTP 202 与包络 code 一致（D-08），按状态码判断的客户端不误判
+    Ok((
+        StatusCode::ACCEPTED,
+        Json(ApiResponse::accepted(
+            to_upload_dto(accepted),
+            &request_id,
+            "已受理，后台处理中",
+        )),
+    ))
 }
 
 /// `GET /api/v1/admin/documents`
@@ -448,7 +453,7 @@ pub async fn reprocess_document(
     Extension(request_id): Extension<RequestId>,
     context: AuthContext,
     Path(document_id): Path<String>,
-) -> Result<Json<ApiResponse<UploadAcceptedDto>>, ApiError> {
+) -> Result<(StatusCode, Json<ApiResponse<UploadAcceptedDto>>), ApiError> {
     let document_id = parse_document_id(&document_id, &request_id)?;
     let accepted = state
         .knowledge
@@ -459,11 +464,15 @@ pub async fn reprocess_document(
         )
         .await
         .map_err(|err| err.into_api(request_id.clone()))?;
-    Ok(Json(ApiResponse::accepted(
-        to_upload_dto(accepted),
-        &request_id,
-        "已受理，后台处理中",
-    )))
+    // 异步受理语义：HTTP 202 与包络 code 一致（D-08）
+    Ok((
+        StatusCode::ACCEPTED,
+        Json(ApiResponse::accepted(
+            to_upload_dto(accepted),
+            &request_id,
+            "已受理，后台处理中",
+        )),
+    ))
 }
 
 /// `POST /api/v1/admin/documents/{document_id}/publish`

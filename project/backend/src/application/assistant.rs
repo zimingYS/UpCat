@@ -281,6 +281,16 @@ fn validate_content(raw: &str) -> Result<&str, AppError> {
     if content.is_empty() {
         return Err(AppError::validation("提问内容不能为空"));
     }
+    // NUL 等控制字符会让数据库 text 列报错 500（D-03），入口直接拒绝；
+    // \n \r \t 是合法排版字符，放行。
+    if content
+        .chars()
+        .any(|c| c.is_control() && c != '\n' && c != '\r' && c != '\t')
+    {
+        return Err(AppError::validation(
+            "提问包含不可见控制字符，请删除后重试",
+        ));
+    }
     if content.chars().count() > MAX_CONTENT_CHARS {
         return Err(AppError::validation(format!(
             "提问不能超过 {MAX_CONTENT_CHARS} 字"
@@ -315,5 +325,19 @@ mod tests {
         assert_eq!(validate_content("  你好  ").unwrap(), "你好");
         let long = "字".repeat(MAX_CONTENT_CHARS + 1);
         assert!(validate_content(&long).is_err());
+    }
+
+    /// D-03 回归：NUL 等控制字符在入口拒绝，不再穿透到数据库 500。
+    #[test]
+    fn content_rejects_control_chars() {
+        assert!(validate_content("hello\u{0}world").is_err(), "NUL must be rejected");
+        assert!(validate_content("a\u{7}b").is_err(), "BEL must be rejected");
+        assert!(validate_content("a\u{1}b").is_err(), "SOH must be rejected");
+    }
+
+    /// 合法排版字符（换行/回车/制表）放行。
+    #[test]
+    fn content_allows_whitespace_typography() {
+        assert!(validate_content("第一行\n第二行\t缩进\r").is_ok());
     }
 }

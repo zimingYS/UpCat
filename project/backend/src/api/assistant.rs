@@ -279,28 +279,23 @@ fn model_badge(llm: Option<Value>, config: &AppConfig) -> Option<Value> {
 }
 
 /// 把上游错误码翻译成用户能理解的一句话；技术细节只进日志。
-fn friendly_error(code: &str, message: &str) -> String {
+/// 面向学生的降级文案（D-05）：只说怎么办，不暴露容器名 / 配置键 / 内部拓扑；
+/// 技术细节（上游错误码原文）由调用点 tracing 留档，供管理员排查。
+fn friendly_error(code: &str, _message: &str) -> String {
     match code {
         "NOT_CONFIGURED" => {
-            "AI 引擎尚未配置模型密钥（LLM_API_KEY）。请在 deploy/.env 填写后重启 ai 容器，其他功能不受影响。".to_string()
+            "AI 助手暂不可用（模型服务尚未配置），请联系管理员开通，其他功能不受影响。"
+                .to_string()
         }
-        "SERVICE_UNREACHABLE" => {
-            "AI 服务未启动或不可达，请检查 upcat-ai 容器状态。".to_string()
-        }
-        "SERVICE_UNAUTHORIZED" => {
-            "AI 服务内网令牌不匹配，请确认两侧 INTERNAL_TOKEN 一致。".to_string()
-        }
-        "UNAUTHORIZED" => {
-            "模型密钥无效或已过期（上游返回 401），请更换 LLM_API_KEY 后重启 ai 容器。".to_string()
-        }
-        "BALANCE_EXHAUSTED" => {
-            "模型账户余额不足（上游返回 402），请充值后重试。".to_string()
-        }
-        "INVALID_REQUEST" => "模型请求参数不合法，请把问题换个说法再试。".to_string(),
-        "RATE_LIMITED" => "模型服务限流，请稍等片刻再问。".to_string(),
-        "TIMEOUT" => "模型响应超时，请重试或把问题拆小一点。".to_string(),
-        "MODEL_NOT_FOUND" => "模型名称不存在，请检查 LLM_MODEL 配置。".to_string(),
-        _ => format!("生成回答失败：{message}（错误码 {code}）"),
+        "SERVICE_UNREACHABLE" => "AI 助手暂不可用，服务连接失败，请稍后再试或联系管理员。".to_string(),
+        "SERVICE_UNAUTHORIZED" => "AI 助手暂不可用，服务配置异常，请联系管理员。".to_string(),
+        "UNAUTHORIZED" => "AI 助手暂不可用，模型凭证失效，请联系管理员。".to_string(),
+        "BALANCE_EXHAUSTED" => "AI 助手暂不可用，模型额度不足，请联系管理员充值。".to_string(),
+        "INVALID_REQUEST" => "这个问题我暂时处理不了，请换个说法再试试。".to_string(),
+        "RATE_LIMITED" => "提问太频繁了，请稍等片刻再问。".to_string(),
+        "TIMEOUT" => "AI 响应超时，请重试，或把问题拆小一点。".to_string(),
+        "MODEL_NOT_FOUND" => "AI 助手暂不可用，模型配置异常，请联系管理员。".to_string(),
+        _ => "生成回答失败，请稍后再试；若持续出现，请联系管理员。".to_string(),
     }
 }
 
