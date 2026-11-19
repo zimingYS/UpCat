@@ -89,8 +89,43 @@ pub struct ChatFeedbackRecord {
     pub created_at: DateTime<Utc>,
 }
 
+/// 按天反馈计数（效果评估趋势图）。
+#[derive(Debug, Clone, Serialize)]
+pub struct FeedbackDayCount {
+    /// `YYYY-MM-DD`。
+    pub day: String,
+    pub likes: i64,
+    pub dislikes: i64,
+}
+
+/// 差评原因聚合（效果评估「改进方向」）。
+#[derive(Debug, Clone, Serialize)]
+pub struct FeedbackRemarkCount {
+    pub remark: String,
+    pub count: i64,
+}
+
+/// 反馈效果评估聚合（管理端「效果评估」面板）。
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct FeedbackStats {
+    pub total: i64,
+    pub likes: i64,
+    pub dislikes: i64,
+    /// 满意度 = likes / total（0~1；无数据为 0）。
+    pub satisfaction: f64,
+    /// 近 7 / 30 天反馈量。
+    pub last_7d: i64,
+    pub last_30d: i64,
+    /// 近 30 天按天趋势（升序）。
+    pub daily: Vec<FeedbackDayCount>,
+    /// 差评原因 Top（remark 非空，按次数降序，最多 10 条）。
+    pub top_remarks: Vec<FeedbackRemarkCount>,
+}
+
 #[async_trait::async_trait]
 pub trait ChatRepo: Send + Sync {
+    /// 全站反馈效果聚合（管理端「效果评估」）。
+    async fn feedback_stats(&self) -> RepoResult<super::chat::FeedbackStats>;
     /// 当前用户的反馈列表（含会话标题与消息摘要）。
     async fn list_feedback(&self, user_id: Uuid, limit: i64)
     -> RepoResult<Vec<ChatFeedbackRecord>>;

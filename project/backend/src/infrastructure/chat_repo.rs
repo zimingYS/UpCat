@@ -10,7 +10,7 @@ use uuid::Uuid;
 
 use crate::domain::chat::{
     AgentRunInsert, ChatFeedbackRecord, ChatMessageRecord, ChatRepo, ChatSessionRecord,
-    NewChatMessage,
+    FeedbackDayCount, FeedbackRemarkCount, FeedbackStats, NewChatMessage,
 };
 use crate::domain::ports::{RepoError, RepoResult};
 
@@ -147,6 +147,78 @@ const UPSERT_FEEDBACK_SQL: &str = "INSERT INTO chat_feedbacks (user_id, message_
 
 #[async_trait::async_trait]
 impl ChatRepo for SqlxChatRepo {
+    async fn feedback_stats(&self) -> RepoResult<FeedbackStats> {
+        let pool = pool_or_unavailable(&self.pool)?;
+
+        // 总量与满意率
+        let (total, likes): (i64, i64) = sqlx::query_as(
+            "SELECT COUNT(*), COUNT(*) FILTER (WHERE rating = 'like') FROM chat_feedbacks",
+        )
+        .fetch_one(pool)
+        .await
+        .map_err(map_db_error)?;
+
+        // 近 7 / 30 天反馈量
+        let (last_7d, last_30d): (i64, i64) = sqlx::query_as(
+            "SELECT COUNT(*) FILTER (WHERE created_at >= now() - interval '7 days'), \
+                    COUNT(*) FILTER (WHERE created_at >= now() - interval '30 days') \
+             FROM chat_feedbacks",
+        )
+        .fetch_one(pool)
+        .await
+        .map_err(map_db_error)?;
+
+        // 近 30 天按天趋势（零值日期补齐，前端折线不断档）
+        let daily_rows: Vec<(String, i64, i64)> = sqlx::query_as(
+            "SELECT to_char(d, 'YYYY-MM-DD') AS day, \
+                    COUNT(cf.id) FILTER (WHERE cf.rating = 'like') AS likes, \
+                    COUNT(cf.id) FILTER (WHERE cf.rating = 'dislike') AS dislikes \
+             FROM generate_series((now() - interval '29 days')::date, now()::date, interval '1 day') AS d \
+             LEFT JOIN chat_feedbacks cf ON cf.created_at::date = d \
+             GROUP BY d ORDER BY d",
+        )
+        .fetch_all(pool)
+        .await
+        .map_err(map_db_error)?;
+
+        // 差评原因 Top10（remark 非空）
+        let remark_rows: Vec<(String, i64)> = sqlx::query_as(
+            "SELECT remark, COUNT(*) AS count FROM chat_feedbacks \
+             WHERE rating = 'dislike' AND remark <> '' \
+             GROUP BY remark ORDER BY count DESC, remark LIMIT 10",
+        )
+        .fetch_all(pool)
+        .await
+        .map_err(map_db_error)?;
+
+        let dislikes = total - likes;
+        let satisfaction = if total > 0 {
+            likes as f64 / total as f64
+        } else {
+            0.0
+        };
+        Ok(FeedbackStats {
+            total,
+            likes,
+            dislikes,
+            satisfaction,
+            last_7d,
+            last_30d,
+            daily: daily_rows
+                .into_iter()
+                .map(|(day, likes, dislikes)| FeedbackDayCount {
+                    day,
+                    likes,
+                    dislikes,
+                })
+                .collect(),
+            top_remarks: remark_rows
+                .into_iter()
+                .map(|(remark, count)| FeedbackRemarkCount { remark, count })
+                .collect(),
+        })
+    }
+
     async fn list_sessions(&self, user_id: Uuid) -> RepoResult<Vec<ChatSessionRecord>> {
         let pool = pool_or_unavailable(&self.pool)?;
         let rows = sqlx::query_as::<_, SessionRow>(LIST_SESSIONS_SQL)

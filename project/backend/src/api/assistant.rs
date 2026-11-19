@@ -479,6 +479,20 @@ pub struct FeedbackListItemDto {
     pub items: Vec<FeedbackItemDto>,
 }
 
+/// `GET /api/v1/admin/feedback/stats`（仅管理员）：全站反馈效果评估聚合。
+pub async fn admin_feedback_stats(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    context: AuthContext,
+) -> Result<Json<ApiResponse<crate::domain::chat::FeedbackStats>>, ApiError> {
+    let stats = state
+        .assistant
+        .admin_feedback_stats(&context.user)
+        .await
+        .map_err(|err| err.into_api(request_id.clone()))?;
+    Ok(Json(ApiResponse::ok(stats, &request_id, "请求成功")))
+}
+
 /// `POST /api/v1/ai/feedback`
 pub async fn submit_feedback(
     State(state): State<AppState>,

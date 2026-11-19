@@ -427,6 +427,8 @@ fn monitor_routes(state: AppState) -> Router<AppState> {
             get(monitor::list_agent_runs).delete(monitor::clear_agent_runs),
         )
         .route("/admin/agent-runs/stats", get(monitor::agent_run_stats))
+        // AI 效果评估：全站反馈聚合（满意率/趋势/差评原因）
+        .route("/admin/feedback/stats", get(assistant::admin_feedback_stats))
         .route(
             "/admin/agent-runs/{id}",
             get(monitor::get_agent_run).delete(monitor::delete_agent_run),

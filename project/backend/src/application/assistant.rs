@@ -99,6 +99,17 @@ impl AssistantService {
             .map_err(map_repo_error)
     }
 
+    /// 全站反馈效果聚合（管理端「效果评估」面板，仅管理员）。
+    pub async fn admin_feedback_stats(
+        &self,
+        actor: &CurrentUser,
+    ) -> Result<crate::domain::chat::FeedbackStats, AppError> {
+        if !actor.is_admin() {
+            return Err(AppError::forbidden("仅管理员可查看效果评估"));
+        }
+        self.repo.feedback_stats().await.map_err(map_repo_error)
+    }
+
     pub async fn feedback(
         &self,
         actor: &CurrentUser,
