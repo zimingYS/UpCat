@@ -220,7 +220,9 @@ impl JobFlowRepo for SqlxJobFlowRepo {
 
         // 业务闭环补齐：推进到「面试中」且该投递尚无面试记录时，自动生成一条
         // 待确认面试（一周后、线上），学生端「面试与 Offer」才能确认参加；
-        // 推进到「已发 Offer」且尚无 Offer 记录时，自动生成待响应 Offer（14 天有效）。
+        // 推进到「已发 Offer」且尚无 Offer 记录时自动生成待响应 Offer（14 天有效）。
+        // 注：offers.application_id 为 UNIQUE，每投递仅一条 Offer 行，
+        // 过期/被拒后不重复发；若已有记录则在下面按状态对齐时复用。
         if status == "interview" {
             sqlx::query(
                 "INSERT INTO interviews (application_id, round, scheduled_at, mode, status) \
@@ -240,6 +242,40 @@ impl JobFlowRepo for SqlxJobFlowRepo {
             )
             .bind(id)
             .bind(&job_title)
+            .execute(&mut *tx)
+            .await
+            .map_err(map_db_error)?;
+            // UNIQUE 约束下每投递仅一行 Offer：此前被作废/拒绝的旧行在重新推进到
+            // offer 时复活为 issued 并顺延有效期，保证学生端始终可答复。
+            sqlx::query(
+                "UPDATE offers SET status = 'issued', responded_at = NULL, \
+                    expires_at = now() + interval '14 days', updated_at = now() \
+                 WHERE application_id = $1 AND status IN ('expired', 'rejected')",
+            )
+            .bind(id)
+            .execute(&mut *tx)
+            .await
+            .map_err(map_db_error)?;
+        }
+
+        // 子记录随状态对齐（D-01）：状态回退/终态裁决后，作废在途（issued）
+        // 与已接受（accepted）的 Offer，否则残留 Offer 被学生接受会把已拒绝的
+        // 投递改回已录用；直接裁决为 accepted 时在途 Offer 同步置 accepted。
+        if status == "accepted" {
+            sqlx::query(
+                "UPDATE offers SET status = 'accepted', responded_at = now() \
+                 WHERE application_id = $1 AND status = 'issued'",
+            )
+            .bind(id)
+            .execute(&mut *tx)
+            .await
+            .map_err(map_db_error)?;
+        } else if status != "offer" {
+            sqlx::query(
+                "UPDATE offers SET status = 'expired', updated_at = now() \
+                 WHERE application_id = $1 AND status IN ('issued', 'accepted')",
+            )
+            .bind(id)
             .execute(&mut *tx)
             .await
             .map_err(map_db_error)?;
@@ -826,11 +862,13 @@ impl JobFlowRepo for SqlxJobFlowRepo {
     async fn respond_offer(&self, id: Uuid, student_id: Uuid, accept: bool) -> RepoResult<bool> {
         let pool = pool_or_unavailable(&self.pool)?;
         let mut tx = pool.begin().await.map_err(map_db_error)?;
+        // 双重校验（D-01）：Offer 须在途（issued）且投递主表仍在 offer 阶段——
+        // 状态回退后残留的 Offer 不可再被答复，防止把已拒绝投递改回已录用。
         let result = sqlx::query(
             "UPDATE offers o SET status = $3, responded_at = now() \
              FROM applications a \
              WHERE o.id = $1 AND o.application_id = a.id AND a.student_id = $2 \
-               AND o.status = 'issued'",
+               AND o.status = 'issued' AND a.status = 'offer'",
         )
         .bind(id)
         .bind(student_id)
