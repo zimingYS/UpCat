@@ -26,6 +26,7 @@ pub mod parser;
 pub mod password;
 pub mod plan_repo;
 pub mod prompt_repo;
+pub mod rate_limit;
 pub mod realtime;
 pub mod report_repo;
 pub mod resume_repo;

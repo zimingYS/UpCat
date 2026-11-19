@@ -9,7 +9,7 @@ use uuid::Uuid;
 
 use crate::api::auth_middleware::{AccessToken, AuthContext};
 use crate::domain::ports::PortError;
-use crate::error::{ApiError, ApiResponse, AppError, RequestId};
+use crate::error::{ApiError, ApiResponse, AppError, ErrorCode, RequestId};
 use crate::state::AppState;
 
 #[derive(Debug, Deserialize)]
@@ -160,6 +160,15 @@ pub async fn login(
         return Err(AppError::validation("用户名或密码长度不合法").into_api(request_id));
     }
 
+    // D-04：连续失败锁定（按用户名），锁定期内拒绝一切尝试。
+    if let Err(remain) = state.login_guard.check_login(&username) {
+        return Err(AppError::coded(
+            ErrorCode::RateLimited,
+            format!("尝试过于频繁，账号已临时锁定，请 {remain} 秒后再试"),
+        )
+        .into_api(request_id));
+    }
+
     let result = match state
         .auth
         .login(
@@ -170,8 +179,17 @@ pub async fn login(
         )
         .await
     {
-        Ok(result) => result,
-        Err(err) => return Err(err.into_api(request_id)),
+        Ok(result) => {
+            state.login_guard.record_login_success(&username);
+            result
+        }
+        Err(err) => {
+            // 仅凭证错误计入失败次数；验证码/限流等其他错误不牵连账号锁定。
+            if err.error_code() == ErrorCode::AuthInvalidCredentials {
+                state.login_guard.record_login_failure(&username);
+            }
+            return Err(err.into_api(request_id));
+        }
     };
 
     let avatar_url = state
@@ -247,7 +265,17 @@ pub async fn register(
 pub async fn captcha(
     State(state): State<AppState>,
     Extension(request_id): Extension<RequestId>,
+    headers: axum::http::HeaderMap,
 ) -> Result<Json<ApiResponse<CaptchaData>>, ApiError> {
+    // D-04：按 IP 限频，防脚本批量刷验证码。
+    let ip = crate::infrastructure::rate_limit::client_ip(&headers);
+    if let Err(remain) = state.login_guard.check_captcha(&ip) {
+        return Err(AppError::coded(
+            ErrorCode::RateLimited,
+            format!("验证码请求过于频繁，请 {remain} 秒后再试"),
+        )
+        .into_api(request_id));
+    }
     match state.captcha.issue().await {
         Ok(captcha) => Ok(Json(ApiResponse::ok(
             CaptchaData {
