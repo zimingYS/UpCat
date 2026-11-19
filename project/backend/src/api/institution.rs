@@ -136,8 +136,9 @@ pub struct ListInstitutionQuery {
     pub tag: Option<String>,
     /// 仅看收藏（传 "true" / "1" 启用）
     pub favorite: Option<String>,
-    pub page: Option<i64>,
-    pub page_size: Option<i64>,
+    /// 分页参数用 u32：负数/非数字在反序列化层直接 400（D-02）。
+    pub page: Option<u32>,
+    pub page_size: Option<u32>,
 }
 
 #[derive(Deserialize)]
@@ -217,14 +218,16 @@ pub async fn list_institutions(
         .as_deref()
         .map(|v| v.eq_ignore_ascii_case("true") || v == "1")
         .unwrap_or(false);
+    let page = query.page.unwrap_or(1).max(1);
+    let page_size = query.page_size.unwrap_or(12).clamp(1, 100);
     let filter = InstitutionFilter {
         keyword: query.keyword,
         province: query.province,
         level: query.level,
         tag: query.tag,
         favorite_only,
-        page: query.page.unwrap_or(1),
-        page_size: query.page_size.unwrap_or(12).min(100),
+        page: i64::from(page),
+        page_size: i64::from(page_size),
     };
     let (items, total) = state
         .institution
@@ -235,8 +238,8 @@ pub async fn list_institutions(
         InstitutionListDto {
             items: items.into_iter().map(to_summary_dto).collect(),
             total,
-            page: query.page.unwrap_or(1),
-            page_size: query.page_size.unwrap_or(12).min(100),
+            page: i64::from(page),
+            page_size: i64::from(page_size),
         },
         &request_id,
         "请求成功",
@@ -536,4 +539,32 @@ pub async fn list_favorites(
         &request_id,
         "请求成功",
     )))
+}
+
+#[cfg(test)]
+mod tests {
+    use axum::extract::Query;
+
+    use super::ListInstitutionQuery;
+
+    fn parse(qs: &str) -> Result<ListInstitutionQuery, axum::extract::rejection::QueryRejection> {
+        let uri: axum::http::Uri = format!("http://x/?{qs}").parse().expect("uri");
+        Query::<ListInstitutionQuery>::try_from_uri(&uri)
+            .map(|Query(v)| v)
+    }
+
+    /// D-02 回归：分页参数负数在反序列化层拒绝（u32），不再穿透到 SQL 返 500。
+    #[test]
+    fn negative_pagination_fails_deserialization() {
+        assert!(parse("page_size=-1").is_err(), "negative page_size must be rejected");
+        assert!(parse("page=-2").is_err(), "negative page must be rejected");
+    }
+
+    /// 合法分页参数正常反序列化。
+    #[test]
+    fn valid_pagination_deserializes() {
+        let parsed = parse("page=2&page_size=20").expect("valid query");
+        assert_eq!(parsed.page, Some(2));
+        assert_eq!(parsed.page_size, Some(20));
+    }
 }
