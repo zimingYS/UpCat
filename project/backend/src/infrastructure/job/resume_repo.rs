@@ -278,15 +278,15 @@ impl ResumeRepo for SqlxResumeRepo {
         .fetch_optional(pool)
         .await
         .map_err(map_db_error)?;
-        Ok(row.map(|(id, original_name, mime_type, size_bytes, storage_key)| {
-            FileRecord {
+        Ok(row.map(
+            |(id, original_name, mime_type, size_bytes, storage_key)| FileRecord {
                 id,
                 original_name,
                 mime_type,
                 size_bytes,
                 storage_key,
-            }
-        }))
+            },
+        ))
     }
 
     async fn list(&self, filter: &ResumeFilter) -> RepoResult<Vec<ResumeRecord>> {

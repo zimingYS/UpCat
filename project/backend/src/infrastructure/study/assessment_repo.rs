@@ -5,9 +5,7 @@ use serde_json::Value;
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use crate::domain::assessment::{
-    HollandRepo, HollandResult, NewHollandResult, ScaleItem,
-};
+use crate::domain::assessment::{HollandRepo, HollandResult, NewHollandResult, ScaleItem};
 use crate::domain::ports::{RepoError, RepoResult};
 
 #[derive(Clone)]

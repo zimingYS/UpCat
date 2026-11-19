@@ -24,4 +24,6 @@ pub use auth::{auth_repo, captcha, password, rate_limit, token};
 pub use content::{article_repo, ingestion_repo, knowledge_repo, parser};
 pub use job::{job_flow_repo, job_repo, resume_repo};
 pub use platform::{notification_repo, realtime, ws_ticket};
-pub use study::{assessment_repo, consultation_repo, destination_repo, institution_repo, plan_repo};
+pub use study::{
+    assessment_repo, consultation_repo, destination_repo, institution_repo, plan_repo,
+};

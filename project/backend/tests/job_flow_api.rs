@@ -59,7 +59,10 @@ async fn set_application_status_rejects_unknown_status() {
         .expect("request");
     // 无 token 先被鉴权拦截（401）或数据库不可用（503），但绝不接受非法状态
     let status = response.status().as_u16();
-    assert!(status == 400 || status == 401 || status == 503, "got {status}");
+    assert!(
+        status == 400 || status == 401 || status == 503,
+        "got {status}"
+    );
     if status == 400 {
         let body: serde_json::Value = response.json().await.expect("json");
         assert_eq!(body["code"], 400);

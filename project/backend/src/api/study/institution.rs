@@ -549,14 +549,16 @@ mod tests {
 
     fn parse(qs: &str) -> Result<ListInstitutionQuery, axum::extract::rejection::QueryRejection> {
         let uri: axum::http::Uri = format!("http://x/?{qs}").parse().expect("uri");
-        Query::<ListInstitutionQuery>::try_from_uri(&uri)
-            .map(|Query(v)| v)
+        Query::<ListInstitutionQuery>::try_from_uri(&uri).map(|Query(v)| v)
     }
 
     /// D-02 回归：分页参数负数在反序列化层拒绝（u32），不再穿透到 SQL 返 500。
     #[test]
     fn negative_pagination_fails_deserialization() {
-        assert!(parse("page_size=-1").is_err(), "negative page_size must be rejected");
+        assert!(
+            parse("page_size=-1").is_err(),
+            "negative page_size must be rejected"
+        );
         assert!(parse("page=-2").is_err(), "negative page must be rejected");
     }
 

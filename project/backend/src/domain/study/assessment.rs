@@ -75,10 +75,7 @@ pub fn score_answers(
         ));
     }
 
-    let mut sums: Vec<(&str, f64)> = HOLLAND_DIMENSIONS
-        .iter()
-        .map(|d| (*d, 0.0))
-        .collect();
+    let mut sums: Vec<(&str, f64)> = HOLLAND_DIMENSIONS.iter().map(|d| (*d, 0.0)).collect();
     for item in items {
         let value = answers
             .get(&item.item_key)
@@ -98,7 +95,10 @@ pub fn score_answers(
     // sort_by 为稳定排序：同分时保持 RIASEC 固有顺序，结果可复现。
     sums.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
     for (dim, sum) in &sums {
-        score_map.insert((*dim).to_string(), Value::from((sum * DIMENSION_SCALE).round()));
+        score_map.insert(
+            (*dim).to_string(),
+            Value::from((sum * DIMENSION_SCALE).round()),
+        );
     }
     let code: String = sums.iter().take(3).map(|(d, _)| *d).collect();
     Ok((Value::Object(score_map), code))

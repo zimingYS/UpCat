@@ -450,7 +450,10 @@ async fn store_original(
     use sha2::{Digest, Sha256};
 
     let digest = Sha256::digest(bytes);
-    let sha_hex = digest.iter().map(|b| format!("{b:02x}")).collect::<String>();
+    let sha_hex = digest
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect::<String>();
     // key 带 sha256 目录防重名覆盖；文件名段由 LocalDocumentStorage 字符集校验兜底
     let safe_name = file_name.replace(['/', '\\'], "_");
     let storage_key = format!("resumes/{sha_hex}/{safe_name}");
@@ -461,7 +464,13 @@ async fn store_original(
         .await
         .map_err(|e| format!("storage put failed: {e:?}"))?;
 
-    let mime = match safe_name.rsplit('.').next().unwrap_or("").to_ascii_lowercase().as_str() {
+    let mime = match safe_name
+        .rsplit('.')
+        .next()
+        .unwrap_or("")
+        .to_ascii_lowercase()
+        .as_str()
+    {
         "pdf" => "application/pdf",
         "doc" => "application/msword",
         "docx" => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",

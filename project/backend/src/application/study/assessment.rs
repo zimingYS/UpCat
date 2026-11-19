@@ -70,8 +70,7 @@ impl AssessmentService {
         let answer_map = answers.as_object().expect("checked object above");
 
         let items = self.repo.scale_items().await.map_err(map_repo_error)?;
-        let (scores, code) =
-            score_answers(&items, answer_map).map_err(AppError::validation)?;
+        let (scores, code) = score_answers(&items, answer_map).map_err(AppError::validation)?;
 
         self.repo
             .submit(

@@ -298,9 +298,7 @@ fn validate_content(raw: &str) -> Result<&str, AppError> {
         .chars()
         .any(|c| c.is_control() && c != '\n' && c != '\r' && c != '\t')
     {
-        return Err(AppError::validation(
-            "提问包含不可见控制字符，请删除后重试",
-        ));
+        return Err(AppError::validation("提问包含不可见控制字符，请删除后重试"));
     }
     if content.chars().count() > MAX_CONTENT_CHARS {
         return Err(AppError::validation(format!(
@@ -341,7 +339,10 @@ mod tests {
     /// D-03 回归：NUL 等控制字符在入口拒绝，不再穿透到数据库 500。
     #[test]
     fn content_rejects_control_chars() {
-        assert!(validate_content("hello\u{0}world").is_err(), "NUL must be rejected");
+        assert!(
+            validate_content("hello\u{0}world").is_err(),
+            "NUL must be rejected"
+        );
         assert!(validate_content("a\u{7}b").is_err(), "BEL must be rejected");
         assert!(validate_content("a\u{1}b").is_err(), "SOH must be rejected");
     }

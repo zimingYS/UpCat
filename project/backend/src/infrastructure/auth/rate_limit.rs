@@ -213,7 +213,10 @@ mod tests {
         let l = limiter();
         assert!(l.check_captcha("1.1.1.1").is_ok());
         assert!(l.check_captcha("1.1.1.1").is_ok());
-        assert!(l.check_captcha("1.1.1.1").is_err(), "3rd within window rejected");
+        assert!(
+            l.check_captcha("1.1.1.1").is_err(),
+            "3rd within window rejected"
+        );
         assert!(l.check_captcha("2.2.2.2").is_ok(), "other ip unaffected");
     }
 }

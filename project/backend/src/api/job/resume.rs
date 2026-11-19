@@ -527,10 +527,10 @@ pub async fn download_resume_file(
         .await
         .map_err(|e| e.into_api(request_id.clone()))?;
     let Some((file_name, mime, bytes)) = hit else {
-        return Err(AppError::not_found(
-            "该简历没有可下载的原件（在线简历或历史数据未存档）",
-        )
-        .into_api(request_id));
+        return Err(
+            AppError::not_found("该简历没有可下载的原件（在线简历或历史数据未存档）")
+                .into_api(request_id),
+        );
     };
     // RFC 5987 兼容：ASCII 文件名直接用，否则给 filename*=UTF-8'' 形式
     let disposition = if file_name.is_ascii() {

@@ -284,10 +284,11 @@ fn model_badge(llm: Option<Value>, config: &AppConfig) -> Option<Value> {
 fn friendly_error(code: &str, _message: &str) -> String {
     match code {
         "NOT_CONFIGURED" => {
-            "AI 助手暂不可用（模型服务尚未配置），请联系管理员开通，其他功能不受影响。"
-                .to_string()
+            "AI 助手暂不可用（模型服务尚未配置），请联系管理员开通，其他功能不受影响。".to_string()
         }
-        "SERVICE_UNREACHABLE" => "AI 助手暂不可用，服务连接失败，请稍后再试或联系管理员。".to_string(),
+        "SERVICE_UNREACHABLE" => {
+            "AI 助手暂不可用，服务连接失败，请稍后再试或联系管理员。".to_string()
+        }
         "SERVICE_UNAUTHORIZED" => "AI 助手暂不可用，服务配置异常，请联系管理员。".to_string(),
         "UNAUTHORIZED" => "AI 助手暂不可用，模型凭证失效，请联系管理员。".to_string(),
         "BALANCE_EXHAUSTED" => "AI 助手暂不可用，模型额度不足，请联系管理员充值。".to_string(),
