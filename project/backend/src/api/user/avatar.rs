@@ -20,15 +20,15 @@ const PRESET_KEYS: [&str; 9] = [
 ];
 
 const PRESET_BYTES: [&[u8]; 9] = [
-    include_bytes!("../../assets/avatars/av-01.jpg"),
-    include_bytes!("../../assets/avatars/av-02.jpg"),
-    include_bytes!("../../assets/avatars/av-03.jpg"),
-    include_bytes!("../../assets/avatars/av-04.jpg"),
-    include_bytes!("../../assets/avatars/av-05.jpg"),
-    include_bytes!("../../assets/avatars/av-06.jpg"),
-    include_bytes!("../../assets/avatars/av-07.jpg"),
-    include_bytes!("../../assets/avatars/av-08.jpg"),
-    include_bytes!("../../assets/avatars/av-09.jpg"),
+    include_bytes!("../../../assets/avatars/av-01.jpg"),
+    include_bytes!("../../../assets/avatars/av-02.jpg"),
+    include_bytes!("../../../assets/avatars/av-03.jpg"),
+    include_bytes!("../../../assets/avatars/av-04.jpg"),
+    include_bytes!("../../../assets/avatars/av-05.jpg"),
+    include_bytes!("../../../assets/avatars/av-06.jpg"),
+    include_bytes!("../../../assets/avatars/av-07.jpg"),
+    include_bytes!("../../../assets/avatars/av-08.jpg"),
+    include_bytes!("../../../assets/avatars/av-09.jpg"),
 ];
 
 /// 上传头像大小上限：前端裁剪输出为 512×512 JPEG（约 ≤300KB），留裕量到 2MB。
