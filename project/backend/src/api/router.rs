@@ -284,6 +284,9 @@ pub fn build_router(state: AppState) -> Router {
         .layer(axum::middleware::from_fn(request_id))
         .layer(TraceLayer::new_for_http())
         .layer(cors)
+        // extractor 层默认限制 2MB，会先把 multipart/bytes 在 2MiB 处掐掉（D-07），
+        // 必须与 RequestBodyLimitLayer 同步放宽到配置值，上传 10MB 文件才通。
+        .layer(axum::extract::DefaultBodyLimit::max(body_limit))
         .layer(RequestBodyLimitLayer::new(body_limit))
         .layer(axum::middleware::from_fn(map_payload_too_large))
         .with_state(state)
