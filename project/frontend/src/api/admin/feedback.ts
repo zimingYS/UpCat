@@ -33,6 +33,6 @@ export interface FeedbackStats {
 export const feedbackApi = {
   /** 全站反馈效果聚合（仅管理员）。 */
   stats() {
-    return request.get<FeedbackStats>("/admin/feedback/stats");
+    return request<FeedbackStats>({ url: "/admin/feedback/stats", method: "get" });
   },
 };

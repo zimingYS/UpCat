@@ -24,9 +24,9 @@
         </header>
         <p class="quiz-lead">{{ $t("views.portal.assessment.quizLead") }}</p>
         <div class="quiz-list">
-          <div v-for="(q, i) in questions" :key="q.key" class="quiz-item">
+          <div v-for="(q, i) in questions" :key="q.item_key" class="quiz-item">
             <span class="quiz-q">{{ i + 1 }}. {{ questionText(q) }}</span>
-            <el-radio-group v-model="answers[q.key]" class="quiz-scale">
+            <el-radio-group v-model="answers[q.item_key]" class="quiz-scale">
               <el-radio-button v-for="opt in [0, 1, 2, 3, 4]" :key="opt" :value="opt">
                 {{ $t(`views.portal.assessment.scale.${opt}`) }}
               </el-radio-button>
