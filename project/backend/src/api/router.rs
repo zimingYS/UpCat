@@ -56,7 +56,8 @@ pub fn build_router(state: AppState) -> Router {
         )
         .route("/me/offers", get(job_flow::my_offers))
         .route("/me/offers/{id}/respond", post(job_flow::respond_my_offer))
-        // 职业测评（霍兰德 RIASEC）：读取最近一次 / 提交一次测评 / 生成 AI 深度解读
+        // 职业测评（霍兰德 RIASEC）：量表说明 / 读取最近一次 / 提交一次测评 / 生成 AI 深度解读
+        .route("/me/holland/scale", get(assessment::my_holland_scale))
         .route(
             "/me/holland",
             get(assessment::my_holland).post(assessment::submit_holland),

@@ -530,7 +530,9 @@ export default {
         dir3: "Software R&D",
         retakeTip: "Start a new career assessment",
         quizTitle: "Holland Interest Quiz",
-        quizTip: "12 questions · ~2 min · saved to your profile",
+        quizTip: "24 questions · ~4 min · saved to your profile",
+        scaleInfo: "About this scale",
+        scaleEmpty: "Failed to load the scale, please retry later",
         quizLead: "Answer by first instinct: rate each statement from “dislike” to “love”. 4 questions per dimension, 24 in total — then generate an AI deep read.",
         scale: {
           0: "Dislike",

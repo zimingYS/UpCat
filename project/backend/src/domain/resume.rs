@@ -116,6 +116,7 @@ pub trait ResumeRepo: Send + Sync {
     async fn count(&self, filter: &ResumeFilter) -> RepoResult<i64>;
     async fn find(&self, id: Uuid) -> RepoResult<Option<ResumeRecord>>;
     /// 存上传原件元数据（`files` 表）；同 `sha256 + purpose` 去重复用既有行。
+    #[allow(clippy::too_many_arguments)]
     async fn store_file_meta(
         &self,
         sha256: &str,

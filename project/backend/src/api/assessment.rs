@@ -1,6 +1,7 @@
-//! 职业测评 HTTP handler：`GET/POST /api/v1/me/holland`。
+//! 职业测评 HTTP handler：`GET/POST /api/v1/me/holland`、`GET /me/holland/scale`。
 //!
-//! 身份取自认证上下文；`code` 由服务层按六维分数重算，不由客户端指定。
+//! 身份取自认证上下文；分数与 `code` 由服务端按量表（`holland_scale_items`）
+//! 权威计算，客户端只提交原始作答，不再传分数。
 
 use axum::Json;
 use axum::extract::{Extension, State};
@@ -8,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::api::auth_middleware::AuthContext;
-use crate::domain::assessment::HollandResult;
+use crate::domain::assessment::{HollandResult, HollandScale};
 use crate::error::{ApiError, ApiResponse, RequestId};
 use crate::state::AppState;
 
@@ -25,10 +26,25 @@ pub struct HollandDto {
 
 #[derive(Debug, Deserialize)]
 pub struct SubmitHollandBody {
-    /// 原始作答（对象），原样留档。
+    /// 原始作答（对象，键为量表题目编号 R1~C4，值 0~4），原样留档。
     pub answers: Value,
-    /// RIASEC 六维分数（0~100 的数字对象）。
-    pub scores: Value,
+}
+
+#[derive(Debug, Serialize)]
+pub struct ScaleItemDto {
+    pub item_key: String,
+    pub dimension: String,
+    pub wording: String,
+    pub sort_order: i32,
+}
+
+#[derive(Debug, Serialize)]
+pub struct HollandScaleDto {
+    pub name: String,
+    pub version: String,
+    pub basis: String,
+    pub scoring_rule: String,
+    pub items: Vec<ScaleItemDto>,
 }
 
 fn to_dto(record: HollandResult) -> HollandDto {
@@ -40,6 +56,43 @@ fn to_dto(record: HollandResult) -> HollandDto {
         created_at: record.created_at.to_rfc3339(),
         ai_report: record.ai_report,
     }
+}
+
+fn scale_to_dto(scale: HollandScale) -> HollandScaleDto {
+    HollandScaleDto {
+        name: scale.name,
+        version: scale.version,
+        basis: scale.basis,
+        scoring_rule: scale.scoring_rule,
+        items: scale
+            .items
+            .into_iter()
+            .map(|item| ScaleItemDto {
+                item_key: item.item_key,
+                dimension: item.dimension,
+                wording: item.wording,
+                sort_order: item.sort_order,
+            })
+            .collect(),
+    }
+}
+
+/// `GET /me/holland/scale`：量表全貌（元信息 + 24 题清单），测评页展示题目出处。
+pub async fn my_holland_scale(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    _context: AuthContext,
+) -> Result<Json<ApiResponse<HollandScaleDto>>, ApiError> {
+    let scale = state
+        .assessment
+        .scale()
+        .await
+        .map_err(|e| e.into_api(request_id.clone()))?;
+    Ok(Json(ApiResponse::ok(
+        scale_to_dto(scale),
+        &request_id,
+        "请求成功",
+    )))
 }
 
 /// `GET /me/holland`：最近一次测评；未测评返回 `data: null`。
@@ -87,7 +140,7 @@ pub async fn submit_holland(
 ) -> Result<Json<ApiResponse<HollandDto>>, ApiError> {
     let record = state
         .assessment
-        .submit(&context.user, body.answers, body.scores)
+        .submit(&context.user, body.answers)
         .await
         .map_err(|e| e.into_api(request_id.clone()))?;
     Ok(Json(ApiResponse::created(

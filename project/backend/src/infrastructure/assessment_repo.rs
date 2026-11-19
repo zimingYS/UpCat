@@ -5,7 +5,9 @@ use serde_json::Value;
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use crate::domain::assessment::{HollandRepo, HollandResult, NewHollandResult};
+use crate::domain::assessment::{
+    HollandRepo, HollandResult, NewHollandResult, ScaleItem,
+};
 use crate::domain::ports::{RepoError, RepoResult};
 
 #[derive(Clone)]
@@ -48,6 +50,9 @@ fn row_to_result(row: HollandRow) -> HollandResult {
 }
 
 // 字面量 SQL + 参数绑定：不使用 format! 拼接，避免 SQL 注入面与只读审查歧义。
+const SCALE_ITEMS_SQL: &str =
+    "SELECT item_key, dimension, wording, sort_order FROM holland_scale_items ORDER BY sort_order";
+
 const LATEST_SQL: &str = "SELECT id, code, answers, scores, created_at, ai_report \
      FROM holland_results WHERE student_id = $1 ORDER BY created_at DESC, id DESC LIMIT 1";
 
@@ -57,6 +62,22 @@ const INSERT_SQL: &str = "INSERT INTO holland_results (student_id, answers, scor
 
 #[async_trait::async_trait]
 impl HollandRepo for SqlxHollandRepo {
+    async fn scale_items(&self) -> RepoResult<Vec<ScaleItem>> {
+        let pool = pool_or_unavailable(&self.pool)?;
+        let rows: Vec<(String, String, String, i32)> = sqlx::query_as(SCALE_ITEMS_SQL)
+            .fetch_all(pool)
+            .await
+            .map_err(map_db_error)?;
+        Ok(rows
+            .into_iter()
+            .map(|(item_key, dimension, wording, sort_order)| ScaleItem {
+                item_key,
+                dimension,
+                wording,
+                sort_order,
+            })
+            .collect())
+    }
     async fn latest(&self, student_id: Uuid) -> RepoResult<Option<HollandResult>> {
         let pool = pool_or_unavailable(&self.pool)?;
         let row: Option<HollandRow> = sqlx::query_as(LATEST_SQL)

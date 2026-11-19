@@ -1,20 +1,21 @@
-//! 霍兰德测评用例：校验作答 → 计算六维分数与兴趣代码 → 只追加落库。
+//! 霍兰德测评用例：查量表 → 校验作答 → 服务端权威计分 → 只追加落库。
 //!
-//! 服务端不信任客户端传来的 `code`：一律按分数降序取前三维度重新计算，
+//! 量表题目落库后（迁移 0049），作答键与计分都以 `holland_scale_items` 为
+//! 单一事实源：服务端不信任客户端传来的分数与代码，一律按量表重算，
 //! 避免前端伪造画像；`answers` 原样保留以便后续复盘题目与重测对比。
 
 use std::sync::Arc;
 
 use serde_json::Value;
 
-use crate::domain::assessment::{HOLLAND_DIMENSIONS, HollandRepo, HollandResult, NewHollandResult};
+use crate::domain::assessment::{
+    HollandRepo, HollandResult, HollandScale, NewHollandResult, score_answers,
+};
 use crate::domain::user::CurrentUser;
 use crate::error::AppError;
 
 /// 原始作答 JSON 的序列化长度上限，防止往库里塞大对象。
 const MAX_ANSWERS_CHARS: usize = 20_000;
-/// 单维分数上限（前端每维 0~4 分 × 20）。
-const MAX_DIMENSION_SCORE: f64 = 100.0;
 
 pub struct AssessmentService {
     repo: Arc<dyn HollandRepo>,
@@ -30,6 +31,19 @@ impl AssessmentService {
         Self { repo, ai }
     }
 
+    /// 量表全貌（元信息 + 24 题清单）；任何登录角色可读，供测评页展示「量表说明」。
+    pub async fn scale(&self) -> Result<HollandScale, AppError> {
+        let items = self.repo.scale_items().await.map_err(map_repo_error)?;
+        let (name, version, basis, scoring_rule) = HollandScale::meta();
+        Ok(HollandScale {
+            name,
+            version,
+            basis,
+            scoring_rule,
+            items,
+        })
+    }
+
     /// 最近一次测评；未测评返回 None（前端渲染空态）。
     pub async fn latest(&self, actor: &CurrentUser) -> Result<Option<HollandResult>, AppError> {
         require_student(actor)?;
@@ -39,12 +53,11 @@ impl AssessmentService {
             .map_err(map_repo_error)
     }
 
-    /// 提交一次测评：校验 → 计算代码 → 追加写入。
+    /// 提交一次测评：校验作答 → 服务端计分与算代码 → 追加写入。
     pub async fn submit(
         &self,
         actor: &CurrentUser,
         answers: Value,
-        scores: Value,
     ) -> Result<HollandResult, AppError> {
         require_student(actor)?;
 
@@ -54,29 +67,11 @@ impl AssessmentService {
         if answers.to_string().chars().count() > MAX_ANSWERS_CHARS {
             return Err(AppError::validation("作答内容过长"));
         }
-        let Some(score_map) = scores.as_object() else {
-            return Err(AppError::validation("分数必须是 RIASEC 六维对象"));
-        };
-        if score_map.len() != HOLLAND_DIMENSIONS.len() {
-            return Err(AppError::validation("必须提交完整的 RIASEC 六维分数"));
-        }
+        let answer_map = answers.as_object().expect("checked object above");
 
-        let mut ranked: Vec<(&str, f64)> = Vec::with_capacity(HOLLAND_DIMENSIONS.len());
-        for dimension in HOLLAND_DIMENSIONS {
-            let value = score_map
-                .get(dimension)
-                .and_then(Value::as_f64)
-                .ok_or_else(|| AppError::validation(format!("维度 {dimension} 分数必须是数字")))?;
-            if !(0.0..=MAX_DIMENSION_SCORE).contains(&value) {
-                return Err(AppError::validation(format!(
-                    "维度 {dimension} 分数必须在 0~{MAX_DIMENSION_SCORE} 之间"
-                )));
-            }
-            ranked.push((dimension, value));
-        }
-        // sort_by 为稳定排序：同分时保持 RIASEC 固有顺序，结果可复现。
-        ranked.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
-        let code: String = ranked.iter().take(3).map(|(d, _)| *d).collect();
+        let items = self.repo.scale_items().await.map_err(map_repo_error)?;
+        let (scores, code) =
+            score_answers(&items, answer_map).map_err(AppError::validation)?;
 
         self.repo
             .submit(
@@ -148,27 +143,5 @@ fn map_repo_error(err: crate::domain::ports::RepoError) -> AppError {
             tracing::error!(error = %detail, "holland database query failed");
             AppError::internal("服务内部错误")
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use serde_json::json;
-
-    #[test]
-    fn top_three_dimensions_form_the_code() {
-        let mut ranked = [
-            ("R", 20.0),
-            ("I", 80.0),
-            ("A", 40.0),
-            ("S", 60.0),
-            ("E", 0.0),
-            ("C", 80.0),
-        ];
-        ranked.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
-        let code: String = ranked.iter().take(3).map(|(d, _)| *d).collect();
-        // I 与 C 同分，稳定排序保留 RIASEC 原顺序 → I 在前
-        assert_eq!(code, "ICS");
-        assert_eq!(json!({"R": 20})["R"].as_f64(), Some(20.0));
     }
 }

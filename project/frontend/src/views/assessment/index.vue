@@ -14,12 +14,18 @@
       <article class="as-section quiz-card">
         <header>
           <h3>{{ $t("views.portal.assessment.quizTitle") }}</h3>
-          <span class="as-tip">{{ $t("views.portal.assessment.quizTip") }}</span>
+          <span class="as-tip">
+            {{ $t("views.portal.assessment.quizTip") }}
+            ·
+            <button type="button" class="scale-link" @click="scaleVisible = true">
+              {{ $t("views.portal.assessment.scaleInfo") }}
+            </button>
+          </span>
         </header>
         <p class="quiz-lead">{{ $t("views.portal.assessment.quizLead") }}</p>
         <div class="quiz-list">
-          <div v-for="(q, i) in QUESTIONS" :key="q.key" class="quiz-item">
-            <span class="quiz-q">{{ i + 1 }}. {{ $t(`views.portal.assessment.q.${q.key}`) }}</span>
+          <div v-for="(q, i) in questions" :key="q.key" class="quiz-item">
+            <span class="quiz-q">{{ i + 1 }}. {{ questionText(q) }}</span>
             <el-radio-group v-model="answers[q.key]" class="quiz-scale">
               <el-radio-button v-for="opt in [0, 1, 2, 3, 4]" :key="opt" :value="opt">
                 {{ $t(`views.portal.assessment.scale.${opt}`) }}
@@ -28,10 +34,10 @@
           </div>
         </div>
         <div class="quiz-foot">
-          <span class="quiz-progress">{{ $t("views.portal.assessment.quizProgress", { n: answered, total: QUESTIONS.length }) }}</span>
+          <span class="quiz-progress">{{ $t("views.portal.assessment.quizProgress", { n: answered, total: questions.length }) }}</span>
           <div class="quiz-btns">
             <el-button v-if="quizVisible && result" size="small" @click="quizVisible = false">{{ $t("common.btn.cancel") }}</el-button>
-            <el-button type="primary" size="small" :disabled="answered < QUESTIONS.length" :loading="submitting" @click="submitQuiz">
+            <el-button type="primary" size="small" :disabled="answered < questions.length" :loading="submitting" @click="submitQuiz">
               {{ $t("views.portal.assessment.quizSubmit") }}
             </el-button>
           </div>
@@ -163,6 +169,26 @@
         </aside>
       </div>
     </div>
+
+    <!-- 量表说明：题目出处与计分规则（数据来自 /me/holland/scale，非前端写死） -->
+    <el-dialog v-model="scaleVisible" :title="$t('views.portal.assessment.scaleInfo')" width="640px" class="scale-dialog">
+      <div v-loading="scaleLoading" class="scale-body">
+        <template v-if="scale">
+          <h4>{{ scale.name }}</h4>
+          <p class="scale-meta">{{ scale.version }} · {{ scale.basis }}</p>
+          <p class="scale-rule">{{ scale.scoring_rule }}</p>
+          <div v-for="dim in DIMS" :key="dim" class="scale-dim">
+            <h5>{{ $t(`views.portal.assessment.${dim}`) }}</h5>
+            <ol class="scale-items">
+              <li v-for="item in scale.items.filter((it) => it.dimension === dim)" :key="item.item_key">
+                {{ item.wording }}
+              </li>
+            </ol>
+          </div>
+        </template>
+        <p v-else-if="!scaleLoading" class="scale-empty">{{ $t("views.portal.assessment.scaleEmpty") }}</p>
+      </div>
+    </el-dialog>
   </div>
 </template>
 
@@ -178,24 +204,18 @@ import AdminStat from "@/components/admin/AdminStat.vue";
 import {
   generateMyHollandReport,
   getMyHolland,
+  getMyHollandScale,
   submitMyHolland,
   type HollandAiReport,
   type HollandAnswers,
-  type HollandResult
+  type HollandResult,
+  type HollandScale,
+  type HollandScaleItem
 } from "@/api/mine/portal.ts";
 
-const { t } = useI18n();
+const { t, te } = useI18n();
 const router = useRouter();
 
-/** 每维 4 道陈述，0~4 分五级作答；单维得分 = 该维 4 题之和 × 6.25 → 0~100 */
-const QUESTIONS: { key: string; dim: string }[] = [
-  { key: "R1", dim: "R" }, { key: "R2", dim: "R" }, { key: "R3", dim: "R" }, { key: "R4", dim: "R" },
-  { key: "I1", dim: "I" }, { key: "I2", dim: "I" }, { key: "I3", dim: "I" }, { key: "I4", dim: "I" },
-  { key: "A1", dim: "A" }, { key: "A2", dim: "A" }, { key: "A3", dim: "A" }, { key: "A4", dim: "A" },
-  { key: "S1", dim: "S" }, { key: "S2", dim: "S" }, { key: "S3", dim: "S" }, { key: "S4", dim: "S" },
-  { key: "E1", dim: "E" }, { key: "E2", dim: "E" }, { key: "E3", dim: "E" }, { key: "E4", dim: "E" },
-  { key: "C1", dim: "C" }, { key: "C2", dim: "C" }, { key: "C3", dim: "C" }, { key: "C4", dim: "C" }
-];
 const DIMS = ["R", "I", "A", "S", "E", "C"] as const;
 type Dim = (typeof DIMS)[number];
 
@@ -206,12 +226,37 @@ const quizVisible = ref(false);
 const answers = reactive<Record<string, number>>({});
 const aiLoading = ref(false);
 
-const answered = computed(() => QUESTIONS.filter((q) => answers[q.key] !== undefined).length);
+/** 量表（题目 + 计分规则）来自后端 /me/holland/scale，不在前端写死 */
+const scale = ref<HollandScale | null>(null);
+const scaleVisible = ref(false);
+const scaleLoading = ref(false);
+
+const questions = computed<HollandScaleItem[]>(() => scale.value?.items ?? []);
+
+/** 题面优先取 i18n 译文（键 q.<item_key>），缺译回落量表中文基准 */
+const questionText = (q: HollandScaleItem) => {
+  const key = `views.portal.assessment.q.${q.item_key}`;
+  return te(key) ? t(key) : q.wording;
+};
+
+const answered = computed(() => questions.value.filter((q) => answers[q.item_key] !== undefined).length);
+
+const loadScale = async () => {
+  scaleLoading.value = true;
+  try {
+    scale.value = await getMyHollandScale();
+  } catch {
+    scale.value = null;
+  } finally {
+    scaleLoading.value = false;
+  }
+};
 
 const load = async () => {
   loading.value = true;
   try {
-    result.value = await getMyHolland();
+    const [maybe] = await Promise.all([getMyHolland(), loadScale()]);
+    result.value = maybe;
   } catch {
     result.value = null;
   } finally {
@@ -221,32 +266,20 @@ const load = async () => {
 onMounted(load);
 
 const startQuiz = () => {
-  QUESTIONS.forEach((q) => delete answers[q.key]);
+  questions.value.forEach((q) => delete answers[q.item_key]);
   quizVisible.value = true;
-};
-
-const computeScores = (): Record<Dim, number> => {
-  const sums: Record<string, number> = {};
-  QUESTIONS.forEach((q) => {
-    sums[q.dim] = (sums[q.dim] ?? 0) + (answers[q.key] ?? 0);
-  });
-  const out = {} as Record<Dim, number>;
-  DIMS.forEach((d) => {
-    out[d] = Math.round((sums[d] ?? 0) * 6.25);
-  });
-  return out;
 };
 
 const submitQuiz = async () => {
   submitting.value = true;
   try {
-    const scores = computeScores();
-    const submit: Record<string, number> = {};
-    QUESTIONS.forEach((q) => {
-      const v = answers[q.key];
-      if (v !== undefined) submit[q.key] = v;
+    // 只提交原始作答；六维分数与兴趣代码由服务端按量表权威计算
+    const submit: HollandAnswers = {};
+    questions.value.forEach((q) => {
+      const v = answers[q.item_key];
+      if (v !== undefined) submit[q.item_key] = v;
     });
-    result.value = await submitMyHolland({ answers: submit as HollandAnswers, scores });
+    result.value = await submitMyHolland({ answers: submit });
     quizVisible.value = false;
     ElMessage.success(t("views.portal.assessment.saved"));
   } catch {
@@ -350,7 +383,33 @@ const radarOption = computed<echarts.EChartsOption>(() => ({
   .quiz-q { flex: 1; font-size: 13px; line-height: 1.6; color: var(--el-text-color-primary); }
 }
 .quiz-scale { flex-shrink: 0; }
+.scale-link {
+  padding: 0; border: none; background: none; cursor: pointer;
+  font: inherit; font-size: 12px; color: var(--el-color-primary);
+  &:hover { text-decoration: underline; }
+}
 .quiz-foot { display: flex; align-items: center; justify-content: space-between; margin-top: 16px; .quiz-progress { font-size: 12px; color: var(--el-text-color-secondary); } }
+
+/* 量表说明 */
+.scale-body {
+  min-height: 120px;
+  h4 { margin: 0 0 6px; font-size: 15px; font-weight: 600; }
+  .scale-meta { margin: 0 0 8px; font-size: 12px; color: var(--el-text-color-secondary); }
+  .scale-rule {
+    margin: 0 0 14px; padding: 8px 12px; border-radius: 10px; font-size: 12px; line-height: 1.7;
+    background: color-mix(in srgb, var(--el-color-primary) 8%, transparent);
+    color: var(--el-text-color-primary);
+  }
+  .scale-dim {
+    margin-bottom: 12px;
+    h5 { margin: 0 0 6px; font-size: 12.5px; font-weight: 600; color: var(--el-color-primary); }
+  }
+  .scale-items {
+    margin: 0; padding-left: 18px;
+    li { font-size: 12.5px; line-height: 1.8; color: var(--el-text-color-primary); }
+  }
+  .scale-empty { margin: 24px 0; text-align: center; font-size: 12.5px; color: var(--el-text-color-secondary); }
+}
 
 .profile-list { display: flex; flex-direction: column; gap: 12px; }
 .profile-item { display: flex; align-items: center; gap: 10px; .profile-name { width: 80px; font-size: 13px; color: var(--el-text-color-primary); } .el-progress { flex: 1; } .profile-val { width: 28px; text-align: right; font-size: 13px; font-weight: 600; color: var(--el-color-primary); } }
