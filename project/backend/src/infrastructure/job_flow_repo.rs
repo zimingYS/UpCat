@@ -7,6 +7,7 @@ use uuid::Uuid;
 use crate::domain::job_flow::{
     ApplicationRecord, FlowSummary, InterviewRecord, JobFlowRepo, NewApplication, OfferRecord,
 };
+use crate::domain::matching::match_snapshot;
 use crate::domain::ports::{RepoError, RepoResult};
 
 fn pool_or_unavailable(pool: &Option<PgPool>) -> RepoResult<&PgPool> {
@@ -491,29 +492,44 @@ impl JobFlowRepo for SqlxJobFlowRepo {
         let pool = pool_or_unavailable(&self.pool)?;
         let mut tx = pool.begin().await.map_err(map_db_error)?;
 
-        // 只允许投递已发布职位
-        let job_status: Option<String> =
-            sqlx::query_scalar("SELECT status FROM jobs WHERE id = $1 FOR UPDATE")
+        // 只允许投递已发布职位（顺带取技能要求，用于匹配快照）
+        let job: Option<(String, Vec<String>)> =
+            sqlx::query_as("SELECT status, skills FROM jobs WHERE id = $1 FOR UPDATE")
                 .bind(input.job_id)
                 .fetch_optional(&mut *tx)
                 .await
                 .map_err(map_db_error)?;
-        let Some(status) = job_status else {
+        let Some((status, job_skills)) = job else {
             return Err(RepoError::NotFound);
         };
         if status != "published" {
             return Err(RepoError::NotFound);
         }
 
+        // 匹配快照：与 AI 岗位推荐 / 种子共用 domain::matching 打分口径
+        let skill_names: Vec<String> = sqlx::query_scalar(
+            "SELECT COALESCE(array_agg(t.name ORDER BY t.sort), '{}') \
+             FROM tags t \
+             WHERE t.kind = 'skill' \
+               AND t.slug = ANY(COALESCE((SELECT skill_tags FROM student_profiles \
+                                          WHERE user_id = $1), '{}'))",
+        )
+        .bind(student_id)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(map_db_error)?;
+        let snapshot = match_snapshot(&skill_names, &job_skills);
+
         let id: Uuid = sqlx::query_scalar(
-            "INSERT INTO applications (job_id, student_id, resume_id, status, cover_letter) \
-             VALUES ($1, $2, $3, 'submitted', $4) \
+            "INSERT INTO applications (job_id, student_id, resume_id, status, cover_letter, match_snapshot) \
+             VALUES ($1, $2, $3, 'submitted', $4, $5) \
              RETURNING id",
         )
         .bind(input.job_id)
         .bind(student_id)
         .bind(input.resume_id)
         .bind(input.cover_letter.as_deref())
+        .bind(sqlx::types::Json(snapshot))
         .fetch_one(&mut *tx)
         .await
         .map_err(|err| {

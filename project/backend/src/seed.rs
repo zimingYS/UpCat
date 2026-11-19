@@ -17,6 +17,7 @@ use anyhow::{Context, Result};
 use sqlx::PgPool;
 use uuid::Uuid;
 
+use crate::domain::matching::match_snapshot;
 use crate::domain::ports::PasswordHasher;
 use crate::infrastructure::password::Argon2PasswordHasher;
 
@@ -37,7 +38,7 @@ const DEMO_TEACHERS: &[(&str, &str, &str, &str)] = &[
     (
         "teacher",
         "苏清和",
-        "liwenjing@campuspilot.cn",
+        "suqinghe@campuspilot.cn",
         "13901010001",
     ),
     (
@@ -49,13 +50,13 @@ const DEMO_TEACHERS: &[(&str, &str, &str, &str)] = &[
     (
         "chenxiaomei",
         "陈慕青",
-        "chenxiaomei@campuspilot.cn",
+        "chenmuqing@campuspilot.cn",
         "13901010003",
     ),
     (
         "zhaojianguo",
         "赵泊宁",
-        "zhaojianguo@campuspilot.cn",
+        "zhaoboning@campuspilot.cn",
         "13901010004",
     ),
 ];
@@ -83,8 +84,8 @@ const DEMO_STUDENTS: &[(
     (
         "student",
         "沈亦然",
-        "2023041199",
-        "xuxinghe@stu.edu.cn",
+        "2026041199",
+        "shenyiran@stu.edu.cn",
         "15912340011",
         "信息工程学院",
         "软件工程",
@@ -107,8 +108,8 @@ const DEMO_STUDENTS: &[(
     (
         "zhangwei",
         "张予安",
-        "2023010101",
-        "zhangwei@stu.edu.cn",
+        "2026010101",
+        "zhangyuan@stu.edu.cn",
         "15912340001",
         "信息工程学院",
         "软件工程",
@@ -121,8 +122,8 @@ const DEMO_STUDENTS: &[(
     (
         "linyang",
         "林砚舟",
-        "2023010102",
-        "linyang@stu.edu.cn",
+        "2026010102",
+        "linyanzhou@stu.edu.cn",
         "15912340002",
         "信息工程学院",
         "软件工程",
@@ -142,8 +143,8 @@ const DEMO_STUDENTS: &[(
     (
         "chenjia",
         "陈嘉禾",
-        "2023010103",
-        "chenjia@stu.edu.cn",
+        "2026010103",
+        "chenjiahe@stu.edu.cn",
         "15912340003",
         "信息工程学院",
         "软件工程",
@@ -162,8 +163,8 @@ const DEMO_STUDENTS: &[(
     (
         "huanglei",
         "黄予川",
-        "2022010104",
-        "huanglei@stu.edu.cn",
+        "2025010104",
+        "huangyuchuan@stu.edu.cn",
         "15912340004",
         "信息工程学院",
         "软件工程",
@@ -177,8 +178,8 @@ const DEMO_STUDENTS: &[(
     (
         "wangfang",
         "王晚晴",
-        "2022010105",
-        "wangfang@stu.edu.cn",
+        "2025010105",
+        "wangwanqing@stu.edu.cn",
         "15912340005",
         "信息工程学院",
         "计算机科学与技术",
@@ -198,8 +199,8 @@ const DEMO_STUDENTS: &[(
     (
         "liuyang",
         "刘星野",
-        "2022010106",
-        "liuyang@stu.edu.cn",
+        "2025010106",
+        "liuxingye@stu.edu.cn",
         "15912340006",
         "信息工程学院",
         "计算机科学与技术",
@@ -212,8 +213,8 @@ const DEMO_STUDENTS: &[(
     (
         "zhouxin",
         "周知微",
-        "2024010107",
-        "zhouxin@stu.edu.cn",
+        "2027010107",
+        "zhouzhiwei@stu.edu.cn",
         "15912340007",
         "信息工程学院",
         "计算机科学与技术",
@@ -226,8 +227,8 @@ const DEMO_STUDENTS: &[(
     (
         "sunlei",
         "孙泊言",
-        "2024010108",
-        "sunlei@stu.edu.cn",
+        "2027010108",
+        "sunboyan@stu.edu.cn",
         "15912340008",
         "信息工程学院",
         "计算机科学与技术",
@@ -241,8 +242,8 @@ const DEMO_STUDENTS: &[(
     (
         "wuqian",
         "吴芊羽",
-        "2023010109",
-        "wuqian@stu.edu.cn",
+        "2026010109",
+        "wuqianyu@stu.edu.cn",
         "15912340009",
         "信息工程学院",
         "数据科学与大数据技术",
@@ -261,8 +262,8 @@ const DEMO_STUDENTS: &[(
     (
         "xuting",
         "徐听澜",
-        "2023010110",
-        "xuting@stu.edu.cn",
+        "2026010110",
+        "xutinglan@stu.edu.cn",
         "15912340010",
         "信息工程学院",
         "数据科学与大数据技术",
@@ -275,8 +276,8 @@ const DEMO_STUDENTS: &[(
     (
         "zhumin",
         "朱敏行",
-        "2024010111",
-        "zhumin@stu.edu.cn",
+        "2027010111",
+        "zhuminxing@stu.edu.cn",
         "15912340012",
         "信息工程学院",
         "数据科学与大数据技术",
@@ -290,8 +291,8 @@ const DEMO_STUDENTS: &[(
     (
         "huhao",
         "胡皓然",
-        "2023010112",
-        "huhao@stu.edu.cn",
+        "2026010112",
+        "huhaoran@stu.edu.cn",
         "15912340013",
         "信息工程学院",
         "网络工程",
@@ -304,8 +305,8 @@ const DEMO_STUDENTS: &[(
     (
         "guojing",
         "郭静姝",
-        "2022010113",
-        "guojing@stu.edu.cn",
+        "2025010113",
+        "guojingshu@stu.edu.cn",
         "15912340014",
         "信息工程学院",
         "网络工程",
@@ -319,8 +320,8 @@ const DEMO_STUDENTS: &[(
     (
         "heping",
         "何知远",
-        "2024010114",
-        "heping@stu.edu.cn",
+        "2027010114",
+        "hezhiyuan@stu.edu.cn",
         "15912340015",
         "信息工程学院",
         "物联网工程",
@@ -333,8 +334,8 @@ const DEMO_STUDENTS: &[(
     (
         "gaofei",
         "高斐然",
-        "2022010115",
-        "gaofei@stu.edu.cn",
+        "2025010115",
+        "gaofeiran@stu.edu.cn",
         "15912340016",
         "信息工程学院",
         "物联网工程",
@@ -348,8 +349,8 @@ const DEMO_STUDENTS: &[(
     (
         "linyue",
         "林月白",
-        "2023010116",
-        "linyue@stu.edu.cn",
+        "2026010116",
+        "linyuebai@stu.edu.cn",
         "15912340017",
         "商学院",
         "电子商务",
@@ -362,8 +363,8 @@ const DEMO_STUDENTS: &[(
     (
         "luoqi",
         "罗其琛",
-        "2023010117",
-        "luoqi@stu.edu.cn",
+        "2026010117",
+        "luoqichen@stu.edu.cn",
         "15912340018",
         "商学院",
         "信息管理与信息系统",
@@ -376,8 +377,8 @@ const DEMO_STUDENTS: &[(
     (
         "songnan",
         "宋南乔",
-        "2022010118",
-        "songnan@stu.edu.cn",
+        "2025010118",
+        "songnanqiao@stu.edu.cn",
         "15912340019",
         "商学院",
         "信息管理与信息系统",
@@ -391,8 +392,8 @@ const DEMO_STUDENTS: &[(
     (
         "tangyu",
         "唐予安",
-        "2024010119",
-        "tangyu@stu.edu.cn",
+        "2027010119",
+        "tangyuan@stu.edu.cn",
         "15912340020",
         "人文学院",
         "网络与新媒体",
@@ -405,8 +406,8 @@ const DEMO_STUDENTS: &[(
     (
         "fengxue",
         "冯雪岚",
-        "2023010120",
-        "fengxue@stu.edu.cn",
+        "2026010120",
+        "fengxuelan@stu.edu.cn",
         "15912340021",
         "人文学院",
         "网络与新媒体",
@@ -420,8 +421,8 @@ const DEMO_STUDENTS: &[(
     (
         "dengkai",
         "邓恺之",
-        "2023010121",
-        "dengkai@stu.edu.cn",
+        "2026010121",
+        "dengkaizhi@stu.edu.cn",
         "15912340022",
         "外国语学院",
         "英语",
@@ -434,8 +435,8 @@ const DEMO_STUDENTS: &[(
     (
         "caoying",
         "曹映川",
-        "2022010122",
-        "caoying@stu.edu.cn",
+        "2025010122",
+        "caoyingchuan@stu.edu.cn",
         "15912340023",
         "外国语学院",
         "英语",
@@ -545,6 +546,9 @@ pub async fn seed_demo(pool: &PgPool, hasher: &Argon2PasswordHasher) -> Result<S
     // 逐账号补齐业务数据（简历/投递/规划/测评/收藏/咨询/会话/通知），幂等
     seed_account_activity(&mut tx, admin_id, &teacher_accounts).await?;
     seed_career_outcomes(&mut tx, admin_id).await?;
+    // 数据一致性自愈：时序倒挂修正 + 匹配快照补齐（幂等，历史数据同修）
+    heal_plan_checkin_order(&mut tx).await?;
+    backfill_match_snapshots(&mut tx).await?;
 
     tx.commit().await.context("提交数据库事务失败")?;
 
@@ -1461,6 +1465,66 @@ async fn seed_applications(
     Ok(())
 }
 
+/// 数据一致性自愈：打卡日早于计划创建日时，把计划创建时间提前到首卡前 1 天。
+/// 幂等（只改写存在时序倒挂的行），覆盖历史种子里留下的倒挂数据。
+async fn heal_plan_checkin_order(tx: &mut sqlx::Transaction<'_, sqlx::Postgres>) -> Result<()> {
+    sqlx::query(
+        "UPDATE study_plans sp \
+         SET created_at = (sub.min_log - 1)::timestamptz \
+         FROM (SELECT plan_id, min(log_date) AS min_log FROM plan_checkins GROUP BY plan_id) sub \
+         WHERE sub.plan_id = sp.id AND sp.created_at::date > sub.min_log",
+    )
+    .execute(&mut **tx)
+    .await
+    .context("修正计划/打卡时序失败")?;
+    Ok(())
+}
+
+/// 补齐投递技能匹配快照（`applications.match_snapshot` 为空的行）。
+/// 与 AI 岗位推荐共用 `domain::matching` 打分口径；幂等。
+/// 种子内所有投递（含本模块与 `ensure_student_application`）在事务收尾统一补齐；
+/// 运行时投递走 `job_flow_repo::create_application`，创建时即写快照。
+async fn backfill_match_snapshots(tx: &mut sqlx::Transaction<'_, sqlx::Postgres>) -> Result<()> {
+    // 技能 slug → 名称（0029 字典；缺失时回退 slug 本身）
+    let dict: Vec<(String, String)> =
+        sqlx::query_as("SELECT slug, name FROM tags WHERE kind = 'skill'")
+            .fetch_all(&mut **tx)
+            .await
+            .context("读取技能标签字典失败")?;
+
+    let rows: Vec<(Uuid, Vec<String>, Vec<String>)> = sqlx::query_as(
+        "SELECT a.id, j.skills, \
+                COALESCE((SELECT sp.skill_tags FROM student_profiles sp \
+                          WHERE sp.user_id = a.student_id), '{}') \
+         FROM applications a \
+         JOIN jobs j ON j.id = a.job_id \
+         WHERE a.match_snapshot IS NULL",
+    )
+    .fetch_all(&mut **tx)
+    .await
+    .context("读取待补匹配快照的投递失败")?;
+
+    for (app_id, job_skills, skill_slugs) in rows {
+        let skill_names: Vec<String> = skill_slugs
+            .iter()
+            .map(|slug| {
+                dict.iter()
+                    .find(|(s, _)| s == slug)
+                    .map(|(_, n)| n.clone())
+                    .unwrap_or_else(|| slug.clone())
+            })
+            .collect();
+        let snap = match_snapshot(&skill_names, &job_skills);
+        sqlx::query("UPDATE applications SET match_snapshot = $1 WHERE id = $2")
+            .bind(sqlx::types::Json(snap))
+            .bind(app_id)
+            .execute(&mut **tx)
+            .await
+            .context("写入投递匹配快照失败")?;
+    }
+    Ok(())
+}
+
 /// 演示简历：按 (学生, 标题) 幂等，缺失时补一份已通过审核的在线简历；
 /// 已存在时用最新模板覆盖 content（标题为演示专用「××求职简历」，不会碰学生自建数据）。
 ///
@@ -1786,7 +1850,7 @@ async fn demo_resume_content(
         })
         .collect();
 
-    // 年级 → 在校区间（2026级 → 2023-2027）
+    // 年级 → 在校区间（年级 = 入学年，2026级 → 2026-2030）
     let start = grade
         .chars()
         .filter(|c| c.is_ascii_digit())
@@ -4659,10 +4723,11 @@ async fn seed_account_activity(
                 ),
             };
             let content = demo_activity_plan_content(name, major, goal, &inst_name);
+            // created_at 回拨 30 天：打卡日志是近 3 天，避免「打卡早于计划创建」
             let plan_id: Uuid = sqlx::query_scalar(
                 "INSERT INTO study_plans \
-                     (student_id, target_id, version, is_current, title, content, generated_by, status) \
-                 VALUES ($1, $2, 1, true, $3, $4, 'ai', 'complete') RETURNING id",
+                     (student_id, target_id, version, is_current, title, content, generated_by, status, created_at) \
+                 VALUES ($1, $2, 1, true, $3, $4, 'ai', 'complete', now() - interval '30 days') RETURNING id",
             )
             .bind(student_id)
             .bind(target_id)

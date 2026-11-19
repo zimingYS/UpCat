@@ -13,6 +13,7 @@ use serde::Serialize;
 use sqlx::PgPool;
 use uuid::Uuid;
 
+use crate::domain::matching::{score_for, split_skills};
 use crate::error::AppError;
 
 /// 学生画像（AI 上下文用；字段缺省即为未填写，不做兜底编造）。
@@ -218,38 +219,6 @@ fn dedupe_skills(names: &[String]) -> Vec<String> {
     out
 }
 
-/// 技能命中：学生技能与职位要求做大小写无关的包含匹配（"Spring" ≈ "Spring Boot"）。
-fn split_skills(student: &[String], required: &[String]) -> (Vec<String>, Vec<String>) {
-    let mut hit = Vec::new();
-    let mut missing = Vec::new();
-    for skill in required {
-        let skill = skill.trim();
-        if skill.is_empty() {
-            continue;
-        }
-        let matched = student.iter().any(|own| {
-            let own = own.trim().to_lowercase();
-            let want = skill.to_lowercase();
-            !own.is_empty() && (own == want || own.contains(&want) || want.contains(&own))
-        });
-        if matched {
-            hit.push(skill.to_string());
-        } else {
-            missing.push(skill.to_string());
-        }
-    }
-    (hit, missing)
-}
-
-/// 匹配分：30 起步，技能命中率占 65 分权重；职位无技能要求时给 45（信息不足不高估）。
-fn score_for(required: usize, hits: usize) -> i32 {
-    if required == 0 {
-        return 45;
-    }
-    let ratio = hits as f64 / required as f64;
-    (30.0 + 65.0 * ratio).round().clamp(30.0, 95.0) as i32
-}
-
 /// 提问关键词与职位文本的粗匹配：取提问里的二元片段，命中任意一个即算相关。
 fn keyword_overlap(hint: &str, haystack: &str) -> usize {
     let chars: Vec<char> = hint.chars().filter(|c| !c.is_whitespace()).collect();
@@ -277,27 +246,7 @@ fn salary_text(min: Option<i32>, max: Option<i32>) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{keyword_overlap, salary_text, score_for, split_skills};
-
-    #[test]
-    fn split_skills_is_case_insensitive_and_fuzzy() {
-        let student = vec!["Java".to_string(), "Spring Boot".to_string()];
-        let required = vec![
-            "java".to_string(),
-            "Spring".to_string(),
-            "Redis".to_string(),
-        ];
-        let (hit, missing) = split_skills(&student, &required);
-        assert_eq!(hit, vec!["java".to_string(), "Spring".to_string()]);
-        assert_eq!(missing, vec!["Redis".to_string()]);
-    }
-
-    #[test]
-    fn score_grows_with_hit_ratio() {
-        assert_eq!(score_for(0, 0), 45);
-        assert!(score_for(4, 1) < score_for(4, 3));
-        assert_eq!(score_for(4, 4), 95);
-    }
+    use super::{keyword_overlap, salary_text};
 
     #[test]
     fn salary_formats_all_shapes() {
