@@ -10,7 +10,7 @@ use uuid::Uuid;
 
 use crate::domain::ports::{RepoError, RepoResult};
 use crate::domain::resume::{
-    ResumeFilter, ResumeRecord, ResumeRepo, ResumeStats, ReviewEntry, ReviewVerdict,
+    FileRecord, ResumeFilter, ResumeRecord, ResumeRepo, ResumeStats, ReviewEntry, ReviewVerdict,
 };
 
 /// 简历仓储（sqlx 实现）。
@@ -237,6 +237,58 @@ const FIND_OWNED_SQL: &str = "SELECT r.id, r.student_id, \
 
 #[async_trait::async_trait]
 impl ResumeRepo for SqlxResumeRepo {
+    async fn store_file_meta(
+        &self,
+        sha256: &str,
+        purpose: &str,
+        original_name: &str,
+        mime_type: &str,
+        size_bytes: i64,
+        storage_key: &str,
+        uploaded_by: Uuid,
+    ) -> RepoResult<Uuid> {
+        let pool = pool_or_unavailable(&self.pool)?;
+        // 内容寻址去重：同 sha256+purpose 复用既有行，storage_key 保持首个写入者的。
+        let id: Uuid = sqlx::query_scalar(
+            "INSERT INTO files (sha256, purpose, original_name, mime_type, size_bytes, storage_key, uploaded_by) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7) \
+             ON CONFLICT (sha256, purpose) DO UPDATE SET original_name = EXCLUDED.original_name \
+             RETURNING id",
+        )
+        .bind(sha256)
+        .bind(purpose)
+        .bind(original_name)
+        .bind(mime_type)
+        .bind(size_bytes)
+        .bind(storage_key)
+        .bind(uploaded_by)
+        .fetch_one(pool)
+        .await
+        .map_err(map_db_error)?;
+        Ok(id)
+    }
+
+    async fn find_resume_file(&self, resume_id: Uuid) -> RepoResult<Option<FileRecord>> {
+        let pool = pool_or_unavailable(&self.pool)?;
+        let row: Option<(Uuid, String, String, i64, String)> = sqlx::query_as(
+            "SELECT f.id, f.original_name, f.mime_type, f.size_bytes, f.storage_key \
+             FROM resumes r JOIN files f ON f.id = r.file_id WHERE r.id = $1",
+        )
+        .bind(resume_id)
+        .fetch_optional(pool)
+        .await
+        .map_err(map_db_error)?;
+        Ok(row.map(|(id, original_name, mime_type, size_bytes, storage_key)| {
+            FileRecord {
+                id,
+                original_name,
+                mime_type,
+                size_bytes,
+                storage_key,
+            }
+        }))
+    }
+
     async fn list(&self, filter: &ResumeFilter) -> RepoResult<Vec<ResumeRecord>> {
         let pool = pool_or_unavailable(&self.pool)?;
         let rows = sqlx::query_as::<_, ResumeRow>(LIST_SQL)

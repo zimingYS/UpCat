@@ -67,6 +67,7 @@ pub fn build_router(state: AppState) -> Router {
             get(resume::list_my_resumes).post(resume::create_my_resume),
         )
         .route("/me/resumes/upload", post(resume::upload_my_resume))
+        .route("/me/resumes/{id}/download", get(resume::download_resume_file))
         .route(
             "/me/resumes/{id}",
             get(resume::get_my_resume)
@@ -318,6 +319,7 @@ fn content_routes(state: AppState) -> Router<AppState> {
         .route("/admin/resumes", get(resume::list_resumes))
         .route("/admin/resumes/stats", get(resume::resume_stats))
         .route("/admin/resumes/{id}", get(resume::get_resume))
+        .route("/admin/resumes/{id}/download", get(resume::download_resume_file))
         .route("/admin/resumes/{id}/reviews", get(resume::list_reviews))
         .route("/admin/resumes/{id}/review", post(resume::review_resume))
         // 教师端：同一组 handler，服务层按角色收窄（教师只能改自己创建的文章）
@@ -347,6 +349,7 @@ fn content_routes(state: AppState) -> Router<AppState> {
         .route("/teacher/resumes", get(resume::list_resumes))
         .route("/teacher/resumes/stats", get(resume::resume_stats))
         .route("/teacher/resumes/{id}", get(resume::get_resume))
+        .route("/teacher/resumes/{id}/download", get(resume::download_resume_file))
         .route("/teacher/resumes/{id}/reviews", get(resume::list_reviews))
         .route("/teacher/resumes/{id}/review", post(resume::review_resume))
         .route_layer(axum::middleware::from_fn_with_state(

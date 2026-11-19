@@ -88,5 +88,9 @@ export const resumeApi = {
       url: `/admin/resumes/${id}/review`,
       method: "post",
       data: { verdict, comment }
-    })
+    }),
+
+  /** 下载上传简历原件（blob）；未存档简历后端返 404 */
+  download: (id: string) =>
+    request<Blob>({ url: `/admin/resumes/${id}/download`, method: "get", responseType: "blob" })
 };

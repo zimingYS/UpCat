@@ -508,3 +508,52 @@ pub async fn set_primary_my_resume(
         .map_err(|e| e.into_api(request_id.clone()))?;
     Ok(Json(ApiResponse::ok((), &request_id, "已设为默认")))
 }
+
+/// `GET /api/v1/{me|teacher}/resumes/{id}/download` 下载上传简历原件。
+///
+/// 学生只能下本人简历；教师/管理员可下任意（审核场景）。
+/// 未存档（历史数据或在线简历）返回 404，正文给出可读原因。
+pub async fn download_resume_file(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    context: AuthContext,
+    Path(id): Path<Uuid>,
+) -> Result<axum::response::Response, ApiError> {
+    use axum::response::IntoResponse;
+
+    let hit = state
+        .resume
+        .download_original(&context.user, id)
+        .await
+        .map_err(|e| e.into_api(request_id.clone()))?;
+    let Some((file_name, mime, bytes)) = hit else {
+        return Err(AppError::not_found(
+            "该简历没有可下载的原件（在线简历或历史数据未存档）",
+        )
+        .into_api(request_id));
+    };
+    // RFC 5987 兼容：ASCII 文件名直接用，否则给 filename*=UTF-8'' 形式
+    let disposition = if file_name.is_ascii() {
+        format!("attachment; filename=\"{file_name}\"")
+    } else {
+        let encoded: String = file_name
+            .bytes()
+            .map(|b| {
+                if b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-') {
+                    (b as char).to_string()
+                } else {
+                    format!("%{b:02X}")
+                }
+            })
+            .collect();
+        format!("attachment; filename*=UTF-8''{encoded}")
+    };
+    Ok((
+        [
+            (axum::http::header::CONTENT_TYPE, mime),
+            (axum::http::header::CONTENT_DISPOSITION, disposition),
+        ],
+        bytes,
+    )
+        .into_response())
+}

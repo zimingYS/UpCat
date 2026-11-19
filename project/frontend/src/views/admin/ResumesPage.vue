@@ -127,7 +127,12 @@
               :loading="reviewing"
               @click="review('needs_revision')"
             >批注退回</el-button>
-            <span v-else class="reviewed-hint">
+            <el-button
+              v-if="current.source === 'upload'"
+              :loading="downloading"
+              @click="downloadOriginal"
+            >下载原件</el-button>
+            <span v-if="current.status !== 'pending'" class="reviewed-hint">
               {{ lastReviewText }}
             </span>
           </div>
@@ -187,6 +192,7 @@ import UserAvatar from "@/components/user/UserAvatar.vue";
 const loading = ref(false);
 const listLoading = ref(false);
 const reviewing = ref(false);
+const downloading = ref(false);
 
 const resumes = ref<ResumeItem[]>([]);
 const stats = ref<ResumeStats>({
@@ -316,6 +322,28 @@ const review = async (verdict: "approved" | "needs_revision"): Promise<void> => 
     // 用户取消
   } finally {
     reviewing.value = false;
+  }
+};
+
+/** 下载上传简历原件（仅 source=upload 有原件；未存档历史数据后端 404）。 */
+const downloadOriginal = async (): Promise<void> => {
+  const r = current.value;
+  if (!r) return;
+  downloading.value = true;
+  try {
+    const blob = await resumeApi.download(r.id);
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = r.title.includes(".") ? r.title : `${r.student_name}-${r.title}.pdf`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  } catch {
+    // 404 等错误已由请求拦截器提示
+  } finally {
+    downloading.value = false;
   }
 };
 

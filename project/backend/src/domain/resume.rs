@@ -98,12 +98,36 @@ impl ReviewVerdict {
     }
 }
 
+/// 上传原件存档记录（`files` 表，sha256 + purpose 去重）。
+#[derive(Debug, Clone)]
+pub struct FileRecord {
+    pub id: Uuid,
+    pub original_name: String,
+    pub mime_type: String,
+    pub size_bytes: i64,
+    /// storage 卷内的相对 key（服务端生成，含 sha256 目录）。
+    pub storage_key: String,
+}
+
 /// 简历仓储端口。
 #[async_trait::async_trait]
 pub trait ResumeRepo: Send + Sync {
     async fn list(&self, filter: &ResumeFilter) -> RepoResult<Vec<ResumeRecord>>;
     async fn count(&self, filter: &ResumeFilter) -> RepoResult<i64>;
     async fn find(&self, id: Uuid) -> RepoResult<Option<ResumeRecord>>;
+    /// 存上传原件元数据（`files` 表）；同 `sha256 + purpose` 去重复用既有行。
+    async fn store_file_meta(
+        &self,
+        sha256: &str,
+        purpose: &str,
+        original_name: &str,
+        mime_type: &str,
+        size_bytes: i64,
+        storage_key: &str,
+        uploaded_by: Uuid,
+    ) -> RepoResult<Uuid>;
+    /// 按简历 id 查原件元数据（`resumes.file_id → files`，下载回源用）。
+    async fn find_resume_file(&self, resume_id: Uuid) -> RepoResult<Option<FileRecord>>;
     /// 审核：仅 `pending` 可审，事务内追加批注并流转状态。
     ///
     /// - 简历不存在 → `NotFound`

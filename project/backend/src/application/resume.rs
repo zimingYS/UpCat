@@ -23,14 +23,17 @@ pub struct ResumeService {
     repo: Arc<dyn ResumeRepo>,
     /// AI 服务客户端：上传解析与诊断建议共用，未配置时优雅降级。
     ai: Arc<crate::infrastructure::ai_service::AiServiceClient>,
+    /// 原件存储（files 表 + storage 卷），教师下载简历原件时回源。
+    storage: Arc<dyn crate::domain::ports::DocumentStorage>,
 }
 
 impl ResumeService {
     pub fn new(
         repo: Arc<dyn ResumeRepo>,
         ai: Arc<crate::infrastructure::ai_service::AiServiceClient>,
+        storage: Arc<dyn crate::domain::ports::DocumentStorage>,
     ) -> Self {
-        Self { repo, ai }
+        Self { repo, ai, storage }
     }
 
     pub async fn list(
@@ -199,10 +202,70 @@ impl ResumeService {
             }
         };
 
+        // 原件存档（B2）：sha256 去重落 files + storage，教师审核可下载原件。
+        // 存档失败不阻断上传主链路，file_id 置空并记录日志。
+        let file_id = match store_original(
+            self.repo.as_ref(),
+            self.storage.as_ref(),
+            actor.user_id,
+            file_name,
+            file_bytes,
+        )
+        .await
+        {
+            Ok(id) => id,
+            Err(err) => {
+                tracing::warn!(
+                    student_id = %actor.user_id,
+                    file = %file_name,
+                    error = %err,
+                    "resume original store failed, continue without archive"
+                );
+                None
+            }
+        };
+
         self.repo
-            .create_uploaded(actor.user_id, title, None, content)
+            .create_uploaded(actor.user_id, title, file_id, content)
             .await
             .map_err(map_repo_error)
+    }
+
+    /// 下载上传简历的原件（学生本人 / 教师审核）；未存档的简历返回 None。
+    pub async fn download_original(
+        &self,
+        actor: &CurrentUser,
+        id: Uuid,
+    ) -> Result<Option<(String, String, Vec<u8>)>, AppError> {
+        // 学生只能下自己的，教师/管理员可下任意（审核场景）。
+        if actor.is_student() {
+            self.repo
+                .find_owned(id, actor.user_id)
+                .await
+                .map_err(map_repo_error)?
+                .ok_or_else(|| AppError::not_found("简历不存在"))?;
+        } else {
+            require_admin_or_teacher(actor)?;
+            self.repo
+                .find(id)
+                .await
+                .map_err(map_repo_error)?
+                .ok_or_else(|| AppError::not_found("简历不存在"))?;
+        }
+        let Some(file) = self
+            .repo
+            .find_resume_file(id)
+            .await
+            .map_err(map_repo_error)?
+        else {
+            return Ok(None);
+        };
+        let bytes = self
+            .storage
+            .read(&file.storage_key)
+            .await
+            .map_err(|_| AppError::not_found("原件文件缺失或已清理"))?;
+        Ok(Some((file.original_name, file.mime_type, bytes)))
     }
 
     /// 对已有简历生成 / 刷新 AI 诊断建议与优化稿。
@@ -374,4 +437,47 @@ fn map_review_error(err: RepoError) -> AppError {
         }
         other => map_repo_error(other),
     }
+}
+
+/// 原件存档：sha256 内容寻址 key + files 元数据去重；返回 file_id。
+async fn store_original(
+    repo: &dyn ResumeRepo,
+    storage: &dyn crate::domain::ports::DocumentStorage,
+    uploader: Uuid,
+    file_name: &str,
+    bytes: &[u8],
+) -> Result<Option<Uuid>, String> {
+    use sha2::{Digest, Sha256};
+
+    let digest = Sha256::digest(bytes);
+    let sha_hex = digest.iter().map(|b| format!("{b:02x}")).collect::<String>();
+    // key 带 sha256 目录防重名覆盖；文件名段由 LocalDocumentStorage 字符集校验兜底
+    let safe_name = file_name.replace(['/', '\\'], "_");
+    let storage_key = format!("resumes/{sha_hex}/{safe_name}");
+
+    // 已有同一内容（去重命中）时 storage 已有同名 key，put 幂等覆盖同一内容无害
+    storage
+        .put(&storage_key, bytes)
+        .await
+        .map_err(|e| format!("storage put failed: {e:?}"))?;
+
+    let mime = match safe_name.rsplit('.').next().unwrap_or("").to_ascii_lowercase().as_str() {
+        "pdf" => "application/pdf",
+        "doc" => "application/msword",
+        "docx" => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        _ => "application/octet-stream",
+    };
+    let id = repo
+        .store_file_meta(
+            &sha_hex,
+            "resume",
+            &safe_name,
+            mime,
+            i64::try_from(bytes.len()).unwrap_or(i64::MAX),
+            &storage_key,
+            uploader,
+        )
+        .await
+        .map_err(|e| format!("store file meta failed: {e:?}"))?;
+    Ok(Some(id))
 }
