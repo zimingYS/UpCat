@@ -94,8 +94,6 @@ export interface HollandResult {
   ai_report: HollandAiReport | null;
 }
 
-export const HOLLAND_KEYS: (keyof HollandScores)[] = ["R", "I", "A", "S", "E", "C"];
-
 /** 每道兴趣陈述的原始作答（0~4），键为量表题目编号 R1~C4；服务端按量表权威计分 */
 export type HollandAnswers = Record<string, number>;
 
