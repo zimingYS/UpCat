@@ -24,7 +24,9 @@
 |---|---|---|
 | `readme/AGENTS.md` | 编程 Agent 项目级指令 | 项目负责人 |
 | `readme/CONTRIBUTING.md` | 团队协作与贡献指南 | 项目负责人 |
-| `readme/install.sh` | 一键安装脚本（Docker / 原生双模式，见 §4） | 项目负责人 |
+| `readme/install.sh` | 一键安装脚本（bash：Docker / 原生双模式，见 §4） | 项目负责人 |
+| `readme/install.ps1` | 一键安装脚本（PowerShell：与 install.sh 功能对等，见 §4） | 项目负责人 |
+| `readme/install.bat` | 一键安装脚本（批处理入口：Docker 一键安装，原生模式转交 install.ps1） | 项目负责人 |
 | `readme/部署运行步骤说明.md` | 部署运行步骤与排障指引（比赛要求项） | 项目负责人 |
 | `readme/数据集与开源组件说明.md` | 数据集与开源组件说明（比赛要求项） | 项目负责人 |
 | `readme/码道应用总结.md` | 码道在项目开发中的应用总结（比赛要求项） | 文档负责人 |
@@ -45,6 +47,21 @@
 任何文档变更都应通过 Git 提交和 PR 审核。不得只在聊天中改变约定而不更新仓库文档。
 
 ## 4. 一键安装与部署（比赛复现入口）
+
+Windows（PowerShell / 双击）：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File readme\install.ps1              # 交互菜单：1) Docker 模式（推荐） 2) 原生开发模式 0) 退出
+powershell -ExecutionPolicy Bypass -File readme\install.ps1 --docker     # Docker 模式：检测三要素 -> 一键构建并首次运行 -> 打开前端
+powershell -ExecutionPolicy Bypass -File readme\install.ps1 --native     # 原生开发模式：检测工具链 -> 安装 -> 首次构建 -> 首次运行
+powershell -ExecutionPolicy Bypass -File readme\install.ps1 --no-prompt  # 无人值守：所有确认自动「是」，默认 Docker 模式
+powershell -ExecutionPolicy Bypass -File readme\install.ps1 --install    # 兼容旧用法：等同 --native 且安装确认自动「是」
+powershell -ExecutionPolicy Bypass -File readme\install.ps1 --help       # 用法说明
+```
+
+- 双击 `readme\install.bat` 即 Docker 模式一键安装（批处理入口，原生模式自动转交 install.ps1）。
+
+Linux / macOS / git-bash：
 
 ```bash
 bash readme/install.sh              # 交互菜单：1) Docker 模式（推荐） 2) 原生开发模式 0) 退出

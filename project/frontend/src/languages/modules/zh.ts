@@ -532,6 +532,8 @@ export default {
         retakeTip: "开始新的职业兴趣测评",
         quizTitle: "霍兰德兴趣小测验",
         quizTip: "24 题 · 约 4 分钟 · 结果保存到你的档案",
+        scaleInfo: "量表说明",
+        scaleEmpty: "量表数据加载失败，请稍后重试",
         quizLead: "凭第一直觉作答即可：每题选「不喜欢 ~ 喜欢」五档。每维 4 题、共 24 题，答完生成六维画像，并可生成 AI 深度解读。",
         scale: {
           0: "不喜欢",

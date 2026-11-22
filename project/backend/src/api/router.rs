@@ -56,7 +56,8 @@ pub fn build_router(state: AppState) -> Router {
         )
         .route("/me/offers", get(job_flow::my_offers))
         .route("/me/offers/{id}/respond", post(job_flow::respond_my_offer))
-        // 职业测评（霍兰德 RIASEC）：读取最近一次 / 提交一次测评 / 生成 AI 深度解读
+        // 职业测评（霍兰德 RIASEC）：量表说明 / 读取最近一次 / 提交一次测评 / 生成 AI 深度解读
+        .route("/me/holland/scale", get(assessment::my_holland_scale))
         .route(
             "/me/holland",
             get(assessment::my_holland).post(assessment::submit_holland),
@@ -67,6 +68,10 @@ pub fn build_router(state: AppState) -> Router {
             get(resume::list_my_resumes).post(resume::create_my_resume),
         )
         .route("/me/resumes/upload", post(resume::upload_my_resume))
+        .route(
+            "/me/resumes/{id}/download",
+            get(resume::download_resume_file),
+        )
         .route(
             "/me/resumes/{id}",
             get(resume::get_my_resume)
@@ -284,6 +289,9 @@ pub fn build_router(state: AppState) -> Router {
         .layer(axum::middleware::from_fn(request_id))
         .layer(TraceLayer::new_for_http())
         .layer(cors)
+        // extractor 层默认限制 2MB，会先把 multipart/bytes 在 2MiB 处掐掉（D-07），
+        // 必须与 RequestBodyLimitLayer 同步放宽到配置值，上传 10MB 文件才通。
+        .layer(axum::extract::DefaultBodyLimit::max(body_limit))
         .layer(RequestBodyLimitLayer::new(body_limit))
         .layer(axum::middleware::from_fn(map_payload_too_large))
         .with_state(state)
@@ -315,6 +323,10 @@ fn content_routes(state: AppState) -> Router<AppState> {
         .route("/admin/resumes", get(resume::list_resumes))
         .route("/admin/resumes/stats", get(resume::resume_stats))
         .route("/admin/resumes/{id}", get(resume::get_resume))
+        .route(
+            "/admin/resumes/{id}/download",
+            get(resume::download_resume_file),
+        )
         .route("/admin/resumes/{id}/reviews", get(resume::list_reviews))
         .route("/admin/resumes/{id}/review", post(resume::review_resume))
         // 教师端：同一组 handler，服务层按角色收窄（教师只能改自己创建的文章）
@@ -344,6 +356,10 @@ fn content_routes(state: AppState) -> Router<AppState> {
         .route("/teacher/resumes", get(resume::list_resumes))
         .route("/teacher/resumes/stats", get(resume::resume_stats))
         .route("/teacher/resumes/{id}", get(resume::get_resume))
+        .route(
+            "/teacher/resumes/{id}/download",
+            get(resume::download_resume_file),
+        )
         .route("/teacher/resumes/{id}/reviews", get(resume::list_reviews))
         .route("/teacher/resumes/{id}/review", post(resume::review_resume))
         .route_layer(axum::middleware::from_fn_with_state(
@@ -424,6 +440,11 @@ fn monitor_routes(state: AppState) -> Router<AppState> {
             get(monitor::list_agent_runs).delete(monitor::clear_agent_runs),
         )
         .route("/admin/agent-runs/stats", get(monitor::agent_run_stats))
+        // AI 效果评估：全站反馈聚合（满意率/趋势/差评原因）
+        .route(
+            "/admin/feedback/stats",
+            get(assistant::admin_feedback_stats),
+        )
         .route(
             "/admin/agent-runs/{id}",
             get(monitor::get_agent_run).delete(monitor::delete_agent_run),

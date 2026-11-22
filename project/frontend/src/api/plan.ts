@@ -134,8 +134,3 @@ export const upsertCheckinApi = (data: {
 }): Promise<PlanCheckin> => {
   return request({ url: "/plan/checkins", method: "post", data });
 };
-
-/** 打卡记录 */
-export const getPlanCheckinsApi = (days = 30): Promise<PlanCheckin[]> => {
-  return request({ url: "/plan/checkins", method: "get", params: { days } });
-};

@@ -101,5 +101,9 @@ export const resumeApi = {
 
   /** 审核：approved / needs_revision */
   review: (scope: ResumeScope, id: string, verdict: "approved" | "needs_revision", comment?: string) =>
-    request<Resume>({ url: `${base(scope)}/${id}/review`, method: "post", data: { verdict, comment } })
+    request<Resume>({ url: `${base(scope)}/${id}/review`, method: "post", data: { verdict, comment } }),
+
+  /** 下载上传简历原件（blob）；未存档简历后端返 404 */
+  download: (scope: ResumeScope, id: string) =>
+    request<Blob>({ url: `${base(scope)}/${id}/download`, method: "get", responseType: "blob" })
 };

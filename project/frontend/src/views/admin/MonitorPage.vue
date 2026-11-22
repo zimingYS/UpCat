@@ -261,6 +261,14 @@
       </div>
     </div>
 
+    <!-- 效果评估（全站反馈聚合） -->
+    <div class="section-label">
+      <span class="label-bar"></span>
+      <b>效果评估</b>
+      <small>学生对 AI 回答的点赞/点踩聚合，衡量回答质量与改进方向</small>
+    </div>
+    <FeedbackEvalPanel />
+
     <!-- 运行记录列表 -->
     <div class="section-label">
       <span class="label-bar"></span>
@@ -547,6 +555,7 @@ import { promptApi, type PromptCategory, type PromptTemplate } from "@/api/admin
 import TraceGraph from "@/views/ai/components/TraceGraph.vue";
 import AdminHero from "@/components/admin/AdminHero.vue";
 import AdminStat from "@/components/admin/AdminStat.vue";
+import FeedbackEvalPanel from "@/components/admin/FeedbackEvalPanel.vue";
 import type { TraceNode } from "@/api/ai.ts";
 import { ElMessage, ElMessageBox } from "element-plus";
 

@@ -94,10 +94,26 @@ export interface HollandResult {
   ai_report: HollandAiReport | null;
 }
 
-export const HOLLAND_KEYS: (keyof HollandScores)[] = ["R", "I", "A", "S", "E", "C"];
+/** 每道兴趣陈述的原始作答（0~4），键为量表题目编号 R1~C4；服务端按量表权威计分 */
+export type HollandAnswers = Record<string, number>;
 
-/** 每道兴趣陈述的原始作答（0~4），服务端换算为 0~100 的六维分数 */
-export type HollandAnswers = Record<keyof HollandScores, number>;
+/** 量表题目（后端 holland_scale_items，`GET /me/holland/scale` 下发） */
+export interface HollandScaleItem {
+  item_key: string;
+  dimension: keyof HollandScores;
+  /** 中文基准题面；前端按 i18n 键 q.<item_key> 渲染译文、缺译回落此字段 */
+  wording: string;
+  sort_order: number;
+}
+
+/** 完整量表：元信息 + 24 题清单 */
+export interface HollandScale {
+  name: string;
+  version: string;
+  basis: string;
+  scoring_rule: string;
+  items: HollandScaleItem[];
+}
 
 export const listMyApplications = (limit = 50) =>
   request<MyApplication[]>({ url: "/me/applications", method: "get", params: { limit } });
@@ -122,11 +138,16 @@ export const listMyOffers = (limit = 50) =>
 export const respondMyOffer = (id: string, action: "accept" | "reject") =>
   request<void>({ url: `/me/offers/${id}/respond`, method: "post", data: { action } });
 
+/** 量表全貌（题目出处与计分规则），测评页「量表说明」用 */
+export const getMyHollandScale = () =>
+  request<HollandScale>({ url: "/me/holland/scale", method: "get" });
+
 /** 未测评时后端返回 data: null */
 export const getMyHolland = () =>
   request<HollandResult | null>({ url: "/me/holland", method: "get" });
 
-export const submitMyHolland = (data: { answers: HollandAnswers; scores: HollandScores }) =>
+/** 只提交原始作答；分数与兴趣代码由服务端按量表计算 */
+export const submitMyHolland = (data: { answers: HollandAnswers }) =>
   request<HollandResult>({ url: "/me/holland", method: "post", data });
 
 /** 为最近一次测评生成 AI 深度解读（模型耗时较长，超时放宽） */

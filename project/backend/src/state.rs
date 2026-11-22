@@ -145,6 +145,8 @@ pub struct AppState {
     /// 毕业去向（学生登记 + 教师确认）。
     pub destination: Arc<DestinationService>,
     pub assessment: Arc<AssessmentService>,
+    /// 登录安全限流（D-04）：用户名失败锁定 + 验证码 IP 限频。
+    pub login_guard: Arc<crate::infrastructure::rate_limit::AuthRateLimiter>,
 }
 
 /// 验证码缓存容量上限（进程内 moka）。
@@ -255,7 +257,11 @@ impl AppState {
         let prompt = Arc::new(PromptService::new(prompt_repo));
         let resume_repo: Arc<dyn ResumeRepo> = Arc::new(SqlxResumeRepo::new(db.clone()));
         let ai_service = Arc::new(AiServiceClient::new(&config));
-        let resume = Arc::new(ResumeService::new(resume_repo.clone(), ai_service.clone()));
+        let resume = Arc::new(ResumeService::new(
+            resume_repo.clone(),
+            ai_service.clone(),
+            storage.clone(),
+        ));
         let report_repo: Arc<dyn ReportRepo> = Arc::new(SqlxReportRepo::new(db.clone()));
         let report = Arc::new(ReportService::new(
             report_repo,
@@ -343,6 +349,7 @@ impl AppState {
             plan,
             destination,
             assessment,
+            login_guard: Arc::new(crate::infrastructure::rate_limit::AuthRateLimiter::default()),
             started_at,
         }
     }

@@ -443,7 +443,9 @@ export default {
         dir1: "AI方向",
         dir2: "データエンジニアリング",
         dir3: "ソフトウェア研发",
-        retakeTip: "新しい職業診断を開始"
+        retakeTip: "新しい職業診断を開始",
+        scaleInfo: "尺度について",
+        scaleEmpty: "尺度データの読み込みに失敗しました。後でもう一度お試しください"
       },
       schools: {
         title: "院校・専攻ライブラリ",
