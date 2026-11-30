@@ -1,6 +1,6 @@
 fastapi>=0.165.0,<1.0
 uvicorn[standard]>=0.54.0,<1.0
-httpx>=0.28.1,<0.29
+httpx>=0.29.0,<0.30
 langgraph>=1.2.24,<2.0
 # 简历解析：PDF / DOCX 文本抽取
 pypdf>=7.1.1,<8.0
