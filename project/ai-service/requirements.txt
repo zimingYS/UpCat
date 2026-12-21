@@ -3,7 +3,7 @@ uvicorn[standard]>=0.54.0,<1.0
 httpx>=0.28.1,<0.29
 langgraph>=1.2.24,<2.0
 # 简历解析：PDF / DOCX 文本抽取
-pypdf>=7.1.1,<8.0
+pypdf>=7.4.1,<8.0
 python-docx>=1.2.0,<2.0
 # 老式 .doc（OLE 复合文档）读 WordDocument 流；纯 Python，无编译依赖
 olefile>=0.47,<1.0
