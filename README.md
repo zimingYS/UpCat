@@ -290,6 +290,14 @@ python -m unittest discover -s tests -v
 
 ---
 
+## 许可证
+
+Copyright 2026 UpCat Contributors
+
+本项目的原创代码采用 [Apache License 2.0](./LICENSE) 许可。第三方组件、字体和素材仍适用各自的许可证，相关说明见[数据集与开源组件说明](./readme/数据集与开源组件说明.md)。
+
+---
+
 <p align="center">
   <strong>UpCat · 让升学与就业规划更清晰</strong>
 </p>
